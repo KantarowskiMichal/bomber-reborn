@@ -1,0 +1,234 @@
+extends TestCase
+
+const ArenaScene := preload("res://game/arena/arena.tscn")
+const PlayerScene := preload("res://game/player/player.tscn")
+
+var arena: Arena
+
+
+func _build(rows: Array[String]) -> Arena:
+	arena = add_temp(ArenaScene.instantiate())
+	arena.build(level_from_rows(rows))
+	return arena
+
+
+## Grid positions of all live explosion tiles.
+func _explosion_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for child in arena.get_children():
+		if child is Explosion and not child.is_queued_for_deletion():
+			cells.append(child.grid_pos)
+	cells.sort()
+	return cells
+
+
+func _cells(list: Array) -> Array[Vector2i]:
+	var typed: Array[Vector2i] = []
+	typed.assign(list)
+	typed.sort()
+	return typed
+
+
+func test_build_creates_grid_from_level() -> void:
+	_build(["#####", "#.s.#", "#####"])
+	assert_eq(arena.width, 5)
+	assert_eq(arena.height, 3)
+	assert_eq(arena.get_cell_type(Vector2i(0, 0)), Arena.CellType.HARD_BLOCK)
+	assert_eq(arena.get_cell_type(Vector2i(2, 1)), Arena.CellType.SOFT_BLOCK)
+	assert_eq(arena.get_cell_type(Vector2i(1, 1)), Arena.CellType.EMPTY)
+	assert_eq(arena.get_pixel_size(), Vector2(320, 192))
+
+
+func test_out_of_bounds_counts_as_wall() -> void:
+	_build(["...", "..."])
+	assert_false(arena.is_in_bounds(Vector2i(3, 0)))
+	assert_eq(arena.get_cell_type(Vector2i(-1, 0)), Arena.CellType.HARD_BLOCK)
+	assert_false(arena.is_tile_walkable(Vector2i(0, -1)))
+
+
+func test_walkable_tiles() -> void:
+	_build(["#s.oi>"])
+	assert_false(arena.is_tile_walkable(Vector2i(0, 0)), "hard block")
+	assert_false(arena.is_tile_walkable(Vector2i(1, 0)), "soft block")
+	assert_true(arena.is_tile_walkable(Vector2i(2, 0)), "empty")
+	assert_true(arena.is_tile_walkable(Vector2i(3, 0)), "hole (deadly, but walkable)")
+	assert_true(arena.is_tile_walkable(Vector2i(4, 0)), "ice")
+	assert_true(arena.is_tile_walkable(Vector2i(5, 0)), "conveyor")
+
+
+func test_special_tile_queries() -> void:
+	_build(["oi^v<>"])
+	assert_true(arena.is_hole(Vector2i(0, 0)))
+	assert_true(arena.is_ice(Vector2i(1, 0)))
+	assert_false(arena.is_ice(Vector2i(0, 0)))
+	assert_eq(arena.get_conveyor_direction(Vector2i(2, 0)), Vector2i.UP)
+	assert_eq(arena.get_conveyor_direction(Vector2i(3, 0)), Vector2i.DOWN)
+	assert_eq(arena.get_conveyor_direction(Vector2i(4, 0)), Vector2i.LEFT)
+	assert_eq(arena.get_conveyor_direction(Vector2i(5, 0)), Vector2i.RIGHT)
+	assert_eq(arena.get_conveyor_direction(Vector2i(0, 0)), Vector2i.ZERO)
+
+
+func test_spawns_from_level() -> void:
+	_build(["#####", "#.2.#", "#1..#", "#####"])
+	assert_eq(arena.get_player_spawn_cell(0), Vector2i(1, 2))
+	assert_eq(arena.get_player_spawn_cell(1), Vector2i(2, 1))
+	assert_eq(arena.get_player_spawn_position(0), Grid.grid_to_world(Vector2i(1, 2)))
+	assert_eq(arena.get_cell_type(Vector2i(1, 2)), Arena.CellType.EMPTY, "spawn tiles are empty floor")
+
+
+func test_default_spawns_are_corners() -> void:
+	arena = add_temp(ArenaScene.instantiate())
+	arena.build(LevelData.new(13, 11))
+	assert_eq(arena.get_player_spawn_cell(0), Vector2i(1, 1))
+	assert_eq(arena.get_player_spawn_cell(1), Vector2i(11, 9))
+	assert_eq(arena.get_player_spawn_cell(2), Vector2i(11, 1))
+	assert_eq(arena.get_player_spawn_cell(3), Vector2i(1, 9))
+
+
+func test_can_place_bomb() -> void:
+	_build([".io>#s"])
+	assert_true(arena.can_place_bomb(Vector2i(0, 0)), "empty")
+	assert_true(arena.can_place_bomb(Vector2i(1, 0)), "ice")
+	assert_false(arena.can_place_bomb(Vector2i(2, 0)), "hole")
+	assert_true(arena.can_place_bomb(Vector2i(3, 0)), "conveyor")
+	assert_false(arena.can_place_bomb(Vector2i(4, 0)), "hard block")
+	assert_false(arena.can_place_bomb(Vector2i(5, 0)), "soft block")
+	assert_false(arena.can_place_bomb(Vector2i(9, 9)), "out of bounds")
+
+
+func test_place_bomb_occupies_cell() -> void:
+	_build(["...."])
+	var bomb := arena.place_bomb(Vector2i(1, 0), 2)
+	assert_not_null(bomb)
+	assert_true(arena.has_bomb_at(Vector2i(1, 0)))
+	assert_eq(arena.get_cell_type(Vector2i(1, 0)), Arena.CellType.BOMB)
+	assert_eq(bomb.explosion_range, 2)
+	assert_false(arena.can_place_bomb(Vector2i(1, 0)), "no second bomb on the same cell")
+	assert_null(arena.place_bomb(Vector2i(1, 0), 2))
+
+
+func test_explosion_spreads_until_walls() -> void:
+	_build(["#######", "#.....#", "#######"])
+	arena.place_bomb(Vector2i(3, 1), 5).trigger_explosion()
+	assert_eq(_explosion_cells(), _cells([Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1)]))
+	assert_false(arena.has_bomb_at(Vector2i(3, 1)))
+	assert_eq(arena.get_cell_type(Vector2i(3, 1)), Arena.CellType.EMPTY)
+
+
+func test_explosion_respects_range() -> void:
+	_build(["#######", "#.....#", "#######"])
+	arena.place_bomb(Vector2i(1, 1), 1).trigger_explosion()
+	assert_eq(_explosion_cells(), _cells([Vector2i(1, 1), Vector2i(2, 1)]))
+
+
+func test_soft_block_is_hit_but_stops_explosion() -> void:
+	_build(["#######", "#.s...#", "#######"])
+	arena.place_bomb(Vector2i(4, 1), 5).trigger_explosion()
+	assert_eq(_explosion_cells(), _cells([Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 1)]))
+
+
+func test_explosion_burns_through_powerups() -> void:
+	_build(["#######", "#.....#", "#######"])
+	arena.spawn_powerup(Vector2i(2, 1), Powerup.Type.KICK)
+	arena.place_bomb(Vector2i(1, 1), 3).trigger_explosion()
+	assert_eq(_explosion_cells(), _cells([Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1)]))
+	assert_false(arena.powerups.has(Vector2i(2, 1)), "power-up destroyed")
+	assert_eq(arena.get_cell_type(Vector2i(2, 1)), Arena.CellType.EMPTY)
+
+
+func test_destroyed_soft_block_clears_cell() -> void:
+	GameSettings.powerup_drop_chance = 0.0
+	_build(["s"])
+	_find_soft_block().destroy()
+	assert_eq(arena.get_cell_type(Vector2i(0, 0)), Arena.CellType.EMPTY)
+	assert_true(arena.powerups.is_empty())
+
+
+func test_destroyed_soft_block_can_drop_powerup() -> void:
+	GameSettings.powerup_drop_chance = 1.0
+	_build(["s"])
+	_find_soft_block().destroy()
+	assert_eq(arena.get_cell_type(Vector2i(0, 0)), Arena.CellType.POWERUP)
+	assert_true(arena.powerups.has(Vector2i(0, 0)))
+
+
+func _find_soft_block() -> SoftBlock:
+	for child in arena.get_children():
+		if child is SoftBlock:
+			return child
+	return null
+
+
+func test_collected_powerup_frees_cell() -> void:
+	_build(["..."])
+	var powerup := arena.spawn_powerup(Vector2i(1, 0), Powerup.Type.EXTRA_BOMB)
+	assert_eq(arena.get_cell_type(Vector2i(1, 0)), Arena.CellType.POWERUP)
+	assert_true(arena.is_tile_walkable(Vector2i(1, 0)))
+	var player: Player = add_temp(PlayerScene.instantiate())
+	powerup.try_collect(player)
+	assert_eq(arena.get_cell_type(Vector2i(1, 0)), Arena.CellType.EMPTY)
+	assert_false(arena.powerups.has(Vector2i(1, 0)))
+
+
+func test_bombs_cannot_move_into_players() -> void:
+	_build(["...#"])
+	assert_true(arena.can_bomb_move_to(Vector2i(1, 0)))
+	assert_false(arena.can_bomb_move_to(Vector2i(3, 0)), "wall")
+	var player: Player = add_temp(PlayerScene.instantiate())
+	player.spawn_at(Vector2i(1, 0))
+	arena.register_player(player)
+	assert_false(arena.can_bomb_move_to(Vector2i(1, 0)), "player")
+	player.is_alive = false
+	assert_true(arena.can_bomb_move_to(Vector2i(1, 0)), "dead players don't block")
+
+
+func test_kicked_bomb_slides_to_next_tile() -> void:
+	_build(["#.....#"])
+	arena.place_bomb(Vector2i(1, 0), 1)
+	arena.kick_bomb(Vector2i(1, 0), Vector2i.RIGHT)
+	assert_false(arena.has_bomb_at(Vector2i(1, 0)))
+	assert_true(arena.has_bomb_at(Vector2i(2, 0)))
+	assert_eq(arena.get_cell_type(Vector2i(1, 0)), Arena.CellType.EMPTY)
+	assert_eq(arena.get_cell_type(Vector2i(2, 0)), Arena.CellType.BOMB)
+
+
+func test_kicked_bomb_slides_until_blocked() -> void:
+	GameSettings.bomb_move_delay = 0.02
+	_build(["#....#"])
+	var bomb := arena.place_bomb(Vector2i(1, 0), 1)
+	arena.kick_bomb(Vector2i(1, 0), Vector2i.RIGHT)
+	await wait_seconds(0.3)
+	assert_eq(bomb.grid_pos, Vector2i(4, 0))
+	assert_false(bomb.is_moving)
+	assert_true(arena.has_bomb_at(Vector2i(4, 0)))
+
+
+func test_kicked_bomb_falls_into_hole() -> void:
+	_build(["#.o..#"])
+	var bomb := arena.place_bomb(Vector2i(1, 0), 1)
+	arena.kick_bomb(Vector2i(1, 0), Vector2i.RIGHT)
+	assert_true(bomb.is_queued_for_deletion())
+	assert_true(arena.bombs.is_empty())
+
+
+func test_thrown_bomb_flies_and_lands() -> void:
+	GameSettings.bomb_fly_delay = 0.02
+	GameSettings.bomb_throw_distance = 3
+	_build(["#.s....#"])
+	var bomb := arena.place_bomb(Vector2i(1, 0), 1)
+	arena.throw_bomb(Vector2i(1, 0), Vector2i.RIGHT)
+	assert_true(bomb.is_flying)
+	assert_true(arena.bombs.is_empty(), "airborne bombs are not on the grid")
+	await wait_seconds(0.3)
+	assert_false(bomb.is_flying)
+	assert_eq(bomb.grid_pos, Vector2i(4, 0), "flew over the soft block")
+	assert_true(arena.has_bomb_at(Vector2i(4, 0)))
+
+
+func test_conveyor_pushes_bomb() -> void:
+	_build([">.."])
+	var bomb := arena.place_bomb(Vector2i(0, 0), 1)
+	arena._process(GameSettings.conveyor_move_interval)
+	assert_eq(bomb.grid_pos, Vector2i(1, 0))
+	assert_true(arena.has_bomb_at(Vector2i(1, 0)))
+	assert_eq(arena.get_conveyor_direction(Vector2i(0, 0)), Vector2i.RIGHT, "conveyor remembered")

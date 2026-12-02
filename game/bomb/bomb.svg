@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Bomb body, centered in the tile. The fuse tip (where the spark sits) is at (47, 9). -->
+  <defs>
+    <radialGradient id="body" cx="0.38" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#4b5272"/>
+      <stop offset="0.55" stop-color="#22263a"/>
+      <stop offset="1" stop-color="#0c0e16"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="32" cy="55" rx="17" ry="5" fill="#000000" fill-opacity="0.35"/>
+  <path d="M36 16 C38 10 42 8 47 9" fill="none" stroke="#c9a070" stroke-width="3" stroke-linecap="round"/>
+  <rect x="29" y="12" width="12" height="9" rx="2" transform="rotate(25 35 16.5)" fill="#3a4060" stroke="#0c0e16" stroke-width="1.5"/>
+  <circle cx="32" cy="36" r="19" fill="url(#body)" stroke="#07080d" stroke-width="2"/>
+  <ellipse cx="25" cy="28" rx="6" ry="4" transform="rotate(-35 25 28)" fill="#ffffff" fill-opacity="0.55"/>
+  <circle cx="21.5" cy="34" r="1.6" fill="#ffffff" fill-opacity="0.4"/>
+</svg>

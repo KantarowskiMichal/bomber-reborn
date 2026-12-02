@@ -1,0 +1,501 @@
+class_name Arena
+extends Node2D
+## The playing field: owns the tile grid and everything that lives on it.
+##
+## Responsibilities:
+## - building tiles (blocks, holes, ice, conveyors) from a LevelData,
+## - tracking what occupies each cell (the `grid`),
+## - spawning and tracking bombs, explosions and power-ups,
+## - answering "can X move/be placed here?" questions for players and bombs,
+## - pushing bombs along conveyor belts.
+##
+## Call build(level) once after adding the arena to the tree.
+
+const LOG_TAG := "Arena"
+const DEFAULT_BOMB_COLOR := Color(0.1, 0.1, 0.1, 1.0)
+
+## What currently occupies a grid cell.
+enum CellType {
+	EMPTY,          ## Walkable empty space
+	HARD_BLOCK,     ## Indestructible wall
+	SOFT_BLOCK,     ## Destructible block (may drop power-up)
+	BOMB,           ## Active bomb
+	POWERUP,        ## Collectible power-up
+	HOLE,           ## Pit that kills players and destroys bombs
+	ICE,            ## Slippery surface that makes players slide
+	CONVEYOR_UP,    ## Moves bombs upward
+	CONVEYOR_DOWN,  ## Moves bombs downward
+	CONVEYOR_LEFT,  ## Moves bombs left
+	CONVEYOR_RIGHT, ## Moves bombs right
+}
+
+const HardBlockScene := preload("res://game/tiles/hard_block.tscn")
+const SoftBlockScene := preload("res://game/tiles/soft_block.tscn")
+const HoleScene := preload("res://game/tiles/hole.tscn")
+const IceScene := preload("res://game/tiles/ice.tscn")
+const ConveyorScene := preload("res://game/tiles/conveyor.tscn")
+const BombScene := preload("res://game/bomb/bomb.tscn")
+const ExplosionScene := preload("res://game/explosion/explosion.tscn")
+const PowerupScene := preload("res://game/powerup/powerup.tscn")
+
+const _CONVEYOR_CELLS := {
+	Vector2i.UP: CellType.CONVEYOR_UP,
+	Vector2i.DOWN: CellType.CONVEYOR_DOWN,
+	Vector2i.LEFT: CellType.CONVEYOR_LEFT,
+	Vector2i.RIGHT: CellType.CONVEYOR_RIGHT,
+}
+
+# =============================================================================
+# STATE
+# =============================================================================
+
+## Grid size in tiles.
+var width := LevelData.DEFAULT_WIDTH
+var height := LevelData.DEFAULT_HEIGHT
+
+## 2D grid storing CellType for each position. Access as grid[x][y].
+var grid: Array[Array] = []
+
+## Active bombs indexed by their grid position.
+var bombs: Dictionary = {}  # Vector2i -> Bomb
+
+## Active power-ups indexed by their grid position.
+var powerups: Dictionary = {}  # Vector2i -> Powerup
+
+## Registered players for collision queries.
+var players: Array[Player] = []
+
+## Time accumulated towards the next conveyor push.
+var _conveyor_timer := 0.0
+
+## Conveyor directions by position (persists even when a bomb is on the conveyor).
+var _conveyor_directions: Dictionary = {}  # Vector2i -> Vector2i
+
+## Hole positions (persists even when something is on top).
+var _hole_positions: Dictionary = {}  # Vector2i -> true
+
+## Ice positions (persists even when something is on top).
+var _ice_positions: Dictionary = {}  # Vector2i -> true
+
+## Spawn points defined by the level (player_index -> Vector2i). Empty = corners.
+var _spawn_overrides: Dictionary = {}  # int -> Vector2i
+
+@onready var _floor: ArenaFloor = $Floor
+
+# =============================================================================
+# LIFECYCLE
+# =============================================================================
+
+func _process(delta: float) -> void:
+	_process_conveyors(delta)
+
+
+# =============================================================================
+# PUBLIC API - SETUP
+# =============================================================================
+
+## Creates all tile nodes for the given level layout.
+func build(level: LevelData) -> void:
+	width = level.width
+	height = level.height
+	grid.clear()
+	for x in range(width):
+		var column: Array[int] = []
+		column.resize(height)
+		column.fill(CellType.EMPTY)
+		grid.append(column)
+	_floor.setup(width, height)
+
+	for x in range(width):
+		for y in range(height):
+			var pos := Vector2i(x, y)
+			_place_level_tile(level.get_tile(pos), pos)
+
+	Log.info(LOG_TAG, "Built %dx%d arena, %d custom spawns" % [width, height, _spawn_overrides.size()])
+
+
+## Registers a player with the arena for collision queries.
+func register_player(player: Player) -> void:
+	if player not in players:
+		players.append(player)
+
+
+## Size of the arena in pixels.
+func get_pixel_size() -> Vector2:
+	return Grid.grid_size_to_world(width, height)
+
+
+## Returns the grid position where a player spawns. Uses the level's spawn
+## tiles if it has them, otherwise the four corners.
+## @param player_index Zero-based index of the player (0-3)
+func get_player_spawn_cell(player_index: int) -> Vector2i:
+	if _spawn_overrides.has(player_index):
+		return _spawn_overrides[player_index]
+
+	var corners: Array[Vector2i] = [
+		Vector2i(1, 1),                  # Top-left (Player 1)
+		Vector2i(width - 2, height - 2), # Bottom-right (Player 2)
+		Vector2i(width - 2, 1),          # Top-right (Player 3)
+		Vector2i(1, height - 2),         # Bottom-left (Player 4)
+	]
+	return corners[clampi(player_index, 0, corners.size() - 1)]
+
+
+## World position (tile center) of a player's spawn point.
+func get_player_spawn_position(player_index: int) -> Vector2:
+	return Grid.grid_to_world(get_player_spawn_cell(player_index))
+
+
+# =============================================================================
+# PUBLIC API - QUERIES
+# =============================================================================
+
+func is_in_bounds(pos: Vector2i) -> bool:
+	return pos.x >= 0 and pos.x < width and pos.y >= 0 and pos.y < height
+
+
+## Returns the cell type at pos, or HARD_BLOCK if out of bounds.
+func get_cell_type(pos: Vector2i) -> CellType:
+	if not is_in_bounds(pos):
+		return CellType.HARD_BLOCK
+	return grid[pos.x][pos.y] as CellType
+
+
+## True if a player can walk onto the tile (empty, powerup, hole, ice or conveyor).
+func is_tile_walkable(pos: Vector2i) -> bool:
+	if not is_in_bounds(pos):
+		return false
+	var cell: int = grid[pos.x][pos.y]
+	return cell == CellType.EMPTY or cell == CellType.POWERUP \
+		or cell == CellType.HOLE or cell == CellType.ICE \
+		or _is_conveyor(cell)
+
+
+## Direction a conveyor at pos pushes, or Vector2i.ZERO if there is none.
+func get_conveyor_direction(pos: Vector2i) -> Vector2i:
+	return _conveyor_directions.get(pos, Vector2i.ZERO)
+
+
+func is_ice(pos: Vector2i) -> bool:
+	return _ice_positions.has(pos)
+
+
+func is_hole(pos: Vector2i) -> bool:
+	return _hole_positions.has(pos)
+
+
+func has_bomb_at(pos: Vector2i) -> bool:
+	return bombs.has(pos)
+
+
+## True if pos is empty, ice or conveyor and has no bomb.
+func can_place_bomb(pos: Vector2i) -> bool:
+	if not is_in_bounds(pos) or bombs.has(pos):
+		return false
+	var cell: int = grid[pos.x][pos.y]
+	return cell == CellType.EMPTY or cell == CellType.ICE or _is_conveyor(cell)
+
+
+## True if a kicked bomb can slide into pos. Bombs pass over empty tiles,
+## power-ups, ice, holes and conveyors, but not blocks, bombs or players.
+func can_bomb_move_to(pos: Vector2i) -> bool:
+	if not is_in_bounds(pos):
+		return false
+
+	var cell: int = grid[pos.x][pos.y]
+	if cell != CellType.EMPTY and cell != CellType.POWERUP \
+			and cell != CellType.ICE and cell != CellType.HOLE \
+			and not _is_conveyor(cell):
+		return false
+
+	return not _has_player_at(pos)
+
+
+# =============================================================================
+# PUBLIC API - BOMBS & POWERUPS
+# =============================================================================
+
+## Places a new bomb. Returns it, or null if the cell is blocked.
+func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB_COLOR) -> Bomb:
+	if not can_place_bomb(pos):
+		Log.warn(LOG_TAG, "Cannot place bomb at %s - position blocked" % pos)
+		return null
+
+	var bomb: Bomb = BombScene.instantiate()
+	bomb.setup(pos, explosion_range)
+	bomb.set_color(color)
+	bomb.exploded.connect(_on_bomb_exploded)
+	add_child(bomb)
+	bombs[pos] = bomb
+	grid[pos.x][pos.y] = CellType.BOMB
+	Log.info(LOG_TAG, "Bomb placed at %s (range: %d)" % [pos, explosion_range])
+	return bomb
+
+
+## Sends the bomb at pos sliding in direction (kick power-up).
+func kick_bomb(pos: Vector2i, direction: Vector2i) -> void:
+	if not bombs.has(pos):
+		Log.warn(LOG_TAG, "No bomb to kick at %s" % pos)
+		return
+
+	var bomb: Bomb = bombs[pos]
+	_track_bomb_movement(bomb)
+	bomb.start_moving(direction, self)
+	Log.info(LOG_TAG, "Bomb at %s kicked in direction %s" % [pos, direction])
+
+
+## Sends the bomb at pos flying in direction (throw power-up). While airborne
+## the bomb is removed from the grid; it is re-registered in on_bomb_landed().
+func throw_bomb(pos: Vector2i, direction: Vector2i) -> void:
+	if not bombs.has(pos):
+		Log.warn(LOG_TAG, "No bomb to throw at %s" % pos)
+		return
+
+	var bomb: Bomb = bombs[pos]
+	if is_in_bounds(pos):
+		grid[pos.x][pos.y] = CellType.EMPTY
+	bombs.erase(pos)
+
+	_track_bomb_movement(bomb)
+	bomb.start_flying(direction, self)
+	Log.info(LOG_TAG, "Bomb at %s thrown in direction %s" % [pos, direction])
+
+
+## Called by a thrown bomb when it lands. A bomb landing in a hole is destroyed.
+func on_bomb_landed(pos: Vector2i, bomb: Bomb) -> void:
+	if is_hole(pos):
+		Log.info(LOG_TAG, "Bomb fell into hole at %s" % pos)
+		bomb.queue_free()
+		return
+
+	if is_in_bounds(pos):
+		grid[pos.x][pos.y] = CellType.BOMB
+	bombs[pos] = bomb
+
+
+## Spawns a specific power-up type at pos.
+func spawn_powerup(pos: Vector2i, type: Powerup.Type) -> Powerup:
+	var powerup: Powerup = PowerupScene.instantiate()
+	powerup.setup(pos, type)
+	powerup.collected.connect(_on_powerup_removed.bind(pos))
+	powerup.destroyed.connect(_on_powerup_removed.bind(pos))
+	add_child(powerup)
+	powerups[pos] = powerup
+	grid[pos.x][pos.y] = CellType.POWERUP
+	Log.info(LOG_TAG, "Spawned %s power-up at %s" % [powerup.get_type_name(), pos])
+	return powerup
+
+
+# =============================================================================
+# PRIVATE - BUILDING TILES
+# =============================================================================
+
+func _place_level_tile(tile: int, pos: Vector2i) -> void:
+	if LevelData.is_spawn(tile):
+		_spawn_overrides[LevelData.spawn_index(tile)] = pos
+	elif LevelData.is_conveyor(tile):
+		_place_conveyor(pos, LevelData.CONVEYOR_DIRECTIONS[tile])
+	else:
+		match tile:
+			LevelData.Tile.HARD_BLOCK:
+				_place_hard_block(pos)
+			LevelData.Tile.SOFT_BLOCK:
+				_place_soft_block(pos)
+			LevelData.Tile.HOLE:
+				_place_hole(pos)
+			LevelData.Tile.ICE:
+				_place_ice(pos)
+
+
+func _add_tile_node(scene: PackedScene, pos: Vector2i) -> Node2D:
+	var node: Node2D = scene.instantiate()
+	node.position = Grid.grid_to_world_corner(pos)
+	add_child(node)
+	return node
+
+
+func _place_hard_block(pos: Vector2i) -> void:
+	_add_tile_node(HardBlockScene, pos)
+	grid[pos.x][pos.y] = CellType.HARD_BLOCK
+
+
+func _place_soft_block(pos: Vector2i) -> void:
+	var block: SoftBlock = _add_tile_node(SoftBlockScene, pos)
+	block.destroyed.connect(_on_soft_block_destroyed)
+	grid[pos.x][pos.y] = CellType.SOFT_BLOCK
+
+
+func _place_hole(pos: Vector2i) -> void:
+	_add_tile_node(HoleScene, pos)
+	grid[pos.x][pos.y] = CellType.HOLE
+	_hole_positions[pos] = true
+
+
+func _place_ice(pos: Vector2i) -> void:
+	_add_tile_node(IceScene, pos)
+	grid[pos.x][pos.y] = CellType.ICE
+	_ice_positions[pos] = true
+
+
+func _place_conveyor(pos: Vector2i, direction: Vector2i) -> void:
+	var conveyor: Conveyor = _add_tile_node(ConveyorScene, pos)
+	conveyor.set_direction(direction)
+	grid[pos.x][pos.y] = _CONVEYOR_CELLS[direction]
+	_conveyor_directions[pos] = direction
+
+
+func _is_conveyor(cell: int) -> bool:
+	return cell == CellType.CONVEYOR_UP or cell == CellType.CONVEYOR_DOWN \
+		or cell == CellType.CONVEYOR_LEFT or cell == CellType.CONVEYOR_RIGHT
+
+
+# =============================================================================
+# PRIVATE - SIGNAL HANDLERS
+# =============================================================================
+
+## A soft block was destroyed: clear the cell and maybe drop a power-up.
+func _on_soft_block_destroyed(pos: Vector2i) -> void:
+	grid[pos.x][pos.y] = CellType.EMPTY
+	if randf() < GameSettings.powerup_drop_chance:
+		spawn_powerup(pos, Powerup.roll_type(randf()))
+
+
+## A power-up was collected or destroyed: clean up tracking.
+func _on_powerup_removed(pos: Vector2i) -> void:
+	powerups.erase(pos)
+	if is_in_bounds(pos) and grid[pos.x][pos.y] == CellType.POWERUP:
+		grid[pos.x][pos.y] = CellType.EMPTY
+
+
+func _on_bomb_exploded(pos: Vector2i, explosion_range: int) -> void:
+	Log.info(LOG_TAG, "Bomb exploded at %s (range: %d)" % [pos, explosion_range])
+	bombs.erase(pos)
+	if is_in_bounds(pos):
+		grid[pos.x][pos.y] = CellType.EMPTY
+	_create_explosion(pos, explosion_range)
+
+
+func _track_bomb_movement(bomb: Bomb) -> void:
+	if not bomb.moved.is_connected(_on_bomb_moved):
+		bomb.moved.connect(_on_bomb_moved.bind(bomb))
+
+
+## A kicked bomb moved one tile: update grid and tracking. Flying bombs are
+## airborne and only re-enter the grid when they land (on_bomb_landed).
+func _on_bomb_moved(old_pos: Vector2i, new_pos: Vector2i, bomb: Bomb) -> void:
+	if bomb.is_flying:
+		return
+
+	if is_in_bounds(old_pos) and grid[old_pos.x][old_pos.y] == CellType.BOMB:
+		grid[old_pos.x][old_pos.y] = CellType.EMPTY
+
+	if is_hole(new_pos):
+		Log.info(LOG_TAG, "Kicked bomb fell into hole at %s" % new_pos)
+		bombs.erase(old_pos)
+		bomb.queue_free()
+		return
+
+	if is_in_bounds(new_pos):
+		grid[new_pos.x][new_pos.y] = CellType.BOMB
+
+	bombs.erase(old_pos)
+	bombs[new_pos] = bomb
+
+	# A bomb kicked onto a conveyor stops and lets the conveyor take over.
+	if get_conveyor_direction(new_pos) != Vector2i.ZERO:
+		bomb.stop_moving()
+
+
+# =============================================================================
+# PRIVATE - EXPLOSIONS
+# =============================================================================
+
+## Spreads an explosion from center in the 4 directions. Hard blocks stop it,
+## soft blocks are hit but stop it, power-ups are destroyed and let it through.
+func _create_explosion(center: Vector2i, explosion_range: int) -> void:
+	_spawn_explosion_tile(center)
+
+	for dir in Grid.DIRECTIONS:
+		for i in range(1, explosion_range + 1):
+			var pos: Vector2i = center + dir * i
+			if not is_in_bounds(pos):
+				break
+
+			var cell: int = grid[pos.x][pos.y]
+			if cell == CellType.HARD_BLOCK:
+				break
+			if cell == CellType.SOFT_BLOCK:
+				_spawn_explosion_tile(pos)
+				break
+			if cell == CellType.POWERUP and powerups.has(pos):
+				powerups[pos].force_destroy()
+			_spawn_explosion_tile(pos)
+
+
+func _spawn_explosion_tile(pos: Vector2i) -> void:
+	var explosion: Explosion = ExplosionScene.instantiate()
+	explosion.setup(pos)
+	add_child(explosion)
+
+
+# =============================================================================
+# PRIVATE - PLAYERS & CONVEYORS
+# =============================================================================
+
+func _has_player_at(pos: Vector2i) -> bool:
+	for player in players:
+		if player.is_alive and player.grid_pos == pos:
+			return true
+	return false
+
+
+## Every conveyor_move_interval seconds, push each resting bomb on a conveyor one tile.
+func _process_conveyors(delta: float) -> void:
+	_conveyor_timer += delta
+	if _conveyor_timer < GameSettings.conveyor_move_interval:
+		return
+	_conveyor_timer = 0.0
+
+	# Collect first, then move, so a bomb is never pushed twice in one tick.
+	var moves: Array[Dictionary] = []
+	for pos: Vector2i in bombs.keys():
+		var direction := get_conveyor_direction(pos)
+		if direction == Vector2i.ZERO:
+			continue
+		var bomb: Bomb = bombs[pos]
+		if bomb.is_moving or bomb.is_flying:
+			continue
+		var target := pos + direction
+		if _can_conveyor_move_bomb_to(target):
+			moves.append({ "bomb": bomb, "from": pos, "to": target })
+
+	for move in moves:
+		_conveyor_move_bomb(move["bomb"], move["from"], move["to"])
+
+
+func _can_conveyor_move_bomb_to(pos: Vector2i) -> bool:
+	if not is_in_bounds(pos):
+		return false
+	var cell: int = grid[pos.x][pos.y]
+	if cell == CellType.HARD_BLOCK or cell == CellType.SOFT_BLOCK or cell == CellType.BOMB:
+		return false
+	return not _has_player_at(pos)
+
+
+func _conveyor_move_bomb(bomb: Bomb, from_pos: Vector2i, to_pos: Vector2i) -> void:
+	if is_hole(to_pos):
+		Log.debug(LOG_TAG, "Conveyor pushed bomb into hole at %s" % to_pos)
+		bombs.erase(from_pos)
+		if is_in_bounds(from_pos):
+			grid[from_pos.x][from_pos.y] = CellType.EMPTY
+		bomb.queue_free()
+		return
+
+	if is_in_bounds(from_pos) and grid[from_pos.x][from_pos.y] == CellType.BOMB:
+		grid[from_pos.x][from_pos.y] = CellType.EMPTY
+	if is_in_bounds(to_pos):
+		grid[to_pos.x][to_pos.y] = CellType.BOMB
+
+	bombs.erase(from_pos)
+	bombs[to_pos] = bomb
+	bomb.move_to_cell(to_pos, GameSettings.conveyor_move_interval)

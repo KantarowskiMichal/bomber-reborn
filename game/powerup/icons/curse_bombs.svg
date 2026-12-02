@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Curse - Bombs: a pile of bombs. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M35.6 15.6 q2.4 -5.6 7.2 -4.8" fill="none" stroke="#141726" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="32" cy="22" r="8" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M24.6 34.6 q2.4 -5.6 7.2 -4.8" fill="none" stroke="#141726" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="21" cy="41" r="8" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M46.6 34.6 q2.4 -5.6 7.2 -4.8" fill="none" stroke="#141726" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="43" cy="41" r="8" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M35.6 15.6 q2.4 -5.6 7.2 -4.8" fill="none" stroke="#ff5c72" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="32" cy="22" r="8" fill="#ff5c72"/>
+    <path d="M24.6 34.6 q2.4 -5.6 7.2 -4.8" fill="none" stroke="#ff5c72" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="21" cy="41" r="8" fill="#ff5c72"/>
+    <path d="M46.6 34.6 q2.4 -5.6 7.2 -4.8" fill="none" stroke="#ff5c72" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="43" cy="41" r="8" fill="#ff5c72"/>
+  </g>
+</svg>

@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://c3arena000001"]
+
+[ext_resource type="Script" path="res://game/arena/arena.gd" id="1_arena"]
+[ext_resource type="Script" path="res://game/arena/arena_floor.gd" id="2_floor"]
+
+[node name="Arena" type="Node2D"]
+script = ExtResource("1_arena")
+
+[node name="Floor" type="Node2D" parent="."]
+z_index = -2
+script = ExtResource("2_floor")

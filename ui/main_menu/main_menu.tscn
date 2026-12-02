@@ -1,0 +1,126 @@
+[gd_scene format=3 uid="uid://c3menu000001"]
+
+[ext_resource type="Script" path="res://ui/main_menu/main_menu.gd" id="1_script"]
+[ext_resource type="Script" path="res://ui/components/menu_background.gd" id="2_bg"]
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_bg")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Layout" type="VBoxContainer" parent="Center"]
+layout_mode = 2
+theme_override_constants/separation = 28
+
+[node name="TitleBlock" type="VBoxContainer" parent="Center/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Title" type="Label" parent="Center/Layout/TitleBlock"]
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+text = "BOMBER REBORN"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="Center/Layout/TitleBlock"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 18
+text = "Local two-player arena mayhem"
+horizontal_alignment = 1
+
+[node name="Card" type="PanelContainer" parent="Center/Layout"]
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"Card"
+
+[node name="Buttons" type="VBoxContainer" parent="Center/Layout/Card"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PlayMatchButton" type="Button" parent="Center/Layout/Card/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "Play Match"
+
+[node name="QuickGameButton" type="Button" parent="Center/Layout/Card/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Quick Game"
+
+[node name="LevelsButton" type="Button" parent="Center/Layout/Card/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Levels"
+
+[node name="SettingsButton" type="Button" parent="Center/Layout/Card/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Settings"
+
+[node name="TestArenaButton" type="Button" parent="Center/Layout/Card/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Test Arena"
+
+[node name="QuitButton" type="Button" parent="Center/Layout/Card/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"DangerButton"
+text = "Quit"
+
+[node name="LevelRow" type="HBoxContainer" parent="Center/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="LevelLabel" type="Label" parent="Center/Layout/LevelRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Quick Game level:  Classic"
+
+[node name="ClearLevelButton" type="Button" parent="Center/Layout/LevelRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Use random arena"
+
+[node name="ControlsHint" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -48.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"MutedLabel"
+text = "Player 1:  Arrows + Space      ·      Player 2:  WASD + Tab      ·      Esc:  pause"
+horizontal_alignment = 1

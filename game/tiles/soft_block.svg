@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Destructible wooden crate. -->
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d98a48"/>
+      <stop offset="1" stop-color="#b8692f"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="9" width="58" height="53" rx="5" fill="#000000" fill-opacity="0.35"/>
+  <rect x="3" y="8" width="58" height="52" rx="5" fill="#6e3816"/>
+  <rect x="3" y="3" width="58" height="50" rx="5" fill="url(#wood)"/>
+  <g stroke="#94501f" stroke-width="2">
+    <line x1="9" y1="19.5" x2="55" y2="19.5"/>
+    <line x1="9" y1="36" x2="55" y2="36"/>
+  </g>
+  <path d="M11 46 L53 10" stroke="#a65b26" stroke-width="7" stroke-linecap="round"/>
+  <path d="M11 46 L53 10" stroke="#c9773a" stroke-width="3" stroke-linecap="round"/>
+  <rect x="5.5" y="5.5" width="53" height="45" rx="3.5" fill="none" stroke="#7d4119" stroke-width="5"/>
+  <rect x="3" y="3" width="58" height="50" rx="5" fill="none" stroke="#f0a868" stroke-opacity="0.6" stroke-width="1.5"/>
+  <g fill="#5a2d10">
+    <circle cx="8" cy="8" r="1.6"/>
+    <circle cx="56" cy="8" r="1.6"/>
+    <circle cx="8" cy="48" r="1.6"/>
+    <circle cx="56" cy="48" r="1.6"/>
+  </g>
+</svg>

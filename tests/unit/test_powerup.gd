@@ -1,0 +1,126 @@
+extends TestCase
+
+const PowerupScene := preload("res://game/powerup/powerup.tscn")
+const PlayerScene := preload("res://game/player/player.tscn")
+
+
+func _player() -> Player:
+	return add_temp(PlayerScene.instantiate())
+
+
+func _powerup(type: Powerup.Type) -> Powerup:
+	var powerup: Powerup = PowerupScene.instantiate()
+	powerup.setup(Vector2i(1, 1), type)
+	return add_temp(powerup)
+
+
+func test_drop_weights_add_up_to_one() -> void:
+	var total := 0.0
+	for entry in Powerup.DROP_WEIGHTS:
+		total += entry["weight"]
+	assert_almost_eq(total, 1.0)
+
+
+func test_roll_type_follows_drop_table() -> void:
+	var expected := {
+		0.0: Powerup.Type.EXTRA_BOMB,
+		0.1: Powerup.Type.EXTRA_BOMB,
+		0.3: Powerup.Type.FIRE_RANGE,
+		0.5: Powerup.Type.SPEED,
+		0.6: Powerup.Type.THROW,
+		0.7: Powerup.Type.KICK,
+		0.8: Powerup.Type.CURSE_SPEED,
+		0.9: Powerup.Type.CURSE_INVERT,
+		0.97: Powerup.Type.CURSE_BOMBS,
+		0.9999: Powerup.Type.CURSE_BOMBS,
+	}
+	for roll: float in expected:
+		assert_eq(Powerup.roll_type(roll), expected[roll], "roll %s" % roll)
+
+
+func test_every_type_has_display_info() -> void:
+	for type in Powerup.Type.values():
+		assert_true(Powerup.INFO.has(type), Powerup.Type.keys()[type])
+
+
+func test_is_curse() -> void:
+	assert_true(Powerup.is_curse(Powerup.Type.CURSE_INVERT))
+	assert_false(Powerup.is_curse(Powerup.Type.KICK))
+
+
+func test_setup_sets_position_and_visuals() -> void:
+	var powerup := _powerup(Powerup.Type.KICK)
+	assert_eq(powerup.grid_pos, Vector2i(1, 1))
+	assert_eq(powerup.position, Grid.grid_to_world(Vector2i(1, 1)))
+	assert_eq(powerup.get_node("Visual/Icon").texture, Powerup.INFO[Powerup.Type.KICK]["icon"])
+	assert_eq(powerup.get_node("Visual/Badge").texture, Powerup.BADGE)
+
+
+func test_curses_use_curse_badge() -> void:
+	var powerup := _powerup(Powerup.Type.CURSE_BOMBS)
+	assert_eq(powerup.get_node("Visual/Badge").texture, Powerup.CURSE_BADGE)
+
+
+func test_positive_effects() -> void:
+	var player := _player()
+	player.max_bombs = 1
+	player.bomb_range = 1
+	_powerup(Powerup.Type.EXTRA_BOMB).apply_effect(player)
+	_powerup(Powerup.Type.FIRE_RANGE).apply_effect(player)
+	_powerup(Powerup.Type.SPEED).apply_effect(player)
+	_powerup(Powerup.Type.KICK).apply_effect(player)
+	_powerup(Powerup.Type.THROW).apply_effect(player)
+	assert_eq(player.max_bombs, 2)
+	assert_eq(player.bomb_range, 2)
+	assert_almost_eq(player.speed_multiplier, 0.75)
+	assert_true(player.has_kick)
+	assert_true(player.has_throw)
+
+
+func test_curse_effects() -> void:
+	var expected := {
+		Powerup.Type.CURSE_SPEED: Player.CurseType.SPEED,
+		Powerup.Type.CURSE_INVERT: Player.CurseType.INVERT,
+		Powerup.Type.CURSE_BOMBS: Player.CurseType.BOMBS,
+	}
+	for type: Powerup.Type in expected:
+		var player := _player()
+		_powerup(type).apply_effect(player)
+		assert_eq(player.active_curse, expected[type])
+
+
+func test_collect_emits_signal_once() -> void:
+	var player := _player()
+	var powerup := _powerup(Powerup.Type.EXTRA_BOMB)
+	var count := [0]
+	powerup.collected.connect(func() -> void: count[0] += 1)
+	assert_true(powerup.try_collect(player))
+	assert_false(powerup.try_collect(player), "can't collect twice")
+	assert_eq(count[0], 1)
+
+
+func test_cursed_player_cannot_pick_up_another_curse() -> void:
+	var player := _player()
+	player.apply_curse(Player.CurseType.INVERT)
+	assert_false(_powerup(Powerup.Type.CURSE_SPEED).try_collect(player))
+	assert_eq(player.active_curse, Player.CurseType.INVERT)
+	assert_true(_powerup(Powerup.Type.KICK).try_collect(player), "positive power-ups still work")
+
+
+func test_immune_powerup_survives_explosion_but_not_force_destroy() -> void:
+	var powerup := _powerup(Powerup.Type.KICK)
+	var destroyed := [false]
+	powerup.destroyed.connect(func() -> void: destroyed[0] = true)
+	powerup.destroy()
+	assert_false(destroyed[0], "immune right after spawning")
+	powerup.force_destroy()
+	assert_true(destroyed[0])
+
+
+func test_destroy_works_after_immunity() -> void:
+	var powerup := _powerup(Powerup.Type.KICK)
+	var destroyed := [false]
+	powerup.destroyed.connect(func() -> void: destroyed[0] = true)
+	await wait_seconds(Powerup.IMMUNITY_TIME + 0.1)
+	powerup.destroy()
+	assert_true(destroyed[0])

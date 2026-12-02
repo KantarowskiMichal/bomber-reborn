@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Speed: a lightning bolt. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M37 9 L19 34 H31 L26 53 L46 25 H34 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M37 9 L19 34 H31 L26 53 L46 25 H34 Z" fill="#ffffff"/>
+  </g>
+</svg>

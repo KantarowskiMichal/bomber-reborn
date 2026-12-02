@@ -1,0 +1,153 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/match_setup/match_setup.gd" id="1_script"]
+[ext_resource type="Script" path="res://ui/components/menu_background.gd" id="2_bg"]
+
+[node name="MatchSetup" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_bg")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 28
+
+[node name="Layout" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="Margin/Layout"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+text = "Match Setup"
+horizontal_alignment = 1
+
+[node name="Columns" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+alignment = 1
+theme_override_constants/separation = 20
+
+[node name="LevelsCard" type="PanelContainer" parent="Margin/Layout/Columns"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+theme_type_variation = &"Card"
+
+[node name="Content" type="VBoxContainer" parent="Margin/Layout/Columns/LevelsCard"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="Margin/Layout/Columns/LevelsCard/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Levels"
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/Layout/Columns/LevelsCard/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="LevelList" type="VBoxContainer" parent="Margin/Layout/Columns/LevelsCard/Content/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="SelectRow" type="HBoxContainer" parent="Margin/Layout/Columns/LevelsCard/Content"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SelectAllButton" type="Button" parent="Margin/Layout/Columns/LevelsCard/Content/SelectRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Select All"
+
+[node name="SelectNoneButton" type="Button" parent="Margin/Layout/Columns/LevelsCard/Content/SelectRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Select None"
+
+[node name="OptionsCard" type="PanelContainer" parent="Margin/Layout/Columns"]
+custom_minimum_size = Vector2(380, 0)
+layout_mode = 2
+size_flags_vertical = 0
+theme_type_variation = &"Card"
+
+[node name="Content" type="VBoxContainer" parent="Margin/Layout/Columns/OptionsCard"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Heading" type="Label" parent="Margin/Layout/Columns/OptionsCard/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "Rules"
+
+[node name="WinsRow" type="HBoxContainer" parent="Margin/Layout/Columns/OptionsCard/Content"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Margin/Layout/Columns/OptionsCard/Content/WinsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Round wins to take the match"
+
+[node name="WinsSpin" type="SpinBox" parent="Margin/Layout/Columns/OptionsCard/Content/WinsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 1.0
+max_value = 20.0
+value = 5.0
+
+[node name="ShuffleCheck" type="CheckButton" parent="Margin/Layout/Columns/OptionsCard/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Shuffle level order"
+
+[node name="Hint" type="Label" parent="Margin/Layout/Columns/OptionsCard/Content"]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Levels are played in order and repeat until someone reaches the win target."
+autowrap_mode = 3
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 16
+
+[node name="BackButton" type="Button" parent="Margin/Layout/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+text = "Back"
+
+[node name="StartButton" type="Button" parent="Margin/Layout/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(340, 0)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+disabled = true
+text = "Start Match"

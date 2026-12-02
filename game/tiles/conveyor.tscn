@@ -1,0 +1,27 @@
+[gd_scene format=3 uid="uid://dkvrp1wm750to"]
+
+[ext_resource type="Script" path="res://game/tiles/conveyor.gd" id="1_conveyor"]
+[ext_resource type="Texture2D" path="res://game/tiles/conveyor_belt.svg" id="2_belt"]
+[ext_resource type="Texture2D" path="res://game/tiles/conveyor_arrows.svg" id="3_arrows"]
+[ext_resource type="Shader" path="res://game/tiles/conveyor_scroll.gdshader" id="4_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_scroll"]
+shader = ExtResource("4_shader")
+shader_parameter/speed = 0.5
+
+[node name="Conveyor" type="Node2D"]
+z_index = -1
+script = ExtResource("1_conveyor")
+
+[node name="Belt" type="Node2D" parent="."]
+position = Vector2(32, 32)
+
+[node name="Base" type="Sprite2D" parent="Belt"]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("2_belt")
+
+[node name="Arrows" type="Sprite2D" parent="Belt"]
+texture_repeat = 2
+material = SubResource("ShaderMaterial_scroll")
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("3_arrows")

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Indestructible steel wall. Top face + darker front face for a pseudo-3D look. -->
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7280ab"/>
+      <stop offset="1" stop-color="#525e86"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" fill="#141826"/>
+  <rect x="1.5" y="8" width="61" height="54.5" rx="5" fill="#2a3150"/>
+  <rect x="1.5" y="1.5" width="61" height="50" rx="5" fill="url(#top)"/>
+  <rect x="1.5" y="1.5" width="61" height="50" rx="5" fill="none" stroke="#8d9ac6" stroke-opacity="0.55" stroke-width="1.5"/>
+  <rect x="11" y="10" width="42" height="32" rx="3" fill="#48537a" stroke="#3a4468" stroke-width="2"/>
+  <path d="M13 40 L51 12" stroke="#ffffff" stroke-opacity="0.07" stroke-width="6" stroke-linecap="round"/>
+  <g fill="#a3afd8">
+    <circle cx="6.5" cy="6.5" r="2"/>
+    <circle cx="57.5" cy="6.5" r="2"/>
+    <circle cx="6.5" cy="46" r="2"/>
+    <circle cx="57.5" cy="46" r="2"/>
+  </g>
+  <rect x="1.5" y="53" width="61" height="2" fill="#000000" fill-opacity="0.2"/>
+</svg>

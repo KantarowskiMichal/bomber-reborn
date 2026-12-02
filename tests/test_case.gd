@@ -1,0 +1,139 @@
+class_name TestCase
+extends Node
+## Base class for unit tests. Put test scripts in res://tests/unit/, name them
+## test_*.gd, extend TestCase and write methods starting with "test_".
+##
+##   extends TestCase
+##
+##   func test_addition() -> void:
+##       assert_eq(1 + 1, 2)
+##
+## before_each()/after_each() run around every test. Nodes created with
+## add_temp() are freed after each test. Tests may use `await`.
+
+var _failures: Array[String] = []
+var _temp_nodes: Array[Node] = []
+
+
+func before_each() -> void:
+	pass
+
+
+func after_each() -> void:
+	pass
+
+
+## Adds node to the scene tree (so _ready runs) and frees it after the test.
+func add_temp(node: Node) -> Node:
+	add_child(node)
+	_temp_nodes.append(node)
+	return node
+
+
+## Builds a LevelData from text rows, one character per tile:
+##   # hard  s soft  o hole  i ice  ^ v < > conveyors  1-4 spawns  . empty
+static func level_from_rows(rows: Array[String]) -> LevelData:
+	var symbols := {
+		".": LevelData.Tile.EMPTY, "#": LevelData.Tile.HARD_BLOCK, "s": LevelData.Tile.SOFT_BLOCK,
+		"o": LevelData.Tile.HOLE, "i": LevelData.Tile.ICE,
+		"^": LevelData.Tile.CONVEYOR_UP, "v": LevelData.Tile.CONVEYOR_DOWN,
+		"<": LevelData.Tile.CONVEYOR_LEFT, ">": LevelData.Tile.CONVEYOR_RIGHT,
+		"1": LevelData.Tile.SPAWN_1, "2": LevelData.Tile.SPAWN_2,
+		"3": LevelData.Tile.SPAWN_3, "4": LevelData.Tile.SPAWN_4,
+	}
+	var level := LevelData.new(rows[0].length(), rows.size())
+	for y in range(rows.size()):
+		for x in range(rows[y].length()):
+			level.set_tile(Vector2i(x, y), symbols[rows[y][x]])
+	return level
+
+
+## Waits a number of seconds of game time.
+func wait_seconds(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+# =============================================================================
+# ASSERTIONS
+# =============================================================================
+
+func assert_true(condition: bool, message: String = "") -> void:
+	if not condition:
+		_fail("expected true", message)
+
+
+func assert_false(condition: bool, message: String = "") -> void:
+	if condition:
+		_fail("expected false", message)
+
+
+func assert_eq(actual: Variant, expected: Variant, message: String = "") -> void:
+	if not _values_equal(actual, expected):
+		_fail("expected %s, got %s" % [_str(expected), _str(actual)], message)
+
+
+func assert_ne(actual: Variant, not_expected: Variant, message: String = "") -> void:
+	if _values_equal(actual, not_expected):
+		_fail("did not expect %s" % _str(actual), message)
+
+
+func assert_almost_eq(actual: float, expected: float, tolerance: float = 0.0001, message: String = "") -> void:
+	if absf(actual - expected) > tolerance:
+		_fail("expected %s ± %s, got %s" % [expected, tolerance, actual], message)
+
+
+func assert_null(value: Variant, message: String = "") -> void:
+	if value != null:
+		_fail("expected null, got %s" % _str(value), message)
+
+
+func assert_not_null(value: Variant, message: String = "") -> void:
+	if value == null:
+		_fail("expected a value, got null", message)
+
+
+func assert_has(container: Variant, value: Variant, message: String = "") -> void:
+	if not value in container:
+		_fail("expected %s to contain %s" % [_str(container), _str(value)], message)
+
+
+func assert_does_not_have(container: Variant, value: Variant, message: String = "") -> void:
+	if value in container:
+		_fail("expected %s not to contain %s" % [_str(container), _str(value)], message)
+
+
+func fail(message: String) -> void:
+	_fail("failed", message)
+
+
+# =============================================================================
+# RUNNER HOOKS (used by test_runner.gd)
+# =============================================================================
+
+func _begin_test() -> void:
+	_failures.clear()
+
+
+func _end_test() -> Array[String]:
+	for node in _temp_nodes:
+		if is_instance_valid(node):
+			node.free()
+	_temp_nodes.clear()
+	return _failures.duplicate()
+
+
+func _fail(reason: String, message: String) -> void:
+	_failures.append(reason if message == "" else "%s - %s" % [message, reason])
+
+
+static func _values_equal(a: Variant, b: Variant) -> bool:
+	var numeric := [TYPE_INT, TYPE_FLOAT]
+	if typeof(a) != typeof(b):
+		return typeof(a) in numeric and typeof(b) in numeric and a == b
+	return a == b
+
+
+static func _str(value: Variant) -> String:
+	if value is String:
+		return "\"%s\"" % value
+	return str(value)

@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://c3testmain001"]
+
+[ext_resource type="PackedScene" path="res://game/game.tscn" id="1_game"]
+
+[node name="TestGame" instance=ExtResource("1_game")]
+test_mode = true

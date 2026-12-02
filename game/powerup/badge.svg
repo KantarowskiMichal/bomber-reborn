@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Power-up badge. Drawn in white/grey so it can be tinted with the power-up's color. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#a8a8a8"/>
+    </linearGradient>
+  </defs>
+  <rect x="11" y="13" width="42" height="42" rx="11" fill="#000000" fill-opacity="0.4"/>
+  <rect x="11" y="10" width="42" height="42" rx="11" fill="url(#face)"/>
+  <rect x="11" y="10" width="42" height="42" rx="11" fill="none" stroke="#000000" stroke-opacity="0.45" stroke-width="2.5"/>
+  <path d="M17 22 Q17 15 24 15 H40" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+</svg>

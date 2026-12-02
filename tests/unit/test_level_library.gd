@@ -1,0 +1,65 @@
+extends TestCase
+
+const TMP_DIR := "user://test_tmp_level_library"
+
+
+func before_each() -> void:
+	LevelLibrary.ensure_user_dir(TMP_DIR)
+
+
+func after_each() -> void:
+	if not DirAccess.dir_exists_absolute(TMP_DIR):
+		return
+	for file_name in DirAccess.get_files_at(TMP_DIR):
+		DirAccess.remove_absolute(TMP_DIR.path_join(file_name))
+	DirAccess.remove_absolute(TMP_DIR)
+
+
+func _touch(file_name: String) -> void:
+	FileAccess.open(TMP_DIR.path_join(file_name), FileAccess.WRITE).store_string("{}")
+
+
+func test_sanitize_name() -> void:
+	assert_eq(LevelLibrary.sanitize_name("  My Level "), "My_Level")
+	assert_eq(LevelLibrary.sanitize_name("a/b"), "a_b")
+
+
+func test_user_level_path() -> void:
+	assert_eq(LevelLibrary.user_level_path("My Level", TMP_DIR), TMP_DIR + "/My_Level.json")
+
+
+func test_list_user_levels_returns_sorted_json_files() -> void:
+	_touch("zeta.json")
+	_touch("alpha.json")
+	_touch("notes.txt")
+	var levels := LevelLibrary.list_user_levels(TMP_DIR)
+	assert_eq(levels.size(), 2)
+	assert_eq(levels[0]["name"], "alpha")
+	assert_eq(levels[1]["name"], "zeta")
+	assert_eq(levels[0]["path"], TMP_DIR + "/alpha.json")
+
+
+func test_list_user_levels_of_missing_dir_is_empty() -> void:
+	assert_eq(LevelLibrary.list_user_levels("user://no_such_dir_here").size(), 0)
+
+
+func test_display_name() -> void:
+	assert_eq(LevelLibrary.display_name(""), "Procedural")
+	assert_eq(LevelLibrary.display_name("res://levels/classic.json"), "Classic")
+	assert_eq(LevelLibrary.display_name("user://levels/my_map.json"), "my_map")
+
+
+func test_is_user_level() -> void:
+	assert_true(LevelLibrary.is_user_level("user://levels/a.json"))
+	assert_false(LevelLibrary.is_user_level("res://levels/classic.json"))
+
+
+func test_delete_level() -> void:
+	_touch("gone.json")
+	assert_eq(LevelLibrary.delete_level(TMP_DIR.path_join("gone.json")), OK)
+	assert_eq(LevelLibrary.list_user_levels(TMP_DIR).size(), 0)
+
+
+func test_presets_exist_on_disk() -> void:
+	for preset in LevelLibrary.PRESETS:
+		assert_true(FileAccess.file_exists(preset["path"]), preset["path"])

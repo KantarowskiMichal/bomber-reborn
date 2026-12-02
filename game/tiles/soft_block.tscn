@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://c3softblock001"]
+
+[ext_resource type="Script" path="res://game/tiles/soft_block.gd" id="1_soft"]
+[ext_resource type="Texture2D" path="res://game/tiles/soft_block.svg" id="2_tex"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_soft"]
+size = Vector2(64, 64)
+
+[node name="SoftBlock" type="StaticBody2D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1_soft")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(32, 32)
+shape = SubResource("RectangleShape2D_soft")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("2_tex")
+centered = false

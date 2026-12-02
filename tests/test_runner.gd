@@ -1,0 +1,75 @@
+extends Node
+## Finds and runs every test in res://tests/unit, prints a report and quits
+## with exit code 0 (all passed) or 1 (something failed).
+##
+## Run from the project folder:
+##   godot --headless --path . res://tests/test_runner.tscn
+##   godot --headless --path . res://tests/test_runner.tscn -- arena   (only files containing "arena")
+## or simply: ./tests/run_tests.sh [filter]
+##
+## Each test starts from default settings and no match; nothing is written to
+## your real settings file.
+
+const TEST_DIR := "res://tests/unit"
+
+var _passed := 0
+var _failed := 0
+
+
+func _ready() -> void:
+	Log.level = Log.Level.ERROR  # keep the report readable
+	var filter := ""
+	if not OS.get_cmdline_user_args().is_empty():
+		filter = OS.get_cmdline_user_args()[0]
+
+	for file_name in _find_test_files(filter):
+		await _run_suite(TEST_DIR.path_join(file_name))
+
+	print("\n%d tests: %d passed, %d failed" % [_passed + _failed, _passed, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _find_test_files(filter: String) -> Array[String]:
+	var files: Array[String] = []
+	for file_name in DirAccess.get_files_at(TEST_DIR):
+		if file_name.begins_with("test_") and file_name.ends_with(".gd") \
+				and (filter == "" or filter in file_name):
+			files.append(file_name)
+	files.sort()
+	return files
+
+
+func _run_suite(path: String) -> void:
+	var suite: TestCase = load(path).new()
+	suite.name = path.get_file().get_basename()
+	add_child(suite)
+	print("\n%s" % path.get_file())
+
+	for method in suite.get_method_list():
+		var test_name: String = method["name"]
+		if not test_name.begins_with("test_"):
+			continue
+		_reset_global_state()
+		suite._begin_test()
+		suite.before_each()
+		await suite.call(test_name)
+		suite.after_each()
+		var failures := suite._end_test()
+
+		if failures.is_empty():
+			_passed += 1
+			print("  ✓ %s" % test_name)
+		else:
+			_failed += 1
+			print("  ✗ %s" % test_name)
+			for failure in failures:
+				print("      %s" % failure)
+
+	suite.free()
+
+
+func _reset_global_state() -> void:
+	get_tree().paused = false
+	GameSettings.reset_to_defaults()
+	GameSettings.custom_level_path = ""
+	MatchState.end()

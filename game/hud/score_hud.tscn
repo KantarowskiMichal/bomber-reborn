@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/hud/score_hud.gd" id="1_script"]
+
+[node name="ScoreHud" type="CanvasLayer"]
+layer = 5
+script = ExtResource("1_script")
+
+[node name="Bar" type="PanelContainer" parent="."]
+anchors_preset = 10
+anchor_right = 1.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"HudPanel"
+
+[node name="Row" type="HBoxContainer" parent="Bar"]
+layout_mode = 2
+
+[node name="P1Label" type="Label" parent="Bar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 20
+text = "Green   0 / 5"
+
+[node name="LevelLabel" type="Label" parent="Bar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"MutedLabel"
+text = "Classic   ·   level 1 of 3"
+horizontal_alignment = 1
+
+[node name="P2Label" type="Label" parent="Bar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 20
+text = "Blue   0 / 5"
+horizontal_alignment = 2

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Curse - Speed: runaway fast-forward. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M12 17 L30 31 L12 45 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M31 17 L49 31 L31 45 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M53 18 V44" fill="none" stroke="#141726" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M12 17 L30 31 L12 45 Z" fill="#ff5c72"/>
+    <path d="M31 17 L49 31 L31 45 Z" fill="#ff5c72"/>
+    <path d="M53 18 V44" fill="none" stroke="#ff5c72" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
