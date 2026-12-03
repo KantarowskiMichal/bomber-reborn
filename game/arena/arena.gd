@@ -7,6 +7,8 @@ extends Node2D
 ## - tracking what occupies each cell (the `grid`),
 ## - spawning and tracking bombs, explosions and power-ups,
 ## - answering "can X move/be placed here?" questions for players and bombs,
+## - hitting players with explosions and giving them power-ups, based on the
+##   cell they're in (Player.grid_pos) - never on their hitbox,
 ## - pushing bombs along conveyor belts.
 ##
 ## Call build(level) once after adding the arena to the tree.
@@ -77,6 +79,9 @@ var _hole_positions: Dictionary = {}  # Vector2i -> true
 ## Ice positions (persists even when something is on top).
 var _ice_positions: Dictionary = {}  # Vector2i -> true
 
+## Cells currently on fire: number of live explosion tiles in each.
+var _burning_cells: Dictionary = {}  # Vector2i -> int
+
 ## Spawn points defined by the level (player_index -> Vector2i). Empty = corners.
 var _spawn_overrides: Dictionary = {}  # int -> Vector2i
 
@@ -88,6 +93,7 @@ var _spawn_overrides: Dictionary = {}  # int -> Vector2i
 
 func _process(delta: float) -> void:
 	_process_conveyors(delta)
+	_apply_cells_to_players()
 
 
 # =============================================================================
@@ -435,12 +441,38 @@ func _create_explosion(center: Vector2i, explosion_range: int) -> void:
 func _spawn_explosion_tile(pos: Vector2i) -> void:
 	var explosion: Explosion = ExplosionScene.instantiate()
 	explosion.setup(pos)
+	explosion.tree_exiting.connect(_on_explosion_finished.bind(pos))
 	add_child(explosion)
+	_burning_cells[pos] = _burning_cells.get(pos, 0) + 1
+
+
+func _on_explosion_finished(pos: Vector2i) -> void:
+	_burning_cells[pos] -= 1
+	if _burning_cells[pos] <= 0:
+		_burning_cells.erase(pos)
+
+
+## True while an explosion is burning in the cell.
+func is_burning(pos: Vector2i) -> bool:
+	return _burning_cells.has(pos)
 
 
 # =============================================================================
 # PRIVATE - PLAYERS & CONVEYORS
 # =============================================================================
+
+## What happens to a player is decided by the cell they're in (grid_pos):
+## a burning cell kills them, a power-up in the cell is picked up.
+func _apply_cells_to_players() -> void:
+	for player in players:
+		if not is_instance_valid(player) or not player.is_alive:
+			continue
+		if is_burning(player.grid_pos):
+			Log.info(LOG_TAG, "Explosion hit Player %d at %s" % [player.get_player_id(), player.grid_pos])
+			player.kill()
+		elif powerups.has(player.grid_pos):
+			powerups[player.grid_pos].try_collect(player)
+
 
 func _has_player_at(pos: Vector2i) -> bool:
 	for player in players:

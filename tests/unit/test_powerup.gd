@@ -72,7 +72,9 @@ func test_positive_effects() -> void:
 	_powerup(Powerup.Type.THROW).apply_effect(player)
 	assert_eq(player.max_bombs, 2)
 	assert_eq(player.bomb_range, 2)
-	assert_almost_eq(player.speed_multiplier, 0.75)
+	assert_almost_eq(player.speed_bonus, GameSettings.speed_powerup_bonus)
+	_powerup(Powerup.Type.SPEED).apply_effect(player)
+	assert_almost_eq(player.speed_bonus, GameSettings.speed_powerup_bonus * 2, 0.0001, "stacks by adding")
 	assert_true(player.has_kick)
 	assert_true(player.has_throw)
 

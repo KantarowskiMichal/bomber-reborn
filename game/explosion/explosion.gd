@@ -2,9 +2,11 @@ class_name Explosion
 extends Area2D
 ## One tile of fire. The Arena spawns one per affected tile when a bomb goes off.
 ##
-## Anything that overlaps it during its short life is hit:
-## players die, soft blocks break, power-ups burn, other bombs chain-explode.
-## What it can detect is set by its collision mask in explosion.tscn.
+## Anything that overlaps it during its short life is hit: soft blocks break,
+## power-ups burn, other bombs chain-explode. What it can detect is set by its
+## collision mask in explosion.tscn.
+## Players are NOT detected here: the Arena kills players whose grid cell is
+## burning (see Arena._apply_cells_to_players), so hits don't depend on hitboxes.
 
 const LOG_TAG := "Explosion"
 ## Seconds the fire stays on screen (and dangerous).
@@ -38,13 +40,10 @@ func _animate() -> void:
 		.set_delay(DURATION * 0.25)
 
 
-## Physics bodies: soft blocks and players.
+## Physics bodies: soft blocks.
 func _on_body_entered(body: Node2D) -> void:
 	if body is SoftBlock:
 		body.destroy()
-	elif body is Player:
-		Log.info(LOG_TAG, "Killing player at %s" % grid_pos)
-		body.kill()
 
 
 ## Areas: bombs and power-ups.

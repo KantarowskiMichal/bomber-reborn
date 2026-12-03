@@ -11,8 +11,9 @@ const SECTIONS: Array[Dictionary] = [
 	{ "title": "Movement", "items": [
 		{ "key": "movement_mode", "label": "Movement mode",
 			"options": ["Snap (grid, instant)", "Smooth (grid, animated)", "Free (pixel movement)"] },
+		{ "key": "hold_to_move", "label": "Hold key to keep moving (grid modes)" },
 		{ "key": "player_hitbox_size", "label": "Player hitbox size (px)", "min": 10, "max": 62, "step": 2 },
-		{ "key": "player_move_cooldown", "label": "Player step time (s)", "min": 0.03, "max": 0.3, "step": 0.01 },
+		{ "key": "player_speed", "label": "Player speed (tiles/s)", "min": 1.0, "max": 20.0, "step": 0.1 },
 	]},
 	{ "title": "Bombs", "items": [
 		{ "key": "bomb_fuse_time", "label": "Fuse time (s)", "min": 0.5, "max": 5.0, "step": 0.1 },
@@ -20,6 +21,11 @@ const SECTIONS: Array[Dictionary] = [
 		{ "key": "bomb_fly_delay", "label": "Thrown bomb step time (s)", "min": 0.02, "max": 0.5, "step": 0.01 },
 		{ "key": "bomb_throw_distance", "label": "Throw distance (tiles)", "min": 1, "max": 10, "step": 1 },
 		{ "key": "conveyor_move_interval", "label": "Conveyor step time (s)", "min": 0.05, "max": 1.0, "step": 0.05 },
+		{ "key": "conveyor_player_push", "label": "Conveyor push on players (tiles/s, free mode)", "min": 0.0, "max": 5.0, "step": 0.25 },
+	]},
+	{ "title": "Power-ups & Curses", "items": [
+		{ "key": "speed_powerup_bonus", "label": "Speed power-up bonus (tiles/s)", "min": 0.25, "max": 5.0, "step": 0.25 },
+		{ "key": "curse_speed", "label": "Speed curse speed (tiles/s)", "min": 1.0, "max": 30.0, "step": 0.5 },
 		{ "key": "curse_duration", "label": "Curse duration (s)", "min": 2.0, "max": 30.0, "step": 1.0 },
 	]},
 	{ "title": "Random Arena", "items": [

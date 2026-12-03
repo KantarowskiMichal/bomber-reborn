@@ -68,3 +68,28 @@ func test_reads_legacy_upper_case_keys() -> void:
 	assert_almost_eq(settings.bomb_fuse_time, 2.5)
 	assert_eq(settings.starting_max_bombs, 3)
 	assert_eq(settings.custom_level_path, "res://levels/ice_rink.json")
+
+
+func test_old_step_time_becomes_speed() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value(GameSettingsScript.SECTION, "player_move_cooldown", 0.25)
+	cfg.save(TMP_PATH)
+	settings.load_settings(TMP_PATH)
+	assert_almost_eq(settings.player_speed, 4.0)
+
+
+func test_legacy_upper_case_step_time_becomes_speed() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("settings", "PLAYER_MOVE_COOLDOWN", 0.5)
+	cfg.save(TMP_PATH)
+	settings.load_settings(TMP_PATH)
+	assert_almost_eq(settings.player_speed, 2.0)
+
+
+func test_saved_speed_wins_over_old_step_time() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value(GameSettingsScript.SECTION, "player_speed", 6.0)
+	cfg.set_value(GameSettingsScript.SECTION, "player_move_cooldown", 0.25)
+	cfg.save(TMP_PATH)
+	settings.load_settings(TMP_PATH)
+	assert_almost_eq(settings.player_speed, 6.0)

@@ -16,9 +16,9 @@ enum Type {
 	EXTRA_BOMB,   ## +1 max bombs
 	KICK,         ## Can kick bombs
 	FIRE_RANGE,   ## +1 explosion range
-	SPEED,        ## Moves faster
+	SPEED,        ## Moves faster (+GameSettings.speed_powerup_bonus)
 	THROW,        ## Can throw bombs
-	CURSE_SPEED,  ## Uncontrollably fast
+	CURSE_SPEED,  ## Very fast, at a fixed speed (GameSettings.curse_speed)
 	CURSE_INVERT, ## Inverted controls
 	CURSE_BOMBS,  ## Drops bombs non-stop
 }
@@ -26,8 +26,6 @@ enum Type {
 const LOG_TAG := "Powerup"
 ## Seconds after spawning during which explosions can't destroy it.
 const IMMUNITY_TIME := 0.6
-## SPEED power-up: movement cooldown multiplier (stacks).
-const SPEED_BOOST_MULTIPLIER := 0.75
 
 ## Drop table: chance of each type when a power-up drops. Order matters for
 ## roll_type(); the weights add up to 1.0.
@@ -76,7 +74,6 @@ var _is_destroyed := false
 
 
 func _ready() -> void:
-	body_entered.connect(_on_body_entered)
 	get_tree().create_timer(IMMUNITY_TIME, false).timeout.connect(func() -> void: _is_immune = false)
 	_update_visuals()
 	_start_bob()
@@ -128,7 +125,8 @@ func force_destroy() -> void:
 	queue_free()
 
 
-## Gives the power-up to player. Returns false if it can't be taken
+## Gives the power-up to player. Called by the Arena when a player is in
+## this power-up's cell. Returns false if it can't be taken
 ## (a cursed player can't pick up another curse).
 func try_collect(player: Player) -> bool:
 	if _is_collected or _is_destroyed:
@@ -152,7 +150,7 @@ func apply_effect(player: Player) -> void:
 		Type.FIRE_RANGE:
 			player.bomb_range += 1
 		Type.SPEED:
-			player.speed_multiplier *= SPEED_BOOST_MULTIPLIER
+			player.speed_bonus += GameSettings.speed_powerup_bonus
 		Type.THROW:
 			player.has_throw = true
 		_:
@@ -180,7 +178,3 @@ func _start_bob() -> void:
 	tween.tween_property(_visual, "position:y", -3.0, 0.6)
 	tween.tween_property(_visual, "position:y", 1.0, 0.6)
 
-
-func _on_body_entered(body: Node2D) -> void:
-	if body is Player:
-		try_collect(body)

@@ -232,3 +232,63 @@ func test_conveyor_pushes_bomb() -> void:
 	assert_eq(bomb.grid_pos, Vector2i(1, 0))
 	assert_true(arena.has_bomb_at(Vector2i(1, 0)))
 	assert_eq(arena.get_conveyor_direction(Vector2i(0, 0)), Vector2i.RIGHT, "conveyor remembered")
+
+
+# --- Players are affected by their cell, not their hitbox ----------------------
+
+func _player_at(cell: Vector2i) -> Player:
+	var player: Player = preload("res://game/player/player.tscn").instantiate()
+	player.arena = arena
+	add_temp(player)
+	player.spawn_at(cell)
+	arena.register_player(player)
+	return player
+
+
+func test_explosion_kills_player_in_burning_cell() -> void:
+	_build([".....", "....."])
+	var player := _player_at(Vector2i(2, 1))
+	arena._create_explosion(Vector2i(2, 0), 1)
+	arena._process(0.0)
+	assert_false(player.is_alive)
+
+
+func test_explosion_ignores_hitbox_overlap_from_neighbour_cell() -> void:
+	_build([".....", "....."])
+	var player := _player_at(Vector2i(4, 1))
+	# Hitbox pokes deep into the burning cell (3, 1), but the center is in (4, 1).
+	player.position = Grid.grid_to_world(Vector2i(4, 1)) + Vector2(-30, 0)
+	arena._create_explosion(Vector2i(2, 1), 1)
+	arena._process(0.0)
+	assert_true(player.is_alive)
+
+
+func test_walking_into_lingering_fire_kills() -> void:
+	_build(["....."])
+	var player := _player_at(Vector2i(0, 0))
+	arena._create_explosion(Vector2i(3, 0), 0)
+	assert_true(arena.is_burning(Vector2i(3, 0)))
+	player.grid_pos = Vector2i(3, 0)
+	arena._process(0.0)
+	assert_false(player.is_alive)
+
+
+func test_fire_goes_out() -> void:
+	_build(["..."])
+	arena._create_explosion(Vector2i(1, 0), 1)
+	await wait_seconds(Explosion.DURATION + 0.1)
+	assert_false(arena.is_burning(Vector2i(1, 0)))
+	assert_false(arena.is_burning(Vector2i(0, 0)))
+
+
+func test_powerup_collected_by_cell() -> void:
+	_build(["..."])
+	var player := _player_at(Vector2i(0, 0))
+	var powerup := arena.spawn_powerup(Vector2i(1, 0), Powerup.Type.KICK)
+	player.position = Grid.grid_to_world(Vector2i(0, 0)) + Vector2(30, 0)
+	arena._process(0.0)
+	assert_false(player.has_kick, "hitbox overlap alone doesn't collect")
+	player.grid_pos = Vector2i(1, 0)
+	arena._process(0.0)
+	assert_true(player.has_kick)
+	assert_true(powerup.is_queued_for_deletion())

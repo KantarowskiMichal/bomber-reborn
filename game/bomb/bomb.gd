@@ -40,6 +40,7 @@ var _explode_on_landing := false
 var _tween: Tween = null
 var _color := Arena.DEFAULT_BOMB_COLOR
 
+@onready var _collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var _glow: Sprite2D = %Glow
 @onready var _visual: Node2D = %Visual
 @onready var _spark: Sprite2D = %Spark
@@ -74,6 +75,13 @@ func set_color(color: Color) -> void:
 	_color = color
 	if _glow:
 		_glow.modulate = color
+
+
+## The bomb's solid area in arena coordinates - what free-moving players
+## bump into (see Player._collide_with_bombs).
+func get_hitbox_rect() -> Rect2:
+	var size: Vector2 = (_collision_shape.shape as RectangleShape2D).size
+	return Rect2(position - size * 0.5, size)
 
 
 ## Explodes immediately (chain reaction).

@@ -140,24 +140,36 @@ func test_throw_when_standing_on_bomb() -> void:
 	assert_false(arena.has_bomb_at(Vector2i(0, 0)), "bomb was thrown")
 
 
-func test_move_cooldown_modifiers() -> void:
+func test_speed_and_cooldown() -> void:
 	_setup(["1"])
-	var base := GameSettings.player_move_cooldown
-	assert_almost_eq(player.get_move_cooldown(), base)
-	player.speed_multiplier = 0.75
-	assert_almost_eq(player.get_move_cooldown(), base * 0.75)
+	GameSettings.player_speed = 4.0
+	assert_almost_eq(player.get_speed(), 4.0)
+	assert_almost_eq(player.get_move_cooldown(), 0.25)
+
+	player.speed_bonus = 1.0
+	assert_almost_eq(player.get_speed(), 5.0, 0.0001, "power-ups add speed")
+	assert_almost_eq(player.get_move_cooldown(), 0.2)
+
 	player.is_sliding = true
-	assert_almost_eq(player.get_move_cooldown(), base * 0.75 * Player.ICE_SLIDE_MULTIPLIER)
+	assert_almost_eq(player.get_move_cooldown(), 0.2 * Player.ICE_SLIDE_MULTIPLIER)
 	player.is_sliding = false
+
+
+func test_speed_curse_sets_fixed_speed() -> void:
+	_setup(["1"])
+	GameSettings.curse_speed = 8.0
+	player.speed_bonus = 3.0
 	player.apply_curse(Player.CurseType.SPEED)
-	assert_almost_eq(player.get_move_cooldown(), base * 0.75 * Player.CURSE_SPEED_MULTIPLIER)
+	assert_almost_eq(player.get_speed(), 8.0, 0.0001, "ignores power-ups")
+	GameSettings.player_speed = 20.0
+	assert_almost_eq(player.get_speed(), 8.0, 0.0001, "and the base speed")
 
 
 func test_invert_curse_flips_input() -> void:
 	_setup(["1"])
-	assert_eq(player.apply_curse_to_direction(Vector2i.UP), Vector2i.UP)
+	assert_eq(player.apply_curse_to_direction(Vector2.UP), Vector2.UP)
 	player.apply_curse(Player.CurseType.INVERT)
-	assert_eq(player.apply_curse_to_direction(Vector2i.UP), Vector2i.DOWN)
+	assert_eq(player.apply_curse_to_direction(Vector2(1, -1)), Vector2(-1, 1))
 
 
 func test_curse_expires() -> void:
@@ -187,3 +199,349 @@ func test_shapes() -> void:
 	assert_eq(PlayerShapes.for_player(4, 10).size(), 12)
 	for point in PlayerShapes.for_player(1, 10):
 		assert_true(point.length() <= 10.001)
+
+
+# --- FREE movement ------------------------------------------------------------
+
+## Runs free_move for `seconds` in 1/60 s frames.
+func _free_move_for(input: Vector2, seconds: float) -> void:
+	for i in roundi(seconds * 60.0):
+		player.free_move(input, 1.0 / 60.0)
+
+
+func _hitbox_radius() -> float:
+	return GameSettings.player_hitbox_size * 0.5
+
+
+func test_to_cardinal() -> void:
+	assert_eq(Player.to_cardinal(Vector2.ZERO), Vector2i.ZERO)
+	assert_eq(Player.to_cardinal(Vector2(1, 0)), Vector2i.RIGHT)
+	assert_eq(Player.to_cardinal(Vector2(0.9, 0.3)), Vector2i.RIGHT, "dominant axis wins")
+	assert_eq(Player.to_cardinal(Vector2(1, -1).normalized()), Vector2i.UP, "ties go vertical")
+	assert_eq(Player.to_cardinal(Vector2(-1, 1).normalized()), Vector2i.DOWN)
+
+
+func test_free_moves_diagonally() -> void:
+	_setup([".....", ".....", "..1..", ".....", "....."])
+	var start := player.position
+	_free_move_for(Vector2(1, 1).normalized(), 0.05)
+	var moved := player.position - start
+	assert_true(moved.x > 0.0 and moved.y > 0.0, "moved down-right: %s" % moved)
+	assert_almost_eq(moved.x, moved.y)
+	assert_eq(player.facing_direction, Vector2i.DOWN, "diagonal facing snaps to vertical")
+
+
+func test_free_stops_instantly_on_normal_ground() -> void:
+	_setup(["..1.."])
+	_free_move_for(Vector2.RIGHT, 0.05)
+	var stopped_at := player.position
+	_free_move_for(Vector2.ZERO, 0.1)
+	assert_eq(player.velocity, Vector2.ZERO)
+	assert_eq(player.position, stopped_at)
+
+
+func test_free_slides_along_wall_when_pushing_diagonally() -> void:
+	_setup(["#######", "#..1..#", "#######"])
+	var start := player.position
+	_free_move_for(Vector2(1, -1).normalized(), 0.1)
+	assert_almost_eq(player.position.y, 64.0 + _hitbox_radius(), 0.001, "pressed against the top wall")
+	assert_true(player.position.x > start.x, "still moving right along the wall")
+	assert_eq(player.velocity.y, 0.0, "wall cancels the blocked axis")
+
+
+func test_free_never_overlaps_a_corner() -> void:
+	_setup([".#.", "..1", "..."])
+	# Push up-left into the wall's bottom-right corner for a while.
+	_free_move_for(Vector2(-1, -1).normalized(), 0.5)
+	var corner := Vector2(128, 64)
+	assert_true(player.position.distance_to(corner) >= _hitbox_radius() - 0.01)
+
+
+func test_ice_keeps_momentum_without_input() -> void:
+	_setup(["iiiiiiiii1"])
+	player.spawn_at(Vector2i(1, 0))
+	player.velocity = Vector2(200, 0)
+	var start := player.position
+	player.free_move(Vector2.ZERO, 1.0 / 60.0)
+	assert_true(player.velocity.x > 150.0, "barely slowed down: %s" % player.velocity)
+	assert_true(player.position.x > start.x, "still gliding")
+
+
+func test_ice_steering_is_gradual() -> void:
+	_setup(["iiiii", "iiiii", "iiiii", "iiiii", "1iiii"])
+	player.spawn_at(Vector2i(2, 2))
+	player.velocity = Vector2(200, 0)
+	player.free_move(Vector2.DOWN, 1.0 / 60.0)
+	assert_true(player.velocity.x > 150.0, "keeps most sideways speed")
+	assert_true(player.velocity.y > 0.0 and player.velocity.y < 50.0, "slowly turns down")
+
+
+func test_free_hole_kills() -> void:
+	_setup(["1o"])
+	_free_move_for(Vector2.RIGHT, 0.5)
+	assert_false(player.is_alive)
+
+
+## Bomb hitbox edge facing the player, for a bomb in `cell` approached from the left.
+func _bomb_left_edge(cell: Vector2i) -> float:
+	return arena.bombs[cell].get_hitbox_rect().position.x
+
+
+func test_free_kick_on_collision() -> void:
+	_setup(["1.......#"])
+	player.has_kick = true
+	var bomb := arena.place_bomb(Vector2i(2, 0), 1)
+	player.free_move(Vector2.RIGHT, 1.0 / 60.0)
+	assert_false(bomb.is_moving, "not touching yet")
+	_free_move_for(Vector2.RIGHT, 1.0)
+	assert_true(bomb.is_moving, "kicked once the hitboxes met")
+	assert_eq(bomb._move_direction, Vector2i.RIGHT)
+
+
+func test_free_kick_does_not_round_corners() -> void:
+	_setup(["1.......#", "........."])
+	player.has_kick = true
+	player.position.y += 28.0  # only clips the bomb's corner
+	var y := player.position.y
+	arena.place_bomb(Vector2i(2, 0), 1)
+	_free_move_for(Vector2.RIGHT, 0.3)
+	assert_eq(player.position.y, y, "no sideways jerk when kicking")
+
+
+func test_free_kick_when_moving_diagonally() -> void:
+	_setup(["1.......", "........", "........"])
+	player.has_kick = true
+	var bomb := arena.place_bomb(Vector2i(2, 1), 1)
+	# Left of the bomb, a little below its center, moving up-right: we run
+	# into its left side, so it's kicked right.
+	player.position = bomb.position + Vector2(-50, 10)
+	player.grid_pos = Grid.world_to_grid(player.position)
+	_free_move_for(Vector2(1, -1).normalized(), 0.5)
+	assert_true(bomb.is_moving)
+	assert_eq(bomb._move_direction, Vector2i.RIGHT)
+
+
+func test_free_kick_direction_comes_from_collision_side() -> void:
+	_setup(["........", "........", "1......."])
+	player.has_kick = true
+	var bomb := arena.place_bomb(Vector2i(2, 1), 1)
+	# Left of the bomb and a bit above it, moving straight down: we hit the
+	# bomb's top-left corner from its left side, so it's kicked right.
+	player.position = bomb.position + Vector2(-40, -40)
+	player.grid_pos = Grid.world_to_grid(player.position)
+	_free_move_for(Vector2.DOWN, 0.2)
+	assert_true(bomb.is_moving)
+	assert_eq(bomb._move_direction, Vector2i.RIGHT)
+
+
+func test_free_no_kick_without_room_behind_bomb() -> void:
+	_setup(["1..#"])
+	player.has_kick = true
+	var bomb := arena.place_bomb(Vector2i(2, 0), 1)
+	_free_move_for(Vector2.RIGHT, 1.0)
+	assert_false(bomb.is_moving)
+	assert_almost_eq(player.position.x, _bomb_left_edge(Vector2i(2, 0)) - _hitbox_radius(), 0.001)
+
+
+func test_free_rounds_corner_of_unkickable_bomb() -> void:
+	_setup(["1.......", "........"])
+	var bomb := arena.place_bomb(Vector2i(2, 0), 1)
+	player.position.y += 28.0
+	var y := player.position.y
+	_free_move_for(Vector2.RIGHT, 1.0)
+	assert_false(bomb.is_moving)
+	assert_true(player.position.y > y, "slid down around the bomb's corner")
+
+
+func test_free_walking_off_own_bomb_is_smooth() -> void:
+	_setup(["#######", "#..1..#", "#######"])
+	var bomb := arena.place_bomb(player.grid_pos, 1)
+	var max_step := float(Grid.TILE_SIZE) / player.get_move_cooldown() / 60.0
+	var last := player.position
+	for i in 30:
+		player.free_move(Vector2.RIGHT, 1.0 / 60.0)
+		assert_true(player.position.distance_to(last) <= max_step + 0.001,
+			"jerked %s px in one frame" % player.position.distance_to(last))
+		last = player.position
+	assert_true(player.grid_pos.x > bomb.grid_pos.x, "left the bomb's cell")
+	# Once clear of it, the bomb is solid again.
+	_free_move_for(Vector2.LEFT, 0.5)
+	assert_almost_eq(player.position.x, bomb.get_hitbox_rect().end.x + _hitbox_radius(), 0.001)
+
+
+func test_free_without_kick_bomb_blocks() -> void:
+	_setup(["1.."])
+	var bomb := arena.place_bomb(Vector2i(1, 0), 1)
+	_free_move_for(Vector2.RIGHT, 0.3)
+	assert_false(bomb.is_moving)
+	assert_almost_eq(player.position.x, _bomb_left_edge(Vector2i(1, 0)) - _hitbox_radius(), 0.001)
+
+
+# --- Grid modes: tap vs hold ----------------------------------------------------
+
+## Lets the move cooldown run out, as if enough time had passed.
+func _end_cooldown() -> void:
+	player._move_timer = 0.0
+
+
+func test_tap_to_move_is_default() -> void:
+	assert_false(GameSettings.hold_to_move)
+
+
+func test_tap_moves_one_step_per_press() -> void:
+	_setup(["1....."])
+	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
+	assert_eq(player.grid_pos, Vector2i(1, 0))
+	_end_cooldown()
+	player.grid_move(Vector2.RIGHT, Vector2i.ZERO)  # still held, not pressed again
+	assert_eq(player.grid_pos, Vector2i(1, 0), "holding doesn't keep moving")
+	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
+	assert_eq(player.grid_pos, Vector2i(2, 0))
+
+
+func test_tap_during_cooldown_is_not_lost() -> void:
+	_setup(["1....."])
+	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
+	player.grid_move(Vector2.ZERO, Vector2i.RIGHT)  # pressed again too early
+	assert_eq(player.grid_pos, Vector2i(1, 0))
+	_end_cooldown()
+	player.grid_move(Vector2.ZERO, Vector2i.ZERO)
+	assert_eq(player.grid_pos, Vector2i(2, 0), "queued press runs after the cooldown")
+
+
+func test_hold_setting_keeps_moving() -> void:
+	_setup(["1....."])
+	GameSettings.hold_to_move = true
+	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
+	_end_cooldown()
+	player.grid_move(Vector2.RIGHT, Vector2i.ZERO)
+	assert_eq(player.grid_pos, Vector2i(2, 0))
+
+
+func test_speed_curse_forces_hold_to_move() -> void:
+	_setup(["1....."])
+	player.apply_curse(Player.CurseType.SPEED)
+	assert_true(player.can_hold_to_move())
+	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
+	_end_cooldown()
+	player.grid_move(Vector2.RIGHT, Vector2i.ZERO)
+	assert_eq(player.grid_pos, Vector2i(2, 0))
+
+
+func test_ice_slide_continues_without_input_in_tap_mode() -> void:
+	_setup(["1iii."])
+	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
+	assert_true(player.is_sliding)
+	for i in 4:
+		_end_cooldown()
+		player.grid_move(Vector2.ZERO, Vector2i.ZERO)
+	assert_eq(player.grid_pos, Vector2i(4, 0), "slid to the end of the ice")
+
+
+func test_cell_marker_follows_grid_pos() -> void:
+	_setup(["1..."])
+	var marker: CellMarker = player.get_node("CellMarker")
+	assert_eq(marker.position, Grid.grid_to_world_corner(Vector2i(0, 0)))
+	player.set_color(Color.RED)
+	assert_eq(marker.color, Color.RED)
+	player.try_move(Vector2i.RIGHT)
+	player._process(0.0)
+	assert_eq(marker.global_position, Grid.grid_to_world_corner(Vector2i(1, 0)))
+
+
+# --- SMOOTH mode: the step counts once the player is halfway -------------------
+
+## Starts a SMOOTH step right (as grid_move would) and returns its duration.
+func _start_smooth_step_right() -> float:
+	GameSettings.movement_mode = GameSettings.MovementMode.SMOOTH
+	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
+	return player.get_move_cooldown()
+
+
+func test_smooth_switches_cell_halfway() -> void:
+	_setup(["1...."])
+	var step_time := _start_smooth_step_right()
+	player._update_smooth_movement(step_time * 0.4)
+	assert_eq(player.grid_pos, Vector2i(0, 0), "not halfway yet")
+	player._update_smooth_movement(step_time * 0.15)
+	assert_eq(player.grid_pos, Vector2i(1, 0), "past halfway")
+	player._update_smooth_movement(step_time)
+	assert_eq(player.position, Grid.grid_to_world(Vector2i(1, 0)))
+
+
+func test_smooth_hole_kills_only_halfway() -> void:
+	_setup(["1o"])
+	var step_time := _start_smooth_step_right()
+	player._update_smooth_movement(step_time * 0.4)
+	assert_true(player.is_alive, "still on the edge")
+	player._update_smooth_movement(step_time * 0.2)
+	assert_false(player.is_alive)
+
+
+func test_smooth_step_cancelled_if_cell_gets_blocked() -> void:
+	_setup(["1...."])
+	var step_time := _start_smooth_step_right()
+	player._update_smooth_movement(step_time * 0.3)
+	arena.place_bomb(Vector2i(1, 0), 1)  # e.g. a kicked bomb slid in
+	player._update_smooth_movement(step_time * 0.3)
+	assert_eq(player.grid_pos, Vector2i(0, 0))
+	player._update_smooth_movement(step_time)
+	assert_eq(player.position, Grid.grid_to_world(Vector2i(0, 0)), "walked back")
+
+
+# --- FREE mode: conveyors push players ----------------------------------------
+
+func _push_speed() -> float:
+	return GameSettings.conveyor_player_push * Grid.TILE_SIZE
+
+
+func _walk_speed() -> float:
+	return player.get_speed() * Grid.TILE_SIZE
+
+
+func test_conveyor_pushes_standing_player() -> void:
+	_setup(["1>>>>>>"])
+	player.spawn_at(Vector2i(2, 0))
+	var start := player.position
+	player.free_move(Vector2.ZERO, 0.1)
+	assert_almost_eq(player.velocity.x, _push_speed())
+	assert_true(player.position.x > start.x, "drifted along the belt")
+
+
+func test_conveyor_slows_walking_against_it() -> void:
+	_setup(["1<<<<<<"])
+	player.spawn_at(Vector2i(2, 0))
+	player.free_move(Vector2.RIGHT, 0.01)
+	assert_almost_eq(player.velocity.x, _walk_speed() - _push_speed(), 0.01)
+
+
+func test_conveyor_speeds_up_walking_with_it() -> void:
+	_setup(["1>>>>>>"])
+	player.spawn_at(Vector2i(2, 0))
+	player.free_move(Vector2.RIGHT, 0.01)
+	assert_almost_eq(player.velocity.x, _walk_speed() + _push_speed(), 0.01)
+
+
+func test_conveyor_push_adds_sideways_to_walking() -> void:
+	_setup([".....", "1^^^.", "....."])
+	player.spawn_at(Vector2i(1, 1))
+	player.free_move(Vector2.RIGHT, 0.01)
+	assert_almost_eq(player.velocity.x, _walk_speed(), 0.01)
+	assert_almost_eq(player.velocity.y, -_push_speed(), 0.01)
+
+
+func test_no_push_off_conveyor_or_when_disabled() -> void:
+	_setup(["1..>>"])
+	player.free_move(Vector2.ZERO, 0.1)
+	assert_eq(player.velocity, Vector2.ZERO)
+	GameSettings.conveyor_player_push = 0.0
+	player.spawn_at(Vector2i(3, 0))
+	player.free_move(Vector2.ZERO, 0.1)
+	assert_eq(player.velocity, Vector2.ZERO)
+
+
+func test_conveyor_push_stops_at_wall() -> void:
+	_setup(["1>>#"])
+	player.spawn_at(Vector2i(2, 0))
+	_free_move_for(Vector2.ZERO, 2.0)
+	assert_almost_eq(player.position.x, 3 * Grid.TILE_SIZE - _hitbox_radius(), 0.001)

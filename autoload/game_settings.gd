@@ -23,14 +23,19 @@ const DEFAULTS := {
 	# Movement & visuals
 	"movement_mode": MovementMode.SNAP,
 	"player_hitbox_size": 36.0,
+	"hold_to_move": false,
 	# Timing
 	"bomb_fuse_time": 2.0,
 	"bomb_move_delay": 0.15,
 	"bomb_fly_delay": 0.12,
 	"bomb_throw_distance": 4,
 	"conveyor_move_interval": 0.3,
-	"player_move_cooldown": 0.12,
 	"curse_duration": 10.0,
+	# Speeds, in tiles per second
+	"player_speed": 3.3,
+	"speed_powerup_bonus": 1.0,
+	"curse_speed": 10.0,
+	"conveyor_player_push": 1.5,
 	# Arena generation
 	"soft_block_spawn_chance": 0.7,
 	"powerup_drop_chance": 0.3,
@@ -46,6 +51,9 @@ const DEFAULTS := {
 var movement_mode: MovementMode = DEFAULTS.movement_mode
 ## Diameter of the player's circular hitbox, in pixels.
 var player_hitbox_size: float = DEFAULTS.player_hitbox_size
+## Grid modes: true = holding a direction keeps stepping, false = one step
+## per key press. (The speed curse always allows holding.)
+var hold_to_move: bool = DEFAULTS.hold_to_move
 
 var bomb_fuse_time: float = DEFAULTS.bomb_fuse_time
 ## Seconds per tile for a kicked bomb.
@@ -56,9 +64,18 @@ var bomb_fly_delay: float = DEFAULTS.bomb_fly_delay
 var bomb_throw_distance: int = DEFAULTS.bomb_throw_distance
 ## Seconds between conveyor pushes.
 var conveyor_move_interval: float = DEFAULTS.conveyor_move_interval
-## Seconds between grid steps while a direction is held.
-var player_move_cooldown: float = DEFAULTS.player_move_cooldown
 var curse_duration: float = DEFAULTS.curse_duration
+## Base player speed in tiles per second (grid modes: steps per second).
+var player_speed: float = DEFAULTS.player_speed
+## Speed each SPEED power-up adds, in tiles per second (stacks by adding).
+var speed_powerup_bonus: float = DEFAULTS.speed_powerup_bonus
+## Fixed speed while under the speed curse, in tiles per second. Fixed rather
+## than a multiplier so it stays manageable whatever the base speed is.
+var curse_speed: float = DEFAULTS.curse_speed
+## FREE mode: how fast a conveyor pushes a player standing on it, in tiles
+## per second. Added to the player's own movement, so walking against the
+## belt is slower, walking with it is faster and standing still drifts.
+var conveyor_player_push: float = DEFAULTS.conveyor_player_push
 
 var soft_block_spawn_chance: float = DEFAULTS.soft_block_spawn_chance
 var powerup_drop_chance: float = DEFAULTS.powerup_drop_chance
@@ -91,6 +108,7 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 			set(key, cfg.get_value(SECTION, key))
 		else:
 			_load_legacy_key(cfg, key)
+	_migrate_step_time(cfg)
 
 
 ## Restores gameplay settings. The selected level is kept - it's a choice, not a tuning value.
@@ -98,6 +116,19 @@ func reset_to_defaults() -> void:
 	for key: String in DEFAULTS:
 		if key != "custom_level_path":
 			set(key, DEFAULTS[key])
+
+
+## Older versions stored the player's speed as seconds per tile
+## ("player_move_cooldown"). Convert it if there's no player_speed yet.
+func _migrate_step_time(cfg: ConfigFile) -> void:
+	if cfg.has_section_key(SECTION, "player_speed"):
+		return
+	for entry in [[SECTION, "player_move_cooldown"], ["settings", "PLAYER_MOVE_COOLDOWN"]]:
+		if cfg.has_section_key(entry[0], entry[1]):
+			var seconds_per_tile: float = cfg.get_value(entry[0], entry[1])
+			if seconds_per_tile > 0.0:
+				player_speed = 1.0 / seconds_per_tile
+			return
 
 
 ## Older versions stored keys in UPPER_CASE (and the level path in a [state]
