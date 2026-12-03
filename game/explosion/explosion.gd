@@ -8,11 +8,18 @@ extends Area2D
 ## Players are NOT detected here: the Arena kills players whose grid cell is
 ## burning (see Arena._apply_cells_to_players), so hits don't depend on hitboxes.
 
+## Emitted when the fire goes out (before any held-back blocks break).
+signal finished
+
 const LOG_TAG := "Explosion"
-## Seconds the fire stays on screen (and dangerous).
-const DURATION := 0.5
 
 var grid_pos := Vector2i.ZERO
+## Seconds the fire stays on screen (and dangerous). Read from the settings
+## when the explosion appears.
+var duration: float = GameSettings.explosion_duration
+## Soft blocks hit by this fire, broken when it goes out
+## (GameSettings.blocks_break_when_fire_ends).
+var _blocks_to_break: Array[SoftBlock] = []
 
 @onready var _visual: Node2D = %Visual
 
@@ -20,7 +27,7 @@ var grid_pos := Vector2i.ZERO
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
-	get_tree().create_timer(DURATION, false).timeout.connect(queue_free)
+	get_tree().create_timer(duration, false).timeout.connect(_finish)
 	_animate()
 
 
@@ -29,21 +36,33 @@ func setup(pos: Vector2i) -> void:
 	position = Grid.grid_to_world(pos)
 
 
-## Purely visual: pop in, then shrink and fade out over DURATION.
+## Purely visual: pop in, then shrink and fade out over `duration`.
 func _animate() -> void:
 	_visual.scale = Vector2.ONE * 0.4
 	var tween := create_tween()
-	tween.tween_property(_visual, "scale", Vector2.ONE * 1.1, DURATION * 0.15) \
+	tween.tween_property(_visual, "scale", Vector2.ONE * 1.1, duration * 0.15) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_property(_visual, "scale", Vector2.ONE * 0.9, DURATION * 0.85)
-	tween.parallel().tween_property(_visual, "modulate:a", 0.0, DURATION * 0.6) \
-		.set_delay(DURATION * 0.25)
+	tween.tween_property(_visual, "scale", Vector2.ONE * 0.9, duration * 0.85)
+	tween.parallel().tween_property(_visual, "modulate:a", 0.0, duration * 0.6) \
+		.set_delay(duration * 0.25)
+
+
+## The fire goes out: break any blocks it was holding back, then disappear.
+func _finish() -> void:
+	finished.emit()
+	for block in _blocks_to_break:
+		if is_instance_valid(block) and not block.is_queued_for_deletion():
+			block.destroy()
+	queue_free()
 
 
 ## Physics bodies: soft blocks.
 func _on_body_entered(body: Node2D) -> void:
 	if body is SoftBlock:
-		body.destroy()
+		if GameSettings.blocks_break_when_fire_ends:
+			_blocks_to_break.append(body)
+		else:
+			body.destroy()
 
 
 ## Areas: bombs and power-ups.

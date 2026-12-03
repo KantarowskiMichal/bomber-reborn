@@ -18,6 +18,8 @@ const SECTIONS: Array[Dictionary] = [
 	{ "title": "Bombs", "items": [
 		{ "key": "bomb_fuse_time", "label": "Fuse time (s)", "min": 0.5, "max": 5.0, "step": 0.1 },
 		{ "key": "bomb_reload_time", "label": "Bomb reload time (s)", "min": 0.1, "max": 10.0, "step": 0.1 },
+		{ "key": "explosion_duration", "label": "Explosion duration (s)", "min": 0.1, "max": 3.0, "step": 0.1 },
+		{ "key": "blocks_break_when_fire_ends", "label": "Blocks break when the fire ends (off = instantly)" },
 		{ "key": "bomb_move_delay", "label": "Kicked bomb step time (s)", "min": 0.02, "max": 0.5, "step": 0.01 },
 		{ "key": "bomb_fly_delay", "label": "Thrown bomb step time (s)", "min": 0.02, "max": 0.5, "step": 0.01 },
 		{ "key": "bomb_throw_distance", "label": "Throw distance (tiles)", "min": 1, "max": 10, "step": 1 },
@@ -28,6 +30,10 @@ const SECTIONS: Array[Dictionary] = [
 		{ "key": "speed_powerup_bonus", "label": "Speed power-up bonus (tiles/s)", "min": 0.25, "max": 5.0, "step": 0.25 },
 		{ "key": "curse_speed", "label": "Speed curse speed (tiles/s)", "min": 1.0, "max": 30.0, "step": 0.5 },
 		{ "key": "curse_duration", "label": "Curse duration (s)", "min": 2.0, "max": 30.0, "step": 1.0 },
+	]},
+	{ "title": "Round End", "items": [
+		{ "key": "draw_window", "label": "Draw window (s, 0 = random winner on ties)", "min": 0.0, "max": 3.0, "step": 0.1 },
+		{ "key": "draw_awards_points", "label": "Draws give every drawn player a point" },
 	]},
 	{ "title": "Random Arena", "items": [
 		{ "key": "soft_block_spawn_chance", "label": "Soft block density", "min": 0.0, "max": 1.0, "step": 0.05 },

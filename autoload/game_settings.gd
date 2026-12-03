@@ -22,11 +22,13 @@ enum MovementMode {
 const DEFAULTS := {
 	# Movement & visuals
 	"movement_mode": MovementMode.SNAP,
-	"player_hitbox_size": 36.0,
+	"player_hitbox_size": 52.0,
 	"hold_to_move": false,
 	# Timing
 	"bomb_fuse_time": 2.0,
 	"bomb_reload_time": 2.0,
+	"blocks_break_when_fire_ends": true,
+	"explosion_duration": 0.5,
 	"bomb_move_delay": 0.15,
 	"bomb_fly_delay": 0.12,
 	"bomb_throw_distance": 4,
@@ -37,6 +39,9 @@ const DEFAULTS := {
 	"speed_powerup_bonus": 1.0,
 	"curse_speed": 10.0,
 	"conveyor_player_push": 1.5,
+	# Round end
+	"draw_window": 1.0,
+	"draw_awards_points": false,
 	# Arena generation
 	"soft_block_spawn_chance": 0.7,
 	"powerup_drop_chance": 0.3,
@@ -61,6 +66,12 @@ var bomb_fuse_time: float = DEFAULTS.bomb_fuse_time
 ## Seconds from placing a bomb until the player gets that bomb slot back,
 ## independent of what happens to the bomb.
 var bomb_reload_time: float = DEFAULTS.bomb_reload_time
+## true = a soft block hit by an explosion breaks when that fire goes out, so
+## nobody can walk into the burning cell while it's still dangerous.
+## false = it breaks the moment the explosion hits it.
+var blocks_break_when_fire_ends: bool = DEFAULTS.blocks_break_when_fire_ends
+## Seconds an explosion's fire stays (and is deadly).
+var explosion_duration: float = DEFAULTS.explosion_duration
 ## Seconds per tile for a kicked bomb.
 var bomb_move_delay: float = DEFAULTS.bomb_move_delay
 ## Seconds per tile for a thrown bomb.
@@ -81,6 +92,14 @@ var curse_speed: float = DEFAULTS.curse_speed
 ## per second. Added to the player's own movement, so walking against the
 ## belt is slower, walking with it is faster and standing still drifts.
 var conveyor_player_push: float = DEFAULTS.conveyor_player_push
+
+## Seconds after the round is decided during which the remaining players can
+## still die for a draw: if the last players all die within this window of
+## each other, the round is a draw between them. 0 = only deaths in the same
+## frame count as "at the same time", and then a random one of them wins.
+var draw_window: float = DEFAULTS.draw_window
+## Match: true = every player in a draw gets a point, false = nobody does.
+var draw_awards_points: bool = DEFAULTS.draw_awards_points
 
 var soft_block_spawn_chance: float = DEFAULTS.soft_block_spawn_chance
 var powerup_drop_chance: float = DEFAULTS.powerup_drop_chance

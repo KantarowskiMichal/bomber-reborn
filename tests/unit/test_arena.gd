@@ -276,7 +276,7 @@ func test_walking_into_lingering_fire_kills() -> void:
 func test_fire_goes_out() -> void:
 	_build(["..."])
 	arena._create_explosion(Vector2i(1, 0), 1)
-	await wait_seconds(Explosion.DURATION + 0.1)
+	await wait_seconds(GameSettings.explosion_duration + 0.1)
 	assert_false(arena.is_burning(Vector2i(1, 0)))
 	assert_false(arena.is_burning(Vector2i(0, 0)))
 
@@ -369,3 +369,56 @@ func test_airborne_bomb_exploding_keeps_grounded_bomb_tracked() -> void:
 	flying.grid_pos = Vector2i(2, 0)  # passing over the grounded bomb
 	flying.trigger_explosion()
 	assert_eq(arena.bombs.get(Vector2i(2, 0)), grounded)
+
+
+# --- When soft blocks break ------------------------------------------------------
+
+func test_block_breaks_when_fire_ends_by_default() -> void:
+	GameSettings.powerup_drop_chance = 0.0
+	_build(["#.s.#"])
+	var block := _find_soft_block()
+	arena.place_bomb(Vector2i(1, 0), 2).trigger_explosion()
+	await wait_seconds(0.1)
+	assert_true(is_instance_valid(block) and not block.is_queued_for_deletion(), "still standing while it burns")
+	assert_false(arena.is_tile_walkable(Vector2i(2, 0)))
+	await wait_seconds(GameSettings.explosion_duration)
+	assert_false(is_instance_valid(block) and not block.is_queued_for_deletion(), "broken once the fire is out")
+	assert_true(arena.is_tile_walkable(Vector2i(2, 0)))
+	assert_false(arena.is_burning(Vector2i(2, 0)), "and the cell is safe")
+
+
+func test_block_breaks_instantly_when_setting_off() -> void:
+	GameSettings.powerup_drop_chance = 0.0
+	GameSettings.blocks_break_when_fire_ends = false
+	_build(["#.s.#"])
+	var block := _find_soft_block()
+	arena.place_bomb(Vector2i(1, 0), 2).trigger_explosion()
+	await wait_seconds(0.1)
+	assert_false(is_instance_valid(block) and not block.is_queued_for_deletion())
+	assert_true(arena.is_burning(Vector2i(2, 0)), "walkable but still burning")
+
+
+func test_player_pushing_against_exploding_block_survives() -> void:
+	GameSettings.powerup_drop_chance = 0.0
+	GameSettings.movement_mode = GameSettings.MovementMode.FREE
+	_build(["#..s..#"])
+	var player := _player_at(Vector2i(4, 0))
+	arena.place_bomb(Vector2i(1, 0), 2).trigger_explosion()
+	# Keep walking left, frame by frame, until well after the fire is out.
+	var end_time := Time.get_ticks_msec() + int((GameSettings.explosion_duration + 0.4) * 1000.0)
+	while Time.get_ticks_msec() < end_time:
+		await get_tree().process_frame
+		player.free_move(Vector2.LEFT, get_process_delta_time())
+	assert_true(player.is_alive)
+	assert_eq(player.grid_pos, Vector2i(3, 0), "walked into the block's cell after it broke")
+
+
+
+func test_explosion_duration_setting() -> void:
+	GameSettings.explosion_duration = 0.2
+	_build(["..."])
+	arena._create_explosion(Vector2i(1, 0), 0)
+	await wait_seconds(0.1)
+	assert_true(arena.is_burning(Vector2i(1, 0)))
+	await wait_seconds(0.2)
+	assert_false(arena.is_burning(Vector2i(1, 0)), "out after 0.2 s")

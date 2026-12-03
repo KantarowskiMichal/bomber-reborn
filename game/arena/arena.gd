@@ -442,7 +442,9 @@ func _create_explosion(center: Vector2i, explosion_range: int) -> void:
 func _spawn_explosion_tile(pos: Vector2i) -> void:
 	var explosion: Explosion = ExplosionScene.instantiate()
 	explosion.setup(pos)
-	explosion.tree_exiting.connect(_on_explosion_finished.bind(pos))
+	# "finished", not tree_exiting: the cell must stop burning before a block
+	# it was holding back breaks and becomes walkable.
+	explosion.finished.connect(_on_explosion_finished.bind(pos))
 	add_child(explosion)
 	_burning_cells[pos] = _burning_cells.get(pos, 0) + 1
 

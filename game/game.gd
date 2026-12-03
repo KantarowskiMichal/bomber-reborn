@@ -3,6 +3,10 @@ extends Node2D
 ## Runs one round: builds the arena, spawns the players, watches for a winner
 ## and shows the result. Match bookkeeping lives in the MatchState autoload.
 ##
+## Ending a round: once at most one player is alive, the game waits
+## GameSettings.draw_window seconds. If the last players all die within that
+## window of each other, it's a draw between them; otherwise the survivor wins.
+##
 ## Which level is played:
 ##   test_mode          -> the Test Arena sandbox (TestLevel)
 ##   MatchState.active  -> the match's current level
@@ -18,7 +22,14 @@ const PlayerScene := preload("res://game/player/player.tscn")
 
 var players: Array[Player] = []
 var game_over := false
-var _winner: Player = null
+## Who won the round: one player, several (a draw), or empty while running.
+var round_winners: Array[Player] = []
+
+## Game time in seconds (stops while paused). Used to time deaths.
+var _elapsed := 0.0
+## When each dead player died, in _elapsed time.
+var _death_times: Dictionary = {}  # Player -> float
+var _decision_scheduled := false
 
 @onready var _arena: Arena = $Arena
 @onready var _players_root: Node2D = $Players
@@ -47,7 +58,8 @@ func _ready() -> void:
 	_round_result.menu_requested.connect(SceneRouter.goto_main_menu)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_elapsed += delta
 	# Quick Game: Space (ui_accept) restarts once the round is over.
 	if game_over and not MatchState.active and Input.is_action_just_pressed("ui_accept"):
 		get_tree().reload_current_scene()
@@ -119,30 +131,84 @@ func _on_player_bomb_placed(grid_pos: Vector2i, player: Player) -> void:
 func _on_player_died(dead_player: Player) -> void:
 	if game_over:
 		return
+	_death_times[dead_player] = _elapsed
+	var alive := _alive_players()
+	if alive.size() > 1:
+		return
+	if alive.size() == 1 and GameSettings.draw_window > 0.0:
+		# The survivor might still die in time for a draw - wait and see.
+		if not _decision_scheduled:
+			_decision_scheduled = true
+			get_tree().create_timer(GameSettings.draw_window, false).timeout.connect(_decide_round)
+		return
+	# Decide at the end of the frame, so players killed by the same explosion
+	# later in this frame still count as dying at the same time.
+	_decide_round.call_deferred()
+
+
+## Ends the round: the survivor wins, or (nobody left) the players who died
+## last - within draw_window of the final death - share a draw. With a
+## window of 0, a tie between same-frame deaths is broken at random.
+func _decide_round() -> void:
+	if game_over:
+		return
 	game_over = true
-	_winner = _find_survivor(dead_player)
-	Log.info("Game", "Round over - winner: %s" % (_winner.get_color_name() if _winner else "none"))
+
+	var alive := _alive_players()
+	if alive.size() == 1:
+		round_winners = alive
+	else:
+		round_winners = _last_to_die()
+		if GameSettings.draw_window <= 0.0 and round_winners.size() > 1:
+			var lucky: Player = round_winners.pick_random()
+			round_winners = [lucky]
+	Log.info("Game", "Round over - winners: %s" % ", ".join(round_winners.map(
+		func(p: Player) -> String: return p.get_color_name())))
 
 	if MatchState.active:
 		_end_match_round()
 	else:
-		_round_result.show_quick_result(_winner)
+		_round_result.show_quick_result(round_winners)
 
 
-func _find_survivor(dead_player: Player) -> Player:
+func _alive_players() -> Array[Player]:
+	var alive: Array[Player] = []
 	for player in players:
-		if player != dead_player and player.is_alive:
-			return player
-	return null
+		if player.is_alive:
+			alive.append(player)
+	return alive
+
+
+## Players whose death was within draw_window of the most recent death.
+func _last_to_die() -> Array[Player]:
+	var last_death := -INF
+	for time: float in _death_times.values():
+		last_death = maxf(last_death, time)
+	var group: Array[Player] = []
+	for player in players:
+		# The tiny epsilon makes same-frame deaths count as equal with a 0 window.
+		if _death_times.has(player) and _death_times[player] >= last_death - GameSettings.draw_window - 0.000001:
+			group.append(player)
+	return group
 
 
 func _end_match_round() -> void:
-	var match_over := false
-	if _winner:
-		match_over = MatchState.record_round_win(_winner.get_player_id())
-		_score_hud.refresh(players)
+	var is_draw := round_winners.size() > 1
+	var scorers: Array[Player] = round_winners
+	if is_draw and not GameSettings.draw_awards_points:
+		scorers = []
+
+	# Everyone who reaches the target with this point takes the match (with
+	# draw points, several players can get there at once and share it).
+	var match_winners: Array[Player] = []
+	for player in scorers:
+		if MatchState.record_round_win(player.get_player_id()):
+			match_winners.append(player)
+	_score_hud.refresh(players)
+
+	var match_over := not match_winners.is_empty()
 	if not match_over:
 		MatchState.advance_level()
 
 	get_tree().paused = true
-	_round_result.show_match_result(_winner, players, match_over, AUTO_ADVANCE_DELAY)
+	_round_result.show_match_result(round_winners, scorers, match_winners, players, AUTO_ADVANCE_DELAY)

@@ -1,19 +1,26 @@
 class_name PlayerSprite
 extends Node2D
 ## Draws a player: a colored shape (star, triangle, ...) with an outline,
-## a highlight, a shadow and two eyes that look where the player is facing.
+## a highlight, two eyes that look where the player is facing, and a drop
+## shadow of the same shape offset behind it (seen from above, as if the light
+## came from the top-left).
 ## Purely visual - the Player node owns all the logic and tells this what to show.
+##
+## Everything is drawn inside the hitbox circle (including the outline, the
+## idle bob and the shadow offset), so what you see is exactly what collides.
 
-## How much bigger than the hitbox the drawn shape is.
-const DRAW_SCALE := 1.4
 const OUTLINE_WIDTH := 3.0
-const SHADOW_COLOR := Color(0, 0, 0, 0.35)
+const SHADOW_COLOR := Color(0, 0, 0, 0.4)
+## How far the drop shadow sits behind the shape (down-right).
+const SHADOW_OFFSET := Vector2(2.0, 3.0)
 ## Idle bobbing: pixels up/down and seconds per cycle.
 const BOB_HEIGHT := 1.5
 const BOB_PERIOD := 0.9
 
 var _player_id := 1
-var _radius := 18.0
+## Radius of the shape itself, shrunk so the outline plus the larger of the
+## bob and the shadow offset stay inside the hitbox.
+var _radius := 15.5
 var _color := Color.WHITE
 var _look := Vector2.DOWN
 var _body: Node2D
@@ -31,7 +38,8 @@ func _ready() -> void:
 
 func setup(player_id: int, hitbox_radius: float, color: Color) -> void:
 	_player_id = player_id
-	_radius = hitbox_radius * DRAW_SCALE
+	var margin := OUTLINE_WIDTH * 0.5 + maxf(BOB_HEIGHT, SHADOW_OFFSET.length())
+	_radius = maxf(hitbox_radius - margin, 1.0)
 	_color = color
 	_redraw()
 
@@ -50,11 +58,13 @@ func _redraw() -> void:
 		_body.queue_redraw()
 
 
-## Shadow on the ground (drawn by this node).
+## Drop shadow on the ground (drawn by this node, so it doesn't bob):
+## the outlined shape's silhouette, offset down-right.
 func _draw() -> void:
-	draw_set_transform(Vector2(0, _radius * 0.75), 0.0, Vector2(1.0, 0.4))
-	draw_circle(Vector2.ZERO, _radius * 0.85, SHADOW_COLOR)
-	draw_set_transform(Vector2.ZERO)
+	var silhouette := PlayerShapes.for_player(_player_id, _radius + OUTLINE_WIDTH * 0.5)
+	for i in silhouette.size():
+		silhouette[i] += SHADOW_OFFSET
+	draw_colored_polygon(silhouette, SHADOW_COLOR)
 
 
 ## Shape, highlight and eyes (drawn by the bobbing child node).

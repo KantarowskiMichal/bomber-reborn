@@ -41,8 +41,10 @@ func test_missing_level_falls_back_to_random_arena() -> void:
 
 
 func test_quick_game_round_ends_when_a_player_dies() -> void:
+	GameSettings.draw_window = 0.0
 	var game := _start()
 	game.players[0].kill()
+	await get_tree().process_frame
 	assert_true(game.game_over)
 	assert_true(game.get_node("RoundResult").visible)
 	assert_false(get_tree().paused, "quick game isn't paused, Space restarts")
@@ -51,9 +53,11 @@ func test_quick_game_round_ends_when_a_player_dies() -> void:
 func test_match_round_awards_point_and_advances_level() -> void:
 	var levels: Array[String] = ["res://levels/classic.json", "res://levels/open_arena.json"]
 	MatchState.start(levels, 3, false)
+	GameSettings.draw_window = 0.0
 	var game := _start()
 	assert_true(game.get_node("ScoreHud").visible)
 	game.players[1].kill()
+	await get_tree().process_frame
 	assert_eq(MatchState.get_score(1), 1, "Player 1 survived and scores")
 	assert_eq(MatchState.current_index, 1, "next round uses the next level")
 	assert_true(get_tree().paused)
@@ -63,8 +67,10 @@ func test_match_round_awards_point_and_advances_level() -> void:
 func test_match_win_does_not_advance_level() -> void:
 	var levels: Array[String] = ["res://levels/classic.json", "res://levels/open_arena.json"]
 	MatchState.start(levels, 1, false)
+	GameSettings.draw_window = 0.0
 	var game := _start()
 	game.players[0].kill()
+	await get_tree().process_frame
 	assert_eq(MatchState.get_score(2), 1)
 	assert_eq(MatchState.current_index, 0)
 
@@ -100,3 +106,93 @@ func test_bomb_lost_in_hole_still_returns_its_slot() -> void:
 	bomb.queue_free()
 	await wait_seconds(0.4)
 	assert_eq(player.current_bombs, 0)
+
+
+# --- Round end: draw window ------------------------------------------------------
+
+func _start_match(wins_needed: int = 3) -> Game:
+	var levels: Array[String] = ["res://levels/classic.json"]
+	MatchState.start(levels, wins_needed, false)
+	return _start()
+
+
+func test_survivor_wins_after_draw_window() -> void:
+	GameSettings.draw_window = 0.2
+	var game := _start()
+	game.players[0].kill()
+	assert_false(game.game_over, "waiting for a possible draw")
+	await wait_seconds(0.3)
+	assert_true(game.game_over)
+	assert_eq(game.round_winners, [game.players[1]])
+
+
+func test_deaths_within_window_are_a_draw() -> void:
+	GameSettings.draw_window = 0.3
+	var game := _start()
+	game.players[0].kill()
+	await wait_seconds(0.1)
+	game.players[1].kill()
+	await get_tree().process_frame
+	assert_true(game.game_over)
+	assert_eq(game.round_winners.size(), 2, "draw between both")
+	assert_true(game.get_node("RoundResult").visible)
+
+
+func test_death_after_window_does_not_change_winner() -> void:
+	GameSettings.draw_window = 0.1
+	var game := _start()
+	game.players[0].kill()
+	await wait_seconds(0.2)
+	game.players[1].kill()
+	assert_eq(game.round_winners, [game.players[1]])
+
+
+func test_zero_window_decides_at_once() -> void:
+	GameSettings.draw_window = 0.0
+	var game := _start()
+	game.players[0].kill()
+	await get_tree().process_frame
+	assert_eq(game.round_winners, [game.players[1]])
+
+
+func test_zero_window_same_frame_deaths_pick_random_winner() -> void:
+	GameSettings.draw_window = 0.0
+	var game := _start()
+	game.players[0].kill()
+	game.players[1].kill()  # same frame, e.g. the same explosion
+	await get_tree().process_frame
+	assert_true(game.game_over)
+	assert_eq(game.round_winners.size(), 1, "tie broken at random")
+
+
+func test_match_draw_without_points() -> void:
+	GameSettings.draw_window = 0.3
+	GameSettings.draw_awards_points = false
+	var game := _start_match()
+	game.players[0].kill()
+	game.players[1].kill()
+	await get_tree().process_frame
+	assert_eq(MatchState.get_score(1), 0)
+	assert_eq(MatchState.get_score(2), 0)
+
+
+func test_match_draw_with_points() -> void:
+	GameSettings.draw_window = 0.3
+	GameSettings.draw_awards_points = true
+	var game := _start_match()
+	game.players[0].kill()
+	game.players[1].kill()
+	await get_tree().process_frame
+	assert_eq(MatchState.get_score(1), 1)
+	assert_eq(MatchState.get_score(2), 1)
+
+
+func test_draw_points_can_end_match_for_both() -> void:
+	GameSettings.draw_window = 0.3
+	GameSettings.draw_awards_points = true
+	var game := _start_match(1)
+	game.players[0].kill()
+	game.players[1].kill()
+	await get_tree().process_frame
+	assert_eq(MatchState.current_index, 0, "match over - level not advanced")
+	assert_true(game.get_node("RoundResult").visible)

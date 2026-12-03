@@ -2,10 +2,11 @@ class_name RoundResult
 extends CanvasLayer
 ## Overlay shown when a round ends.
 ##
-## - Match round over: winner, scores, "Continue" with an auto-advance countdown.
-## - Match over: winner, final scores, "Back to Menu".
-## - Quick game over: winner and a "press Space to play again" hint (the Game
-##   handles the restart key).
+## - Match round over: winner or draw, scores, "Continue" with an
+##   auto-advance countdown.
+## - Match over: match winner(s), final scores, "Back to Menu".
+## - Quick game over: winner or draw and a "press Space to play again" hint
+##   (the Game handles the restart key).
 
 signal continue_requested
 signal menu_requested
@@ -32,15 +33,25 @@ func _process(_delta: float) -> void:
 		_continue_button.text = "Continue  (%d)" % ceili(_countdown.time_left)
 
 
-## Result of a match round. auto_continue_seconds > 0 starts a countdown.
-func show_match_result(winner: Player, players: Array[Player], is_match_over: bool,
+## Result of a match round. winners = round winner(s) (several = draw),
+## scorers = who got a point, match_winners = who took the match (empty if it
+## goes on). auto_continue_seconds > 0 starts a countdown.
+func show_match_result(winners: Array[Player], scorers: Array[Player],
+		match_winners: Array[Player], players: Array[Player],
 		auto_continue_seconds: float = 0.0) -> void:
+	var is_match_over := not match_winners.is_empty()
 	_heading.text = "MATCH OVER" if is_match_over else "ROUND OVER"
-	if winner:
-		_set_winner_text("%s Player wins the match!" % winner.get_color_name() if is_match_over
-				else "%s Player wins the round!" % winner.get_color_name(), winner.player_color)
+	if is_match_over:
+		if match_winners.size() == 1:
+			_set_winner_text("%s Player wins the match!" % match_winners[0].get_color_name(),
+					match_winners[0].player_color)
+		else:
+			_set_winner_text("%s share the match!" % _names(match_winners), Color.WHITE)
+	elif winners.size() == 1:
+		_set_winner_text("%s Player wins the round!" % winners[0].get_color_name(), winners[0].player_color)
 	else:
-		_set_winner_text("Draw - no points awarded", Color.WHITE)
+		var points := "+1 point each" if not scorers.is_empty() else "no points awarded"
+		_set_winner_text("Draw: %s  -  %s" % [_names(winners), points], Color.WHITE)
 
 	_fill_scores(players)
 	_scores_section.show()
@@ -52,19 +63,31 @@ func show_match_result(winner: Player, players: Array[Player], is_match_over: bo
 	show()
 
 
-## Result of a single Quick Game round.
-func show_quick_result(winner: Player) -> void:
+## Result of a single Quick Game round (several winners = draw).
+func show_quick_result(winners: Array[Player]) -> void:
 	_heading.text = "GAME OVER"
-	if winner:
-		_set_winner_text("%s Player wins!" % winner.get_color_name(), winner.player_color)
-	else:
+	if winners.size() == 1:
+		_set_winner_text("%s Player wins!" % winners[0].get_color_name(), winners[0].player_color)
+	elif winners.is_empty():
 		_set_winner_text("Draw!", Color.WHITE)
+	else:
+		_set_winner_text("Draw: %s!" % _names(winners), Color.WHITE)
 	_scores_section.hide()
 	_continue_button.hide()
 	_menu_button.hide()
 	_hint.text = "Press Space to play again   ·   Esc for menu"
 	_hint.show()
 	show()
+
+
+## "Green & Blue", "Green, Blue & Red"
+static func _names(group: Array[Player]) -> String:
+	var names: Array[String] = []
+	for player in group:
+		names.append(player.get_color_name())
+	if names.size() <= 1:
+		return "".join(names)
+	return ", ".join(names.slice(0, -1)) + " & " + names[-1]
 
 
 func _set_winner_text(text: String, color: Color) -> void:

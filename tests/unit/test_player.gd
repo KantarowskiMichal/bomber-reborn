@@ -339,7 +339,8 @@ func test_free_kick_direction_comes_from_collision_side() -> void:
 	var bomb := arena.place_bomb(Vector2i(2, 1), 1)
 	# Left of the bomb and a bit above it, moving straight down: we hit the
 	# bomb's top-left corner from its left side, so it's kicked right.
-	player.position = bomb.position + Vector2(-40, -40)
+	var away := 24.0 + _hitbox_radius() * 0.9  # just clear of the bomb's corner
+	player.position = bomb.position - Vector2(away, away)
 	player.grid_pos = Grid.world_to_grid(player.position)
 	_free_move_for(Vector2.DOWN, 0.2)
 	assert_true(bomb.is_moving)
