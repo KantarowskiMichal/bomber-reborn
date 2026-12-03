@@ -17,6 +17,7 @@ const SECTIONS: Array[Dictionary] = [
 	]},
 	{ "title": "Bombs", "items": [
 		{ "key": "bomb_fuse_time", "label": "Fuse time (s)", "min": 0.5, "max": 5.0, "step": 0.1 },
+		{ "key": "bomb_reload_time", "label": "Bomb reload time (s)", "min": 0.1, "max": 10.0, "step": 0.1 },
 		{ "key": "bomb_move_delay", "label": "Kicked bomb step time (s)", "min": 0.02, "max": 0.5, "step": 0.01 },
 		{ "key": "bomb_fly_delay", "label": "Thrown bomb step time (s)", "min": 0.02, "max": 0.5, "step": 0.01 },
 		{ "key": "bomb_throw_distance", "label": "Throw distance (tiles)", "min": 1, "max": 10, "step": 1 },

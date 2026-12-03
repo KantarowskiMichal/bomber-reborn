@@ -292,3 +292,80 @@ func test_powerup_collected_by_cell() -> void:
 	arena._process(0.0)
 	assert_true(player.has_kick)
 	assert_true(powerup.is_queued_for_deletion())
+
+
+# --- Conveyors push bombs with consistent timing --------------------------------
+
+func test_conveyor_pushes_one_tile_per_interval() -> void:
+	_build([">>>>."])
+	var bomb := arena.place_bomb(Vector2i(0, 0), 1)
+	arena._process_conveyors()
+	assert_eq(bomb.grid_pos, Vector2i(1, 0), "a resting bomb is pushed right away")
+	arena._process_conveyors()
+	assert_eq(bomb.grid_pos, Vector2i(1, 0), "waits until that move is finished")
+	bomb._process(GameSettings.conveyor_move_interval)
+	arena._process_conveyors()
+	assert_eq(bomb.grid_pos, Vector2i(2, 0))
+
+
+func test_kicked_bomb_continues_on_conveyor_without_pause() -> void:
+	_build(["..v", "...", "..."])
+	var bomb := arena.place_bomb(Vector2i(1, 0), 1)
+	arena.kick_bomb(Vector2i(1, 0), Vector2i.RIGHT)
+	await wait_seconds(GameSettings.bomb_move_delay + 0.05)
+	assert_eq(bomb.grid_pos, Vector2i(2, 1),
+		"pushed down as soon as it arrived, not on a shared conveyor tick")
+
+
+# --- Thrown bombs never share a tile (unless a hard block is behind) ------------
+
+func _throw_from(cell: Vector2i, direction: Vector2i) -> Bomb:
+	var bomb := arena.place_bomb(cell, 1)
+	arena.throw_bomb(cell, direction)
+	return bomb
+
+
+func test_bombs_thrown_together_land_on_different_tiles() -> void:
+	GameSettings.bomb_fly_delay = 0.02
+	GameSettings.bomb_throw_distance = 3
+	_build(["#.......#"])
+	var first := _throw_from(Vector2i(1, 0), Vector2i.RIGHT)
+	var second := _throw_from(Vector2i(1, 0), Vector2i.RIGHT)  # same frame
+	await wait_seconds(0.3)
+	assert_false(first.is_flying or second.is_flying)
+	assert_ne(first.grid_pos, second.grid_pos)
+	assert_eq(arena.bombs.size(), 2, "both bombs are tracked")
+	assert_eq(arena.bombs.get(first.grid_pos), first)
+	assert_eq(arena.bombs.get(second.grid_pos), second)
+
+
+func test_landing_bomb_bounces_off_grounded_bomb() -> void:
+	GameSettings.bomb_fly_delay = 0.02
+	GameSettings.bomb_throw_distance = 2
+	_build(["#......#"])
+	var lying := arena.place_bomb(Vector2i(3, 0), 1)
+	var thrown := _throw_from(Vector2i(1, 0), Vector2i.RIGHT)
+	await wait_seconds(0.2)
+	assert_eq(lying.grid_pos, Vector2i(3, 0))
+	assert_eq(thrown.grid_pos, Vector2i(4, 0), "bounced one tile further")
+
+
+func test_landing_bomb_stacks_when_hard_block_behind() -> void:
+	GameSettings.bomb_fly_delay = 0.02
+	GameSettings.bomb_throw_distance = 2
+	_build(["#..#"])
+	arena.place_bomb(Vector2i(2, 0), 1)
+	var thrown := _throw_from(Vector2i(1, 0), Vector2i.RIGHT)
+	await wait_seconds(0.2)
+	assert_false(thrown.is_flying)
+	assert_eq(thrown.grid_pos, Vector2i(2, 0), "nowhere to bounce: lands on top")
+
+
+func test_airborne_bomb_exploding_keeps_grounded_bomb_tracked() -> void:
+	_build(["....."])
+	var grounded := arena.place_bomb(Vector2i(2, 0), 1)
+	var flying := arena.place_bomb(Vector2i(0, 0), 1)
+	arena.throw_bomb(Vector2i(0, 0), Vector2i.RIGHT)
+	flying.grid_pos = Vector2i(2, 0)  # passing over the grounded bomb
+	flying.trigger_explosion()
+	assert_eq(arena.bombs.get(Vector2i(2, 0)), grounded)

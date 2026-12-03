@@ -114,10 +114,6 @@ func _on_player_bomb_placed(grid_pos: Vector2i, player: Player) -> void:
 	var bomb := _arena.place_bomb(grid_pos, player.bomb_range, player.player_color)
 	if bomb:
 		player.increment_bomb_count()
-		bomb.exploded.connect(func(_pos: Vector2i, _range: int) -> void:
-			if is_instance_valid(player):
-				player.on_bomb_exploded()
-		)
 
 
 func _on_player_died(dead_player: Player) -> void:

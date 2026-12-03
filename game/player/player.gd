@@ -60,7 +60,7 @@ const MAX_STEP := 8.0
 var max_bombs := 1
 ## Explosion reach of this player's bombs, in tiles.
 var bomb_range := 1
-## Number of this player's bombs currently on the field.
+## Bomb slots in use. A placed bomb takes a slot for bomb_reload_time seconds.
 var current_bombs := 0
 var has_kick := false
 var has_throw := false
@@ -183,12 +183,17 @@ func set_color(color: Color) -> void:
 		_cell_marker.color = color
 
 
+## A bomb was placed: it uses up one slot for bomb_reload_time seconds. The
+## slot comes back on that timer no matter what happens to the bomb (it may
+## explode early in a chain reaction, fall into a hole, or still be in the
+## air), so bombs are never "lost".
 func increment_bomb_count() -> void:
 	current_bombs += 1
+	get_tree().create_timer(GameSettings.bomb_reload_time, false).timeout.connect(free_bomb_slot)
 
 
-## Called when one of this player's bombs explodes, freeing up a bomb slot.
-func on_bomb_exploded() -> void:
+## Gives back one bomb slot (called by the timer from increment_bomb_count).
+func free_bomb_slot() -> void:
 	current_bombs = maxi(0, current_bombs - 1)
 
 

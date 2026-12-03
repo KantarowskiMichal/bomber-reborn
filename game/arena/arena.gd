@@ -67,8 +67,6 @@ var powerups: Dictionary = {}  # Vector2i -> Powerup
 ## Registered players for collision queries.
 var players: Array[Player] = []
 
-## Time accumulated towards the next conveyor push.
-var _conveyor_timer := 0.0
 
 ## Conveyor directions by position (persists even when a bomb is on the conveyor).
 var _conveyor_directions: Dictionary = {}  # Vector2i -> Vector2i
@@ -92,7 +90,7 @@ var _spawn_overrides: Dictionary = {}  # int -> Vector2i
 # =============================================================================
 
 func _process(delta: float) -> void:
-	_process_conveyors(delta)
+	_process_conveyors()
 	_apply_cells_to_players()
 
 
@@ -230,7 +228,7 @@ func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB
 	var bomb: Bomb = BombScene.instantiate()
 	bomb.setup(pos, explosion_range)
 	bomb.set_color(color)
-	bomb.exploded.connect(_on_bomb_exploded)
+	bomb.exploded.connect(_on_bomb_exploded.bind(bomb))
 	add_child(bomb)
 	bombs[pos] = bomb
 	grid[pos.x][pos.y] = CellType.BOMB
@@ -373,11 +371,14 @@ func _on_powerup_removed(pos: Vector2i) -> void:
 		grid[pos.x][pos.y] = CellType.EMPTY
 
 
-func _on_bomb_exploded(pos: Vector2i, explosion_range: int) -> void:
+func _on_bomb_exploded(pos: Vector2i, explosion_range: int, bomb: Bomb) -> void:
 	Log.info(LOG_TAG, "Bomb exploded at %s (range: %d)" % [pos, explosion_range])
-	bombs.erase(pos)
-	if is_in_bounds(pos):
-		grid[pos.x][pos.y] = CellType.EMPTY
+	# Only clear the cell if it's this bomb's: an airborne bomb (or one stacked
+	# under another) must not wipe out the bomb that is registered there.
+	if bombs.get(pos) == bomb:
+		bombs.erase(pos)
+		if is_in_bounds(pos):
+			grid[pos.x][pos.y] = CellType.EMPTY
 	_create_explosion(pos, explosion_range)
 
 
@@ -481,13 +482,12 @@ func _has_player_at(pos: Vector2i) -> bool:
 	return false
 
 
-## Every conveyor_move_interval seconds, push each resting bomb on a conveyor one tile.
-func _process_conveyors(delta: float) -> void:
-	_conveyor_timer += delta
-	if _conveyor_timer < GameSettings.conveyor_move_interval:
-		return
-	_conveyor_timer = 0.0
-
+## Conveyors act like a belt that is always running: a bomb on a conveyor
+## is pushed to the next tile as soon as it has settled in its cell. Each push
+## takes conveyor_move_interval, so a bomb travels one tile per interval, and a
+## kicked or thrown bomb carries straight on without pausing. Every bomb has
+## its own timing (Bomb.is_settled), so there are no random waits.
+func _process_conveyors() -> void:
 	# Collect first, then move, so a bomb is never pushed twice in one tick.
 	var moves: Array[Dictionary] = []
 	for pos: Vector2i in bombs.keys():
@@ -495,7 +495,7 @@ func _process_conveyors(delta: float) -> void:
 		if direction == Vector2i.ZERO:
 			continue
 		var bomb: Bomb = bombs[pos]
-		if bomb.is_moving or bomb.is_flying:
+		if not bomb.is_settled():
 			continue
 		var target := pos + direction
 		if _can_conveyor_move_bomb_to(target):

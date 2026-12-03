@@ -120,15 +120,27 @@ func test_bomb_limit_is_respected() -> void:
 	player.increment_bomb_count()
 	player.use_bomb_action()
 	assert_true(placed.is_empty())
-	player.on_bomb_exploded()
+	player.free_bomb_slot()
 	player.use_bomb_action()
 	assert_eq(placed.size(), 1)
 
 
 func test_bomb_count_never_goes_negative() -> void:
 	_setup(["1"])
-	player.on_bomb_exploded()
+	player.free_bomb_slot()
 	assert_eq(player.current_bombs, 0)
+
+
+func test_bomb_slot_returns_after_reload_time() -> void:
+	_setup(["1"])
+	GameSettings.bomb_reload_time = 0.2
+	GameSettings.bomb_fuse_time = 5.0  # independent of the fuse
+	player.increment_bomb_count()
+	assert_eq(player.current_bombs, 1)
+	await wait_seconds(0.1)
+	assert_eq(player.current_bombs, 1, "still in use")
+	await wait_seconds(0.15)
+	assert_eq(player.current_bombs, 0, "back after the reload time")
 
 
 func test_throw_when_standing_on_bomb() -> void:

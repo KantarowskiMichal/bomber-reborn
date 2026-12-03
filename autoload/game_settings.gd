@@ -26,6 +26,7 @@ const DEFAULTS := {
 	"hold_to_move": false,
 	# Timing
 	"bomb_fuse_time": 2.0,
+	"bomb_reload_time": 2.0,
 	"bomb_move_delay": 0.15,
 	"bomb_fly_delay": 0.12,
 	"bomb_throw_distance": 4,
@@ -55,7 +56,11 @@ var player_hitbox_size: float = DEFAULTS.player_hitbox_size
 ## per key press. (The speed curse always allows holding.)
 var hold_to_move: bool = DEFAULTS.hold_to_move
 
+## Seconds from placing a bomb until it explodes.
 var bomb_fuse_time: float = DEFAULTS.bomb_fuse_time
+## Seconds from placing a bomb until the player gets that bomb slot back,
+## independent of what happens to the bomb.
+var bomb_reload_time: float = DEFAULTS.bomb_reload_time
 ## Seconds per tile for a kicked bomb.
 var bomb_move_delay: float = DEFAULTS.bomb_move_delay
 ## Seconds per tile for a thrown bomb.

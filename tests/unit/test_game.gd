@@ -85,3 +85,18 @@ func test_test_arena_has_all_powerups() -> void:
 	var arena: Arena = game.get_node("Arena")
 	assert_eq(arena.width, TestLevel.WIDTH)
 	assert_eq(arena.powerups.size(), TestLevel.ALL_POWERUPS.size() * 2)
+
+
+func test_bomb_lost_in_hole_still_returns_its_slot() -> void:
+	GameSettings.bomb_reload_time = 0.3
+	var game := _start()
+	var player: Player = game.players[0]
+	player.use_bomb_action()
+	assert_eq(player.current_bombs, 1)
+	# The bomb disappears without exploding (as when it falls into a hole).
+	var arena: Arena = game.get_node("Arena")
+	var bomb: Bomb = arena.bombs[player.grid_pos]
+	arena.bombs.erase(player.grid_pos)
+	bomb.queue_free()
+	await wait_seconds(0.4)
+	assert_eq(player.current_bombs, 0)

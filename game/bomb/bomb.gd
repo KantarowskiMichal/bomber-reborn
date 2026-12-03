@@ -38,6 +38,10 @@ var _fly_tiles_remaining := 0
 ## Fuse ran out mid-air: explode as soon as we land.
 var _explode_on_landing := false
 var _tween: Tween = null
+## Seconds until the current one-tile move is finished (game time, the same
+## in every movement mode - in SNAP the sprite jumps but the move still "takes"
+## this long). The Arena waits for it before a conveyor pushes the bomb.
+var _move_time_left := 0.0
 var _color := Arena.DEFAULT_BOMB_COLOR
 
 @onready var _collision_shape: CollisionShape2D = $CollisionShape2D
@@ -52,7 +56,8 @@ func _ready() -> void:
 	_start_pulse()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_move_time_left = maxf(0.0, _move_time_left - delta)
 	# Flickering fuse spark. (Not randf(): that would change the game's
 	# random sequence, e.g. which power-ups drop.)
 	var t := Time.get_ticks_msec() * 0.001
@@ -84,6 +89,12 @@ func get_hitbox_rect() -> Rect2:
 	return Rect2(position - size * 0.5, size)
 
 
+## True when the bomb is resting in its cell: not kicked, not thrown and
+## not in the middle of a one-tile move.
+func is_settled() -> bool:
+	return not is_moving and not is_flying and _move_time_left <= 0.0
+
+
 ## Explodes immediately (chain reaction).
 func trigger_explosion() -> void:
 	_explode()
@@ -93,6 +104,7 @@ func trigger_explosion() -> void:
 ## animated otherwise.
 func move_to_cell(cell: Vector2i, duration: float) -> void:
 	grid_pos = cell
+	_move_time_left = duration
 	var target := Grid.grid_to_world(cell)
 	if GameSettings.movement_mode == GameSettings.MovementMode.SNAP:
 		position = target
@@ -181,7 +193,18 @@ func _continue_flying() -> void:
 			_after(delay, _continue_flying)
 
 
+## Comes down on the current cell. If another bomb is already lying there
+## (e.g. one thrown a moment earlier), bounces one more tile onwards instead -
+## unless a hard block or the arena edge is behind it, then lands on top.
 func _land() -> void:
+	if _arena and _fly_direction != Vector2i.ZERO and _is_other_bomb_at(grid_pos):
+		var behind := grid_pos + _fly_direction
+		if _arena.is_in_bounds(behind) and _arena.get_cell_type(behind) != Arena.CellType.HARD_BLOCK:
+			var delay := GameSettings.bomb_fly_delay
+			_step_to(behind, delay)
+			_after(delay, _land)
+			return
+
 	is_flying = false
 	_fly_direction = Vector2i.ZERO
 	rotation_degrees = 0.0
@@ -207,6 +230,10 @@ func _start_pulse() -> void:
 	var tween := create_tween().set_loops().set_trans(Tween.TRANS_SINE)
 	tween.tween_property(_visual, "scale", Vector2.ONE * PULSE_SCALE, PULSE_PERIOD * 0.5)
 	tween.tween_property(_visual, "scale", Vector2.ONE, PULSE_PERIOD * 0.5)
+
+
+func _is_other_bomb_at(cell: Vector2i) -> bool:
+	return _arena.has_bomb_at(cell) and _arena.bombs[cell] != self
 
 
 func _after(seconds: float, callback: Callable) -> void:
