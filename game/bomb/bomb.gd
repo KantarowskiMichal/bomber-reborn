@@ -59,6 +59,9 @@ var _fly_direction := Vector2i.ZERO
 var _fly_tiles_remaining := 0
 ## Fuse ran out mid-air: explode as soon as we land.
 var _explode_on_landing := false
+## Bumped when a flight is redirected (deflect): step timers scheduled by
+## the old flight see a different value and do nothing.
+var _flight_id := 0
 var _tween: Tween = null
 ## Seconds until the current one-tile move is finished (game time, the same
 ## in every movement mode - in SNAP the sprite jumps but the move still "takes"
@@ -197,11 +200,22 @@ func _continue_moving() -> void:
 ## hops over other bombs (without using up distance), stops at hard blocks.
 func start_flying(direction: Vector2i, arena: Arena) -> void:
 	_arena = arena
+	_flight_id += 1
 	_fly_direction = direction
 	_fly_tiles_remaining = GameSettings.bomb_throw_distance
 	is_flying = true
 	_play_arc(THROW_ARC_HEIGHT, _fly_tiles_remaining * GameSettings.bomb_fly_delay)
 	_continue_flying()
+
+
+## Hit back while airborne (a player with throw pressed the bomb button as it
+## passed over their tile): starts a fresh full-distance throw from the
+## current tile in `direction`. Returns false if the bomb isn't flying.
+func deflect(direction: Vector2i) -> bool:
+	if not is_flying or direction == Vector2i.ZERO:
+		return false
+	start_flying(direction, _arena)
+	return true
 
 
 func _continue_flying() -> void:
@@ -343,7 +357,10 @@ func _is_other_bomb_at(cell: Vector2i) -> bool:
 
 
 func _after(seconds: float, callback: Callable) -> void:
-	get_tree().create_timer(seconds, false).timeout.connect(callback)
+	var flight := _flight_id
+	get_tree().create_timer(seconds, false).timeout.connect(func() -> void:
+		if flight == _flight_id:
+			callback.call())
 
 
 func _on_fuse_expired() -> void:

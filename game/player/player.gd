@@ -285,10 +285,13 @@ func try_move(direction: Vector2i) -> bool:
 	return false
 
 
-## Bomb button: throw the bomb we're standing on (with throw ability),
-## otherwise drop a new bomb if we have one available.
+## Bomb button: with the throw ability, deflect a bomb flying over our tile
+## or throw the bomb we're standing on; otherwise drop a new bomb if we have
+## one available.
 func use_bomb_action() -> void:
 	if not arena:
+		return
+	if has_throw and arena.deflect_bomb(grid_pos, facing_direction):
 		return
 	if has_throw and arena.has_bomb_at(grid_pos):
 		arena.throw_bomb(grid_pos, facing_direction)

@@ -225,6 +225,28 @@ func test_thrown_bomb_flies_and_lands() -> void:
 	assert_true(arena.has_bomb_at(Vector2i(4, 0)))
 
 
+func test_deflected_bomb_flies_full_distance_from_new_tile() -> void:
+	GameSettings.bomb_fly_delay = 0.05
+	GameSettings.bomb_throw_distance = 3
+	_build(["#......", "#......", "#......", "#......"])
+	var bomb := _throw_from(Vector2i(1, 0), Vector2i.RIGHT)
+	assert_eq(bomb.grid_pos, Vector2i(2, 0))
+	assert_false(arena.deflect_bomb(Vector2i(3, 0), Vector2i.DOWN), "no bomb over that tile")
+	assert_true(arena.deflect_bomb(Vector2i(2, 0), Vector2i.DOWN))
+	await wait_seconds(0.5)
+	assert_false(bomb.is_flying)
+	assert_eq(bomb.grid_pos, Vector2i(2, 3), "old flight's steps were dropped")
+	assert_eq(arena.bombs.get(Vector2i(2, 3)), bomb)
+	assert_eq(arena.bombs.size(), 1)
+
+
+func test_grounded_bomb_cannot_be_deflected() -> void:
+	_build(["...."])
+	arena.place_bomb(Vector2i(1, 0), 1)
+	assert_false(arena.deflect_bomb(Vector2i(1, 0), Vector2i.RIGHT))
+	assert_true(arena.has_bomb_at(Vector2i(1, 0)))
+
+
 func test_conveyor_pushes_bomb() -> void:
 	_build([">.."])
 	var bomb := arena.place_bomb(Vector2i(0, 0), 1)

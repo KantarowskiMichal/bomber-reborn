@@ -313,6 +313,26 @@ func throw_bomb(pos: Vector2i, direction: Vector2i) -> void:
 	Log.info(LOG_TAG, "Bomb at %s thrown in direction %s" % [pos, direction])
 
 
+## Hits back the bomb flying over pos, sending it bomb_throw_distance tiles in
+## direction from there. Returns false if no bomb is airborne over pos.
+func deflect_bomb(pos: Vector2i, direction: Vector2i) -> bool:
+	var bomb := get_flying_bomb_at(pos)
+	if not bomb or not bomb.deflect(direction):
+		return false
+	Log.info(LOG_TAG, "Bomb deflected at %s in direction %s" % [pos, direction])
+	return true
+
+
+## The airborne bomb currently over pos, or null. Airborne bombs aren't in
+## `bombs`, so this looks through the arena's children.
+func get_flying_bomb_at(pos: Vector2i) -> Bomb:
+	for child in get_children():
+		if child is Bomb and child.is_flying and child.grid_pos == pos \
+				and not child.is_queued_for_deletion():
+			return child
+	return null
+
+
 ## Called by a thrown bomb when it lands. A bomb landing in a hole is destroyed.
 func on_bomb_landed(pos: Vector2i, bomb: Bomb) -> void:
 	if is_hole(pos):

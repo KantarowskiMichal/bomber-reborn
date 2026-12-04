@@ -160,6 +160,35 @@ func test_throw_when_standing_on_bomb() -> void:
 	assert_false(arena.has_bomb_at(Vector2i(0, 0)), "bomb was thrown")
 
 
+func test_deflect_bomb_flying_over_player() -> void:
+	_setup([".1....", "......", "......"])
+	GameSettings.bomb_fly_delay = 0.05
+	GameSettings.bomb_throw_distance = 3
+	arena.place_bomb(Vector2i(0, 0), 1)
+	arena.throw_bomb(Vector2i(0, 0), Vector2i.RIGHT)
+	var bomb := arena.get_flying_bomb_at(Vector2i(1, 0))
+	assert_not_null(bomb, "bomb is over the player's tile")
+	player.has_throw = true
+	player.facing_direction = Vector2i.DOWN
+	player.use_bomb_action()
+	assert_eq(player.current_bombs, 0, "deflecting doesn't place a bomb")
+	await wait_seconds(0.4)
+	assert_eq(bomb.grid_pos, Vector2i(1, 2), "sent the way the player faces")
+
+
+func test_no_deflect_without_throw() -> void:
+	_setup([".1....", "......"])
+	GameSettings.bomb_fly_delay = 0.05
+	arena.place_bomb(Vector2i(0, 0), 1)
+	arena.throw_bomb(Vector2i(0, 0), Vector2i.RIGHT)
+	var bomb := arena.get_flying_bomb_at(Vector2i(1, 0))
+	player.facing_direction = Vector2i.DOWN
+	player.use_bomb_action()
+	await wait_seconds(0.4)
+	assert_ne(bomb.grid_pos.y, 2, "kept flying right")
+	assert_eq(bomb.grid_pos.y, 0)
+
+
 func test_speed_and_cooldown() -> void:
 	_setup(["1"])
 	GameSettings.player_speed = 4.0
