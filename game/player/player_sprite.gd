@@ -100,10 +100,16 @@ func set_curse(curse: int) -> void:
 
 func setup(shape: String, hitbox_radius: float, color: Color) -> void:
 	_shape = shape
-	var margin := OUTLINE_WIDTH * 0.5 + maxf(BOB_HEIGHT, SHADOW_OFFSET.length())
-	_radius = maxf(hitbox_radius - margin, 1.0)
+	_radius = body_radius(hitbox_radius)
 	_color = color
 	_redraw()
+
+
+## Radius of the drawn shape for a hitbox: shrunk so the outline plus the
+## larger of the bob and the shadow offset stay inside the hitbox.
+static func body_radius(hitbox_radius: float) -> float:
+	var margin := OUTLINE_WIDTH * 0.5 + maxf(BOB_HEIGHT, SHADOW_OFFSET.length())
+	return maxf(hitbox_radius - margin, 1.0)
 
 
 ## Points the eyes in a direction (e.g. the player's facing_direction).

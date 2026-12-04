@@ -79,6 +79,8 @@ var _ice_positions: Dictionary = {}  # Vector2i -> true
 
 ## Cells currently on fire: number of live explosion tiles in each.
 var _burning_cells: Dictionary = {}  # Vector2i -> int
+## The bomb whose fire reached each burning cell most recently.
+var _blast_centers: Dictionary = {}  # Vector2i -> Vector2i
 
 ## Spawn points defined by the level (player_index -> Vector2i). Empty = corners.
 var _spawn_overrides: Dictionary = {}  # int -> Vector2i
@@ -87,6 +89,7 @@ var _spawn_overrides: Dictionary = {}  # int -> Vector2i
 ## Fall animations (FallEffect). Same z as the hole tiles, but moved after them
 ## in the tree, so it draws on top of the holes and below everything else.
 @onready var _effects: Node2D = $Effects
+@onready var _splatter: SplatterLayer = _create_splatter()
 
 # =============================================================================
 # LIFECYCLE
@@ -117,6 +120,8 @@ func build(level: LevelData) -> void:
 		for y in range(height):
 			var pos := Vector2i(x, y)
 			_place_level_tile(level.get_tile(pos), pos)
+	# Stains go above the floor tiles; effects above everything.
+	move_child(_splatter, -1)
 	move_child(_effects, -1)
 
 	Log.info(LOG_TAG, "Built %dx%d arena, %d custom spawns" % [width, height, _spawn_overrides.size()])
@@ -433,6 +438,7 @@ func _is_conveyor(cell: int) -> bool:
 ## A soft block was destroyed: clear the cell and maybe drop a power-up.
 func _on_soft_block_destroyed(pos: Vector2i) -> void:
 	grid[pos.x][pos.y] = CellType.EMPTY
+	_splatter.clear_cell(pos)  # stains on the crate go with it
 	Audio.play(&"block_break")
 	if randf() < GameSettings.powerup_drop_chance:
 		spawn_powerup(pos, Powerup.roll_type(randf()))
@@ -495,7 +501,7 @@ func _on_bomb_moved(old_pos: Vector2i, new_pos: Vector2i, bomb: Bomb) -> void:
 ## Spreads an explosion from center in the 4 directions. Hard blocks stop it,
 ## soft blocks are hit but stop it, power-ups are destroyed and let it through.
 func _create_explosion(center: Vector2i, explosion_range: int) -> void:
-	_spawn_explosion_tile(center)
+	_spawn_explosion_tile(center, center)
 
 	for dir in Grid.DIRECTIONS:
 		for i in range(1, explosion_range + 1):
@@ -507,14 +513,15 @@ func _create_explosion(center: Vector2i, explosion_range: int) -> void:
 			if cell == CellType.HARD_BLOCK:
 				break
 			if cell == CellType.SOFT_BLOCK:
-				_spawn_explosion_tile(pos)
+				_spawn_explosion_tile(pos, center)
 				break
 			if cell == CellType.POWERUP and powerups.has(pos):
 				powerups[pos].force_destroy()
-			_spawn_explosion_tile(pos)
+			_spawn_explosion_tile(pos, center)
 
 
-func _spawn_explosion_tile(pos: Vector2i) -> void:
+func _spawn_explosion_tile(pos: Vector2i, center: Vector2i) -> void:
+	_blast_centers[pos] = center
 	var explosion: Explosion = ExplosionScene.instantiate()
 	explosion.setup(pos)
 	# "finished", not tree_exiting: the cell must stop burning before a block
@@ -528,6 +535,25 @@ func _on_explosion_finished(pos: Vector2i) -> void:
 	_burning_cells[pos] -= 1
 	if _burning_cells[pos] <= 0:
 		_burning_cells.erase(pos)
+		_blast_centers.erase(pos)
+
+
+## The cell of the bomb whose fire is burning in `pos` (pos itself if none).
+func get_blast_center(pos: Vector2i) -> Vector2i:
+	return _blast_centers.get(pos, pos)
+
+
+## Blood, guts and glitter stains (see GoreBurst).
+func get_splatter() -> SplatterLayer:
+	return _splatter
+
+
+## Which way the blast in a burning cell pushes: from its bomb outwards
+## (unit vector), or zero in the bomb's own cell or a cell not burning.
+func get_blast_direction(pos: Vector2i) -> Vector2:
+	if not _blast_centers.has(pos):
+		return Vector2.ZERO
+	return Vector2(pos - (_blast_centers[pos] as Vector2i)).normalized()
 
 
 ## True while an explosion is burning in the cell.
@@ -548,25 +574,27 @@ func _apply_cells_to_players() -> void:
 		if is_burning(player.grid_pos):
 			Log.info(LOG_TAG, "Explosion hit Player %d at %s" % [player.get_player_id(), player.grid_pos])
 			player.kill()
+			# The body stays until the fire is out, then a random death animation plays.
+			add_effect(DeathEffect.for_player(player, self, player.grid_pos, get_blast_direction(player.grid_pos)))
 		elif powerups.has(player.grid_pos):
 			powerups[player.grid_pos].try_collect(player)
 
 
-## Plays a fall animation (see FallEffect). Newer effects are added last, so
-## they draw over older ones that are still falling.
-func add_fall_effect(effect: FallEffect) -> void:
+## Plays a death or fall animation (DeathEffect, FallEffect). Newer effects
+## are added last, so they draw over older ones that are still playing.
+func add_effect(effect: Node2D) -> void:
 	_effects.add_child(effect)
 
 
-## Number of fall animations still playing.
-func get_fall_effect_count() -> int:
+## Number of death and fall animations still playing.
+func get_effect_count() -> int:
 	return _effects.get_child_count()
 
 
 ## The bomb is gone from the game right away; a look-alike falls in.
 func _drop_bomb_into_hole(bomb: Bomb, hole: Vector2i) -> void:
 	Audio.play(&"bomb_fall")
-	add_fall_effect(FallEffect.for_bomb(bomb, hole, bomb.get_color()))
+	add_effect(FallEffect.for_bomb(bomb, hole, bomb.get_color()))
 	bomb.queue_free()
 
 
@@ -626,3 +654,11 @@ func _conveyor_move_bomb(bomb: Bomb, from_pos: Vector2i, to_pos: Vector2i) -> vo
 	bombs.erase(from_pos)
 	bombs[to_pos] = bomb
 	bomb.move_to_cell(to_pos, GameSettings.conveyor_move_interval)
+
+
+func _create_splatter() -> SplatterLayer:
+	var layer := SplatterLayer.new()
+	layer.name = "Splatter"
+	layer.arena = self
+	add_child(layer)
+	return layer

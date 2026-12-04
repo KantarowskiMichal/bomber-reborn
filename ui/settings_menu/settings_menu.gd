@@ -6,6 +6,8 @@ extends Control
 ##   "options": [...]          -> dropdown (value = selected index)
 ##   "min"/"max"/"step"        -> slider (int if step >= 1)
 ##   neither                   -> on/off toggle
+## A slider with "share": "<group>" is a chance weight: instead of its value
+## it shows its share of all sliders in the group, as a percentage.
 
 const SECTIONS: Array[Dictionary] = [
 	{ "title": "Audio", "items": [
@@ -42,6 +44,17 @@ const SECTIONS: Array[Dictionary] = [
 			"options": ["Above each player", "Screen corners"] },
 		{ "key": "bomb_fuse_animation", "label": "Animate bomb fuses (faster as they burn down)" },
 	]},
+	{ "title": "Death Animations  (chance of each)", "items": [
+		{ "key": "death_weight_dust", "label": "Turn to dust and blow away", "min": 0, "max": 100, "step": 5, "share": "death" },
+		{ "key": "death_weight_ghost", "label": "Ghost rises out", "min": 0, "max": 100, "step": 5, "share": "death" },
+		{ "key": "death_weight_shatter", "label": "Shatter into pieces", "min": 0, "max": 100, "step": 5, "share": "death" },
+		{ "key": "death_weight_melt", "label": "Melt into a puddle", "min": 0, "max": 100, "step": 5, "share": "death" },
+		{ "key": "death_weight_blast_off", "label": "Blast off into the sky", "min": 0, "max": 100, "step": 5, "share": "death" },
+		{ "key": "death_weight_launch", "label": "Knocked off the screen", "min": 0, "max": 100, "step": 5, "share": "death" },
+		{ "key": "death_weight_gore", "label": "Gore: body stays, bursts when hit again", "min": 0, "max": 100, "step": 5, "share": "death" },
+		{ "key": "bodies_stay", "label": "Bodies always stay until hit again (then an animation plays)" },
+		{ "key": "gore_family_friendly", "label": "Family-friendly gore (rainbows, glitter and candy)" },
+	]},
 	{ "title": "Round Start", "items": [
 		{ "key": "round_countdown", "label": "3-2-1-GO countdown before each round" },
 	]},
@@ -60,6 +73,9 @@ const SECTIONS: Array[Dictionary] = [
 		{ "key": "starting_has_throw", "label": "Start with throw" },
 	]},
 ]
+
+## Share sliders' value labels: group -> { setting key: Label }.
+var _share_labels: Dictionary = {}
 
 @onready var _sections_box: VBoxContainer = %Sections
 @onready var _reset_button: Button = %ResetButton
@@ -81,6 +97,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _build_rows() -> void:
 	for child in _sections_box.get_children():
 		child.queue_free()
+	_share_labels.clear()
 
 	for section in SECTIONS:
 		var card := PanelContainer.new()
@@ -98,6 +115,8 @@ func _build_rows() -> void:
 
 		for item: Dictionary in section["items"]:
 			rows.add_child(_make_row(item))
+	for group: String in _share_labels:
+		_refresh_shares(group)
 
 
 func _make_row(item: Dictionary) -> Control:
@@ -139,9 +158,18 @@ func _make_row(item: Dictionary) -> Control:
 		value_label.text = _format_value(slider.value, step)
 		row.add_child(value_label)
 
+		var share: String = item.get("share", "")
+		if share != "":
+			if not _share_labels.has(share):
+				_share_labels[share] = {}
+			_share_labels[share][key] = value_label
+
 		slider.value_changed.connect(func(value: float) -> void:
 			GameSettings.set(key, int(value) if is_int else value)
-			value_label.text = _format_value(value, step)
+			if share != "":
+				_refresh_shares(share)
+			else:
+				value_label.text = _format_value(value, step)
 		)
 	else:
 		var toggle := CheckButton.new()
@@ -150,6 +178,18 @@ func _make_row(item: Dictionary) -> Control:
 		row.add_child(toggle)
 
 	return row
+
+
+## Shows each slider in a share group as its percentage of the group's total
+## (all at 0: shown as 0%).
+func _refresh_shares(group: String) -> void:
+	var labels: Dictionary = _share_labels[group]
+	var total := 0.0
+	for key: String in labels:
+		total += float(GameSettings.get(key))
+	for key: String in labels:
+		var percent := 100.0 * float(GameSettings.get(key)) / total if total > 0.0 else 0.0
+		(labels[key] as Label).text = "%d%%" % roundi(percent)
 
 
 static func _format_value(value: float, step: float) -> String:

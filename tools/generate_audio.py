@@ -457,6 +457,116 @@ def player_death():
     return normalize(soft_clip(mix((hit, 0, 0.8), (wah, 0.02, 0.7)), 1.4), 0.85)
 
 
+def player_dust():
+    """A burnt body crumbling to dust and blowing away: a soft, fine
+    crumble, then a gust of wind that carries it off."""
+    rng = random.Random(95)
+    parts = []
+    for _ in range(40):  # fine grains, thinning out
+        start = rng.uniform(0, 0.55) ** 1.3
+        grain = env(bandpass(noise(0.03, rng.randrange(10000)), 2000, 7000), attack=0.0005,
+                    decay=rng.uniform(0.003, 0.01))
+        parts.append((grain, start, rng.uniform(0.15, 0.45) * (1 - start)))
+    dur = 1.1
+    gust = shape(noise(dur, 96), lambda t: math.sin(math.pi * min(t / dur, 1.0)) ** 1.5)
+    gust = lowpass(highpass(gust, sweep(300, 900, dur)), sweep(2500, 900, dur))
+    settle = env(lowpass(noise(0.2, 97), 900), attack=0.002, decay=0.05)
+    return normalize(mix((settle, 0, 0.5), (gust, 0.05, 0.8), *parts), 0.6)
+
+
+def player_ghost():
+    """A ghost floating up: an airy, wobbling "wooo" that rises and fades."""
+    dur = 1.5
+    woo = osc(lambda t: 420 * 2 ** (0.9 * t / dur) * (1 + 0.035 * math.sin(2 * math.pi * 5.5 * t)), dur, "sine")
+    octave = osc(lambda t: 840 * 2 ** (0.9 * t / dur) * (1 + 0.035 * math.sin(2 * math.pi * 5.5 * t + 1)), dur, "tri")
+    air = bandpass(noise(dur, 98), 1200, 4000)
+    swell = lambda t: math.sin(math.pi * min(t / dur, 1.0)) ** 1.2
+    return normalize(mix((shape(woo, swell), 0, 0.7), (shape(octave, swell), 0, 0.15),
+                         (shape(air, lambda t: 0.12 * swell(t)), 0)), 0.55)
+
+
+def player_shatter():
+    """Cracking, then the pieces breaking apart and clattering away."""
+    rng = random.Random(99)
+    crack = env(highpass(noise(0.06, 100), 2500), attack=0.0005, decay=0.01)
+    snap = env(osc(sweep(1800, 600, 0.04), 0.06, "square", 0.3), attack=0.0005, decay=0.015)
+    parts = [(crack, 0.0, 0.8), (snap, 0.0, 0.4), (crack, 0.11, 1.0)]
+    for _ in range(12):  # pieces clattering, ceramic-like
+        f = rng.uniform(1500, 4200)
+        clink = mix((tone(f, 0.12, "sine", decay=0.03), 0), (tone(f * 1.51, 0.08, "sine", decay=0.02), 0, 0.5))
+        parts.append((clink, 0.12 + rng.uniform(0, 0.5) ** 1.4, rng.uniform(0.15, 0.4)))
+    burst = env(bandpass(noise(0.25, 101), 500, 5000), attack=0.001, decay=0.06)
+    return normalize(mix((burst, 0.11, 0.6), *parts), 0.75)
+
+
+def player_melt():
+    """A sizzle and slow, sinking bubbles - gloop."""
+    rng = random.Random(102)
+    dur = 1.6
+    sizzle = shape(highpass(noise(dur, 103), 3500), lambda t: 0.35 * math.exp(-t / 0.5))
+    parts = [(sizzle, 0)]
+    t0 = 0.05
+    for i in range(7):  # bubbles, getting lower and further apart
+        f0 = 700 * (0.85 ** i) * rng.uniform(0.9, 1.1)
+        bubble = env(osc(sweep(f0, f0 * 1.8, 0.05), 0.07, "sine"), attack=0.003, decay=0.025)
+        parts.append((bubble, t0, 0.5))
+        t0 += 0.1 + i * 0.03
+    sink = env(osc(sweep(300, 90, 0.6), 0.7, "tri"), attack=0.02, decay=0.25)
+    return normalize(mix((lowpass(sink, 1200), 0.1, 0.4), *parts), 0.6)
+
+
+def player_blast_off():
+    """Launched into the sky: a rising whoosh, then a twinkle far away."""
+    dur = 1.0
+    whoosh = shape(noise(dur, 104), lambda t: min(t / 0.03, 1.0) * (1 - t / dur) ** 1.5)
+    whoosh = lowpass(highpass(whoosh, sweep(300, 1500, dur)), sweep(2000, 7000, dur))
+    rise = env(osc(sweep(200, 1600, dur), dur, "saw"), attack=0.01, decay=0.4)
+    twinkle = mix((tone(note("E7"), 0.35, "sine", decay=0.1), 0),
+                  (tone(note("B7"), 0.3, "sine", decay=0.08), 0.05, 0.6))
+    return normalize(mix((whoosh, 0, 0.8), (lowpass(rise, 3000), 0, 0.2), (twinkle, 1.0, 0.45)), 0.65)
+
+
+def player_launch():
+    """Knocked off the screen: a "bonk", then a "waaah" that drops in pitch
+    and fades as it flies away (like a Doppler shift)."""
+    bonk = mix((env(osc(sweep(500, 140, 0.08), 0.15, "sine"), attack=0.001, decay=0.04), 0),
+               (env(bandpass(noise(0.05, 105), 800, 4000), attack=0.0005, decay=0.012), 0, 0.7))
+    dur = 1.4
+    pitch = lambda t: 520 * 2 ** (-1.3 * t / dur) * (1 + 0.04 * math.sin(2 * math.pi * 9 * t))
+    away = lambda t: min(t / 0.03, 1.0) * (1 - t / dur) ** 2
+    waah = shape(lowpass(osc(pitch, dur, "saw"), lambda t: 3500 - 2800 * t / dur), away)
+    whoosh = shape(lowpass(highpass(noise(dur, 106), 600), 3000), lambda t: 0.4 * away(t))
+    return normalize(mix((bonk, 0, 0.9), (waah, 0.04, 0.5), (whoosh, 0.02)), 0.7)
+
+
+def gore_burst():
+    """A wet, squelchy burst, then splats landing all around."""
+    rng = random.Random(110)
+    thump = env(osc(sweep(160, 45, 0.12), 0.25, "sine"), attack=0.001, decay=0.07)
+    squelch = lowpass(noise(0.4, 111), lambda t: 300 + 2500 * math.exp(-t / 0.05))
+    squelch = shape(squelch, lambda t: min(t / 0.003, 1.0) * math.exp(-t / 0.09))
+    gloop = env(osc(sweep(420, 140, 0.1), 0.14, "sine", vibrato=0.08, vib_rate=40), attack=0.002, decay=0.04)
+    parts = [(thump, 0, 1.0), (squelch, 0, 0.9), (gloop, 0.01, 0.5)]
+    for _ in range(9):  # splats landing
+        start = 0.12 + rng.uniform(0, 0.45) ** 1.2
+        splat = lowpass(noise(0.08, rng.randrange(9999)), lambda t: 200 + 1800 * math.exp(-t / 0.015))
+        splat = shape(splat, lambda t: min(t / 0.002, 1.0) * math.exp(-t / 0.025))
+        parts.append((splat, start, rng.uniform(0.25, 0.6) * (1 - start)))
+    return normalize(soft_clip(mix(*parts), 1.6), 0.85)
+
+
+def gore_family():
+    """Family-friendly burst: a "pop", a rising sparkly arpeggio and glitter."""
+    rng = random.Random(112)
+    pop = env(osc(sweep(300, 900, 0.05), 0.08, "sine"), attack=0.001, decay=0.025)
+    arp = blip_seq(["C6", "E6", "G6", "C7", "E7"], 0.05, wave_type="tri", decay=0.1)
+    parts = [(pop, 0, 0.8), (arp, 0.04, 0.5)]
+    for _ in range(14):  # glitter: tiny high pings
+        f = midi_freq(rng.choice([96, 100, 103, 108]))
+        parts.append((tone(f, 0.08, "sine", decay=0.02), 0.08 + rng.uniform(0, 0.6), rng.uniform(0.1, 0.25)))
+    return normalize(mix(*parts), 0.6)
+
+
 def player_fall():
     """Matches FallEffect: 0.1 s slide, 0.35 s teetering on the edge (flailing
     about 6 times a second), then a 0.75 s plunge that speeds up and fades
@@ -612,6 +722,14 @@ SFX = {
     "curse_end": curse_end,
     "player_death": player_death,
     "player_fall": player_fall,
+    "player_dust": player_dust,
+    "player_ghost": player_ghost,
+    "player_shatter": player_shatter,
+    "player_melt": player_melt,
+    "player_blast_off": player_blast_off,
+    "player_launch": player_launch,
+    "gore_burst": gore_burst,
+    "gore_family": gore_family,
     "round_win": round_win,
     "round_draw": round_draw,
     "match_win": match_win,

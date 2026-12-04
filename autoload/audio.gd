@@ -86,6 +86,14 @@ const SOUNDS := {
 	# Players
 	&"player_death": { "volume": -2.0, "pitch": 0.06 },
 	&"player_fall": { "volume": -3.0, "pitch": 0.05 },
+	&"player_dust": { "volume": -4.0, "pitch": 0.06 },
+	&"player_ghost": { "volume": -4.0, "pitch": 0.05 },
+	&"player_shatter": { "volume": -4.0, "pitch": 0.06 },
+	&"player_melt": { "volume": -4.0, "pitch": 0.06 },
+	&"player_blast_off": { "volume": -4.0, "pitch": 0.04 },
+	&"player_launch": { "volume": -4.0, "pitch": 0.05 },
+	&"gore_burst": { "volume": -3.0, "pitch": 0.06 },
+	&"gore_family": { "volume": -4.0, "pitch": 0.04 },
 	# Round results
 	&"round_win": { "volume": -2.0 },
 	&"round_draw": { "volume": -2.0 },

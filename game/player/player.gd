@@ -483,7 +483,7 @@ func _check_hole() -> bool:
 		return false
 	Log.info(_tag(), "Fell into hole at %s" % grid_pos)
 	kill(true)  # out of the game right away; the fall is only an animation
-	arena.add_fall_effect(FallEffect.for_player(self, grid_pos))
+	arena.add_effect(FallEffect.for_player(self, grid_pos))
 	return true
 
 

@@ -52,6 +52,16 @@ const DEFAULTS := {
 	"show_player_hud": true,
 	"player_hud_position": HudPosition.ABOVE_PLAYER,
 	"bomb_fuse_animation": true,
+	# Death animations (explosions): relative chance of each, see DeathEffect
+	"death_weight_dust": 20,
+	"death_weight_ghost": 20,
+	"death_weight_shatter": 20,
+	"death_weight_melt": 20,
+	"death_weight_blast_off": 20,
+	"death_weight_launch": 20,
+	"death_weight_gore": 20,
+	"bodies_stay": false,
+	"gore_family_friendly": false,
 	# Round start
 	"round_countdown": true,
 	# Round end
@@ -142,6 +152,21 @@ var starting_has_kick: bool = DEFAULTS.starting_has_kick
 var starting_has_throw: bool = DEFAULTS.starting_has_throw
 
 var custom_level_path: String = DEFAULTS.custom_level_path
+
+## Death animations for players killed by an explosion: each one's chance is
+## its weight divided by the sum of all of them (all 0 = always dust).
+var death_weight_dust: int = DEFAULTS.death_weight_dust
+var death_weight_ghost: int = DEFAULTS.death_weight_ghost
+var death_weight_shatter: int = DEFAULTS.death_weight_shatter
+var death_weight_melt: int = DEFAULTS.death_weight_melt
+var death_weight_blast_off: int = DEFAULTS.death_weight_blast_off
+var death_weight_launch: int = DEFAULTS.death_weight_launch
+var death_weight_gore: int = DEFAULTS.death_weight_gore
+## Every killed player's body stays until an explosion reaches it again;
+## then a death animation (picked as above) plays.
+var bodies_stay: bool = DEFAULTS.bodies_stay
+## Gore bursts into rainbow goo, glitter and candy instead of blood and guts.
+var gore_family_friendly: bool = DEFAULTS.gore_family_friendly
 
 ## Show a 3-2-1-GO countdown before each round; players wait for GO.
 var round_countdown: bool = DEFAULTS.round_countdown

@@ -537,6 +537,70 @@ func test_player_survives_passable_bomb_being_freed() -> void:
 	assert_true(player._passable_bombs.is_empty())
 
 
+# --- Killed by an explosion: death animation (animation only) -----------------------
+
+func _death_effect() -> DeathEffect:
+	for child in arena._effects.get_children():
+		if child is DeathEffect:
+			return child
+	return null
+
+
+func test_player_killed_by_fire_is_out_at_once_and_leaves_a_body() -> void:
+	GameSettings.explosion_duration = 0.2
+	_build([".....", "....."])
+	var player := _player_at(Vector2i(2, 1))
+	arena._create_explosion(Vector2i(2, 0), 1)
+	arena._process(0.0)
+	assert_false(player.is_alive, "dead immediately")
+	assert_false(player.visible)
+	var body := _death_effect()
+	assert_not_null(body, "the body stays behind")
+	assert_eq(body.position, player.position)
+	assert_true(body.is_scorched(), "whole while the fire burns")
+	assert_true(body.find_children("*", "CollisionObject2D").is_empty(), "nothing to collide with")
+
+
+func test_body_animates_after_the_fire_and_disappears() -> void:
+	GameSettings.explosion_duration = 0.2
+	GameSettings.death_weight_gore = 0  # a gore body stays until hit again
+	_build([".....", "....."])
+	_player_at(Vector2i(2, 1))
+	arena._create_explosion(Vector2i(2, 0), 1)
+	arena._process(0.0)
+	var body := _death_effect()
+	await wait_seconds(0.1)
+	assert_true(body.is_scorched(), "fire still burning")
+	await wait_seconds(0.1 + DeathEffect.AFTER_FIRE_DELAY + 0.05)
+	assert_false(arena.is_burning(Vector2i(2, 1)))
+	assert_false(body.is_scorched(), "its animation starts once the fire is out")
+	await wait_seconds(body._finale_duration() + 0.15)
+	assert_false(is_instance_valid(body), "gone after its animation")
+
+
+func test_body_does_not_block_anything() -> void:
+	GameSettings.explosion_duration = 0.1
+	_build(["....."])
+	_player_at(Vector2i(2, 0))
+	arena._create_explosion(Vector2i(1, 0), 1)
+	arena._process(0.0)
+	await wait_seconds(0.15)
+	assert_not_null(_death_effect(), "the body is still there")
+	assert_true(arena.can_bomb_move_to(Vector2i(2, 0)), "a bomb can slide through it")
+	assert_true(arena.can_place_bomb(Vector2i(2, 0)), "and be placed on it")
+
+
+func test_blast_pushes_away_from_the_bomb() -> void:
+	_build([".....", "....."])
+	_player_at(Vector2i(3, 0))
+	arena._create_explosion(Vector2i(1, 0), 2)
+	assert_eq(arena.get_blast_direction(Vector2i(3, 0)), Vector2.RIGHT)
+	assert_eq(arena.get_blast_direction(Vector2i(1, 1)), Vector2.DOWN)
+	assert_eq(arena.get_blast_direction(Vector2i(1, 0)), Vector2.ZERO, "the bomb's own cell")
+	arena._process(0.0)
+	assert_eq(_death_effect()._wind, Vector2.RIGHT)
+
+
 # --- Falling into holes (animation only) -------------------------------------------
 
 func test_player_falling_is_out_at_once_and_animates() -> void:
@@ -545,11 +609,11 @@ func test_player_falling_is_out_at_once_and_animates() -> void:
 	player.try_move(Vector2i.RIGHT)
 	assert_false(player.is_alive, "out of the game immediately")
 	assert_false(player.visible)
-	assert_eq(arena.get_fall_effect_count(), 1, "a look-alike falls in")
+	assert_eq(arena.get_effect_count(), 1, "a look-alike falls in")
 	var effect: FallEffect = arena._effects.get_child(0)
 	assert_true(effect._visual is PlayerSprite and effect._visual.panic, "panicking")
 	await wait_seconds(effect.duration() + 0.15)
-	assert_eq(arena.get_fall_effect_count(), 0, "and is gone afterwards")
+	assert_eq(arena.get_effect_count(), 0, "and is gone afterwards")
 
 
 func test_kicked_bomb_fall_is_animated() -> void:
@@ -560,7 +624,7 @@ func test_kicked_bomb_fall_is_animated() -> void:
 	await get_tree().process_frame
 	assert_true(arena.bombs.is_empty(), "out of the game immediately")
 	assert_false(is_instance_valid(bomb) and not bomb.is_queued_for_deletion())
-	assert_eq(arena.get_fall_effect_count(), 1)
+	assert_eq(arena.get_effect_count(), 1)
 
 
 func test_later_falls_draw_on_top() -> void:
