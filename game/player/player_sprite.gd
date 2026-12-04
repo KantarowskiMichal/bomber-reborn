@@ -17,7 +17,7 @@ const SHADOW_OFFSET := Vector2(2.0, 3.0)
 const BOB_HEIGHT := 1.5
 const BOB_PERIOD := 0.9
 
-var _player_id := 1
+var _shape := "star"
 ## Radius of the shape itself, shrunk so the outline plus the larger of the
 ## bob and the shadow offset stay inside the hitbox.
 var _radius := 15.5
@@ -36,8 +36,8 @@ func _ready() -> void:
 	tween.tween_property(_body, "position:y", BOB_HEIGHT, BOB_PERIOD * 0.5)
 
 
-func setup(player_id: int, hitbox_radius: float, color: Color) -> void:
-	_player_id = player_id
+func setup(shape: String, hitbox_radius: float, color: Color) -> void:
+	_shape = shape
 	var margin := OUTLINE_WIDTH * 0.5 + maxf(BOB_HEIGHT, SHADOW_OFFSET.length())
 	_radius = maxf(hitbox_radius - margin, 1.0)
 	_color = color
@@ -61,7 +61,7 @@ func _redraw() -> void:
 ## Drop shadow on the ground (drawn by this node, so it doesn't bob):
 ## the outlined shape's silhouette, offset down-right.
 func _draw() -> void:
-	var silhouette := PlayerShapes.for_player(_player_id, _radius + OUTLINE_WIDTH * 0.5)
+	var silhouette := PlayerShapes.by_name(_shape, _radius + OUTLINE_WIDTH * 0.5)
 	for i in silhouette.size():
 		silhouette[i] += SHADOW_OFFSET
 	draw_colored_polygon(silhouette, SHADOW_COLOR)
@@ -70,11 +70,11 @@ func _draw() -> void:
 ## Shape, highlight and eyes (drawn by the bobbing child node).
 func _draw_body() -> void:
 	var outline_color := _color.darkened(0.6)
-	var points := PlayerShapes.for_player(_player_id, _radius)
+	var points := PlayerShapes.by_name(_shape, _radius)
 	_body.draw_colored_polygon(points, _color)
 	_body.draw_polyline(_closed(points), outline_color, OUTLINE_WIDTH, true)
 
-	var highlight := PlayerShapes.for_player(_player_id, _radius * 0.45)
+	var highlight := PlayerShapes.by_name(_shape, _radius * 0.45)
 	var offset := Vector2(-_radius * 0.12, -_radius * 0.18)
 	for i in highlight.size():
 		highlight[i] += offset

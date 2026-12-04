@@ -48,7 +48,7 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
 theme_override_font_sizes/font_size = 18
-text = "Local two-player arena mayhem"
+text = "Local multiplayer arena mayhem  ·  up to 8 players"
 horizontal_alignment = 1
 
 [node name="Card" type="PanelContainer" parent="Center/Layout"]
@@ -71,6 +71,11 @@ text = "Play Match"
 unique_name_in_owner = true
 layout_mode = 2
 text = "Quick Game"
+
+[node name="PlayersButton" type="Button" parent="Center/Layout/Card/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Players"
 
 [node name="LevelsButton" type="Button" parent="Center/Layout/Card/Buttons"]
 unique_name_in_owner = true
@@ -122,5 +127,5 @@ offset_bottom = -20.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_type_variation = &"MutedLabel"
-text = "Player 1:  Arrows + Space      ·      Player 2:  WASD + Tab      ·      Esc:  pause"
+text = "Keyboard:  WASD + Space   ·   IJKL + O   ·   Arrows + Enter      Controller:  stick / d-pad + A      Esc:  pause"
 horizontal_alignment = 1

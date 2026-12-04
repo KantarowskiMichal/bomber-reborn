@@ -7,6 +7,7 @@ extends Node
 const MAIN_MENU := "res://ui/main_menu/main_menu.tscn"
 const SETTINGS_MENU := "res://ui/settings_menu/settings_menu.tscn"
 const MATCH_SETUP := "res://ui/match_setup/match_setup.tscn"
+const LOBBY := "res://ui/lobby/lobby.tscn"
 const LEVEL_BROWSER := "res://ui/level_browser/level_browser.tscn"
 const LEVEL_EDITOR := "res://ui/level_editor/level_editor.tscn"
 const GAME := "res://game/game.tscn"
@@ -33,13 +34,21 @@ func goto_match_setup() -> void:
 	_change_scene(MATCH_SETUP)
 
 
+func goto_lobby() -> void:
+	_change_scene(LOBBY)
+
+
 func goto_level_browser() -> void:
 	_change_scene(LEVEL_BROWSER)
 
 
 ## Plays a single round on GameSettings.custom_level_path (no match scoring).
+## Opens the Players screen instead if the lobby isn't ready.
 func start_quick_game() -> void:
 	MatchState.end()
+	if not Lobby.can_start():
+		goto_lobby()
+		return
 	_change_scene(GAME)
 
 

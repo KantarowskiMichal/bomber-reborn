@@ -1,0 +1,121 @@
+extends Node
+## The input devices players can use, and the input actions for each one.
+## Autoloaded as "Controls".
+##
+## A device is identified by a String id:
+##   "kb_wasd", "kb_ijkl", "kb_arrows"  keyboard layouts. Their actions
+##       ("kb_wasd_up", ...) live in Project Settings > Input Map, so the keys
+##       can be rebound there.
+##   "joy0" .. "joy7"  game controllers. Their actions ("joy0_up", ...) are
+##       created here at startup, because each must listen to one controller
+##       only - the Input Map editor can't express that.
+##
+## Every device has the same five actions: up, down, left, right, bomb.
+## Player code just asks for Controls.action(device, "up").
+
+## Emitted when a controller is plugged in or unplugged.
+signal devices_changed
+
+const ACTIONS: Array[String] = ["up", "down", "left", "right", "bomb"]
+
+## Keyboard layouts, in the order they are offered.
+const KEYBOARD_LAYOUTS := {
+	"kb_wasd": "Keyboard  WASD + Space",
+	"kb_ijkl": "Keyboard  IJKL + O",
+	"kb_arrows": "Keyboard  Arrows + Enter",
+}
+
+const MAX_JOYPADS := 8
+## Stick tilt needed before it counts (and before analog movement starts).
+const STICK_DEADZONE := 0.3
+
+const _JOY_DIRECTIONS := {
+	"up": { "button": JOY_BUTTON_DPAD_UP, "axis": JOY_AXIS_LEFT_Y, "sign": -1.0 },
+	"down": { "button": JOY_BUTTON_DPAD_DOWN, "axis": JOY_AXIS_LEFT_Y, "sign": 1.0 },
+	"left": { "button": JOY_BUTTON_DPAD_LEFT, "axis": JOY_AXIS_LEFT_X, "sign": -1.0 },
+	"right": { "button": JOY_BUTTON_DPAD_RIGHT, "axis": JOY_AXIS_LEFT_X, "sign": 1.0 },
+}
+const _JOY_BOMB_BUTTONS: Array[JoyButton] = [JOY_BUTTON_A, JOY_BUTTON_X]
+
+
+func _ready() -> void:
+	_create_joypad_actions()
+	Input.joy_connection_changed.connect(func(_device: int, _connected: bool) -> void:
+		devices_changed.emit())
+
+
+## Input action name for one of a device's actions, e.g. ("joy1", "bomb") -> "joy1_bomb".
+static func action(device: String, action_name: String) -> StringName:
+	return StringName("%s_%s" % [device, action_name])
+
+
+static func is_joypad(device: String) -> bool:
+	return device.begins_with("joy")
+
+
+static func joypad_device(index: int) -> String:
+	return "joy%d" % index
+
+
+## Every device that can be used right now: keyboard layouts, then the
+## connected controllers.
+func available_devices() -> Array[String]:
+	var devices: Array[String] = []
+	devices.assign(KEYBOARD_LAYOUTS.keys())
+	for index in connected_joypads():
+		devices.append(joypad_device(index))
+	return devices
+
+
+## Indices of connected controllers (only the first MAX_JOYPADS are usable).
+func connected_joypads() -> Array[int]:
+	var result: Array[int] = []
+	for index in Input.get_connected_joypads():
+		if index < MAX_JOYPADS:
+			result.append(index)
+	result.sort()
+	return result
+
+
+func is_available(device: String) -> bool:
+	return device in available_devices()
+
+
+## Human-readable device name for menus.
+func device_name(device: String) -> String:
+	if KEYBOARD_LAYOUTS.has(device):
+		return KEYBOARD_LAYOUTS[device]
+	if is_joypad(device):
+		var index := device.trim_prefix("joy").to_int()
+		var joy_name := Input.get_joy_name(index)
+		return "Controller %d%s" % [index + 1, "  (%s)" % joy_name if joy_name != "" else ""]
+	return device
+
+
+func _create_joypad_actions() -> void:
+	for index in MAX_JOYPADS:
+		var device := joypad_device(index)
+		for direction: String in _JOY_DIRECTIONS:
+			var info: Dictionary = _JOY_DIRECTIONS[direction]
+			var button := InputEventJoypadButton.new()
+			button.button_index = info["button"]
+			var stick := InputEventJoypadMotion.new()
+			stick.axis = info["axis"]
+			stick.axis_value = info["sign"]
+			_add_action(action(device, direction), index, [button, stick])
+
+		var bomb_events: Array[InputEvent] = []
+		for button_index in _JOY_BOMB_BUTTONS:
+			var bomb := InputEventJoypadButton.new()
+			bomb.button_index = button_index
+			bomb_events.append(bomb)
+		_add_action(action(device, "bomb"), index, bomb_events)
+
+
+func _add_action(action_name: StringName, joypad: int, events: Array) -> void:
+	if InputMap.has_action(action_name):
+		InputMap.erase_action(action_name)
+	InputMap.add_action(action_name, STICK_DEADZONE)
+	for event: InputEvent in events:
+		event.device = joypad
+		InputMap.action_add_event(action_name, event)

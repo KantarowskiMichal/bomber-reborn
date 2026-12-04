@@ -422,3 +422,32 @@ func test_explosion_duration_setting() -> void:
 	assert_true(arena.is_burning(Vector2i(1, 0)))
 	await wait_seconds(0.2)
 	assert_false(arena.is_burning(Vector2i(1, 0)), "out after 0.2 s")
+
+
+# --- Spawn points for up to 8 players ---------------------------------------------
+
+func test_default_spawns_for_eight_players_are_distinct_and_open() -> void:
+	var level := ArenaGenerator.generate(13, 11, 1.0, null, 8)  # every free tile a soft block
+	arena = add_temp(ArenaScene.instantiate())
+	arena.build(level)
+	var cells := arena.get_spawn_cells(8)
+	assert_eq(cells.size(), 8)
+	var unique := {}
+	for cell in cells:
+		unique[cell] = true
+		assert_true(arena.is_tile_walkable(cell), "%s is open" % cell)
+	assert_eq(unique.size(), 8)
+
+
+func test_blocked_spawn_moves_to_nearest_free_cell() -> void:
+	_build(["#####", "#s..#", "#####"])
+	assert_eq(arena.get_spawn_cells(1), [Vector2i(2, 1)] as Array[Vector2i])
+
+
+func test_level_spawn_tiles_are_used_first() -> void:
+	_build([".....", ".2.1.", "....."])
+	var cells := arena.get_spawn_cells(3)
+	assert_eq(cells[0], Vector2i(3, 1))
+	assert_eq(cells[1], Vector2i(1, 1))
+	assert_ne(cells[2], cells[0])
+	assert_ne(cells[2], cells[1])

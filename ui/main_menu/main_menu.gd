@@ -4,6 +4,7 @@ extends Control
 
 @onready var _play_match_button: Button = %PlayMatchButton
 @onready var _quick_game_button: Button = %QuickGameButton
+@onready var _players_button: Button = %PlayersButton
 @onready var _levels_button: Button = %LevelsButton
 @onready var _settings_button: Button = %SettingsButton
 @onready var _test_arena_button: Button = %TestArenaButton
@@ -16,6 +17,7 @@ extends Control
 func _ready() -> void:
 	_play_match_button.pressed.connect(SceneRouter.goto_match_setup)
 	_quick_game_button.pressed.connect(SceneRouter.start_quick_game)
+	_players_button.pressed.connect(SceneRouter.goto_lobby)
 	_levels_button.pressed.connect(SceneRouter.goto_level_browser)
 	_settings_button.pressed.connect(SceneRouter.goto_settings)
 	_test_arena_button.pressed.connect(SceneRouter.start_test_arena)
@@ -27,6 +29,7 @@ func _ready() -> void:
 	# Quitting is the window manager's job on the web.
 	_quit_button.visible = OS.get_name() != "Web"
 
+	_players_button.text = "Players  (%d)" % Lobby.player_count()
 	_refresh_level_info()
 	_play_match_button.grab_focus()
 

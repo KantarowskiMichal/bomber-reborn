@@ -5,7 +5,7 @@ class_name ArenaGenerator
 ## Layout:
 ## - a border of hard blocks,
 ## - hard block pillars at every even (x, y),
-## - an L-shaped safe zone in each corner where players spawn,
+## - a small safe zone around every spawn point,
 ## - soft blocks everywhere else (by chance), and a sprinkle of holes, ice and
 ##   conveyors in the gaps.
 
@@ -21,19 +21,22 @@ const _CONVEYOR_TILES: Array[int] = [
 ]
 
 
-## Generates a level. Spawn tiles are not placed - the arena then uses the
-## default corner spawns (see Arena.get_player_spawn_position).
+## Generates a level. Spawn tiles are not placed - the arena then uses its
+## default spawn cells (see Arena.default_spawn_cells). spawn_count is how
+## many of those get a safe zone; the four corners always do, so 2-4 player
+## games get the same layouts as before.
 static func generate(
 		width: int = LevelData.DEFAULT_WIDTH,
 		height: int = LevelData.DEFAULT_HEIGHT,
 		soft_block_chance: float = 0.7,
-		rng: RandomNumberGenerator = null) -> LevelData:
+		rng: RandomNumberGenerator = null,
+		spawn_count: int = 4) -> LevelData:
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
 
 	var level := LevelData.new(width, height)
-	var safe_zones := spawn_safe_zones(width, height)
+	var safe_zones := spawn_safe_zones(width, height, maxi(spawn_count, 4))
 
 	for x in range(width):
 		for y in range(height):
@@ -49,15 +52,17 @@ static func generate(
 	return level
 
 
-## The three tiles of each corner that are always left empty so players can
-## move and drop their first bomb safely.
-static func spawn_safe_zones(w: int, h: int) -> Array[Vector2i]:
-	return [
-		Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2),                  # top-left
-		Vector2i(w - 2, 1), Vector2i(w - 3, 1), Vector2i(w - 2, 2),      # top-right
-		Vector2i(1, h - 2), Vector2i(2, h - 2), Vector2i(1, h - 3),      # bottom-left
-		Vector2i(w - 2, h - 2), Vector2i(w - 3, h - 2), Vector2i(w - 2, h - 3),  # bottom-right
-	]
+## Tiles kept empty so players can move and drop their first bomb safely:
+## each spawn cell plus its open neighbours (in a corner, an L of three tiles).
+static func spawn_safe_zones(w: int, h: int, spawn_count: int = 4) -> Array[Vector2i]:
+	var zones: Array[Vector2i] = []
+	for spawn in Arena.default_spawn_cells(w, h, spawn_count):
+		zones.append(spawn)
+		for direction: Vector2i in Grid.DIRECTIONS:
+			var cell := spawn + direction
+			if not is_border(cell, w, h) and not is_pillar(cell) and cell not in zones:
+				zones.append(cell)
+	return zones
 
 
 static func is_border(pos: Vector2i, w: int, h: int) -> bool:

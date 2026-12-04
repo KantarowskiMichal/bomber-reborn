@@ -129,20 +129,64 @@ func get_pixel_size() -> Vector2:
 	return Grid.grid_size_to_world(width, height)
 
 
-## Returns the grid position where a player spawns. Uses the level's spawn
-## tiles if it has them, otherwise the four corners.
-## @param player_index Zero-based index of the player (0-3)
-func get_player_spawn_cell(player_index: int) -> Vector2i:
-	if _spawn_overrides.has(player_index):
-		return _spawn_overrides[player_index]
-
-	var corners: Array[Vector2i] = [
-		Vector2i(1, 1),                  # Top-left (Player 1)
-		Vector2i(width - 2, height - 2), # Bottom-right (Player 2)
-		Vector2i(width - 2, 1),          # Top-right (Player 3)
-		Vector2i(1, height - 2),         # Bottom-left (Player 4)
+## Default spawn cells for an arena of the given size, in player order:
+## the four corners, then the middle of each edge (for players 5-8).
+static func default_spawn_cells(w: int, h: int, count: int = 8) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = [
+		Vector2i(1, 1),          # Top-left (Player 1)
+		Vector2i(w - 2, h - 2),  # Bottom-right (Player 2)
+		Vector2i(w - 2, 1),      # Top-right (Player 3)
+		Vector2i(1, h - 2),      # Bottom-left (Player 4)
+		Vector2i(w >> 1, 1),     # Top middle (Player 5)
+		Vector2i(w >> 1, h - 2), # Bottom middle (Player 6)
+		Vector2i(1, h >> 1),     # Left middle (Player 7)
+		Vector2i(w - 2, h >> 1), # Right middle (Player 8)
 	]
-	return corners[clampi(player_index, 0, corners.size() - 1)]
+	return cells.slice(0, clampi(count, 0, cells.size()))
+
+
+## Spawn cells for `count` players, all different. Each player gets the
+## level's spawn tile if it has one, otherwise the default spawn cell; if that
+## cell is blocked (or already given to someone), the nearest free cell.
+func get_spawn_cells(count: int) -> Array[Vector2i]:
+	var defaults := default_spawn_cells(width, height)
+	var cells: Array[Vector2i] = []
+	for i in count:
+		var cell: Vector2i = _spawn_overrides.get(i, defaults[i % defaults.size()])
+		if cell in cells or not _is_free_spawn(cell, i):
+			cell = _nearest_free_spawn(cell, cells)
+		cells.append(cell)
+	return cells
+
+
+## Spawn cell of a single player (see get_spawn_cells).
+## @param player_index Zero-based index of the player (0-7)
+func get_player_spawn_cell(player_index: int) -> Vector2i:
+	return get_spawn_cells(player_index + 1)[player_index]
+
+
+## A level's own spawn tile is always fine; other cells must be walkable
+## and safe (no hole, no bomb).
+func _is_free_spawn(cell: Vector2i, player_index: int) -> bool:
+	if _spawn_overrides.get(player_index) == cell:
+		return true
+	return is_tile_walkable(cell) and not is_hole(cell)
+
+
+## Closest free spawn cell to `from` (by steps on the grid) that isn't taken.
+func _nearest_free_spawn(from: Vector2i, taken: Array[Vector2i]) -> Vector2i:
+	var visited := { from: true }
+	var queue: Array[Vector2i] = [from]
+	while not queue.is_empty():
+		var cell: Vector2i = queue.pop_front()
+		if cell not in taken and is_tile_walkable(cell) and not is_hole(cell):
+			return cell
+		for direction: Vector2i in Grid.DIRECTIONS:
+			var next := cell + direction
+			if is_in_bounds(next) and not visited.has(next):
+				visited[next] = true
+				queue.append(next)
+	return from
 
 
 ## World position (tile center) of a player's spawn point.

@@ -22,7 +22,7 @@ func test_players_get_starting_stats_and_colors() -> void:
 	var game := _start()
 	for player in game.players:
 		assert_eq(player.max_bombs, 2)
-		assert_eq(player.player_color, Player.COLORS[player.get_player_id()])
+		assert_eq(player.player_color, PlayerModels.get_color(Lobby.players[player.get_player_id() - 1]["model"]))
 
 
 func test_custom_level_spawns_are_used() -> void:
@@ -196,3 +196,27 @@ func test_draw_points_can_end_match_for_both() -> void:
 	await get_tree().process_frame
 	assert_eq(MatchState.current_index, 0, "match over - level not advanced")
 	assert_true(game.get_node("RoundResult").visible)
+
+
+func test_eight_players_from_the_lobby() -> void:
+	Lobby.players.clear()
+	for i in 8:
+		Lobby.players.append({ "device": Controls.joypad_device(i), "model": 7 - i })
+	var game := _start()
+	assert_eq(game.players.size(), 8)
+	var cells := {}
+	for i in 8:
+		var player: Player = game.players[i]
+		assert_eq(player.get_player_id(), i + 1)
+		assert_eq(player.device, "joy%d" % i)
+		assert_eq(player.model, 7 - i)
+		cells[player.grid_pos] = true
+	assert_eq(cells.size(), 8, "everyone spawns on their own tile")
+
+
+func test_match_hud_lists_every_player() -> void:
+	Lobby.add_player()
+	var levels: Array[String] = ["res://levels/classic.json"]
+	MatchState.start(levels, 3, false)
+	var game := _start()
+	assert_eq(game.get_node("ScoreHud/Bar/Row/Scores").get_child_count(), 3)

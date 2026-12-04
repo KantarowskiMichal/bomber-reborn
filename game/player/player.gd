@@ -2,16 +2,18 @@ class_name Player
 extends CharacterBody2D
 ## A player: movement, bomb placement, abilities and curses.
 ##
-## Controls come from the Input Map (Project Settings > Input Map):
-##   p1_up / p1_down / p1_left / p1_right / p1_bomb  (arrows + Space/Enter)
-##   p2_up / p2_down / p2_left / p2_right / p2_bomb  (WASD + Tab)
+## Who the player is: `player_id` (1-8), `model` (shape and color, see
+## PlayerModels) and `device` (keyboard layout or controller, see Controls) -
+## all set by the Game from the Lobby before the round starts.
 ##
-## Input is read as a Vector2 (so diagonals exist). In SNAP/SMOOTH movement
-## modes it is snapped to one grid direction (Vector2i) and the player steps
-## tile by tile with a cooldown - one step per key press, or continuously
-## while held if GameSettings.hold_to_move is on (or the speed curse is active). In FREE mode the player moves continuously
-## with a `velocity` and is kept out of walls by clamping; on ice the velocity
-## only drifts towards the input, so the player keeps momentum.
+## Input is read as a Vector2 (so diagonals exist, and an analog stick gives
+## partial speed). In SNAP/SMOOTH movement modes it is snapped to one grid
+## direction (Vector2i) and the player steps tile by tile with a cooldown -
+## one step per key press, or continuously while held if
+## GameSettings.hold_to_move is on (or the speed curse is active). In FREE
+## mode the player moves continuously with a `velocity` and is kept out of
+## walls by clamping; on ice the velocity only drifts towards the input, so
+## the player keeps momentum.
 ##
 ## Rule of thumb: Vector2i for grid cells and grid steps, Vector2 for
 ## continuous input/velocity/positions. to_cardinal() converts between them.
@@ -23,20 +25,8 @@ signal bomb_placed(grid_pos: Vector2i)
 ## Emitted when the player is killed (explosion or hole).
 signal died(player: Player)
 
-## Player identifier for input mapping and color assignment.
-enum PlayerNumber { PLAYER_1, PLAYER_2 }
-
 ## Types of curses (negative power-ups).
 enum CurseType { NONE, SPEED, INVERT, BOMBS }
-
-const COLORS := {
-	1: Color(0.2, 0.7, 0.3, 1.0),
-	2: Color(0.3, 0.5, 1.0, 1.0),
-}
-const COLOR_NAMES := {
-	1: "Green",
-	2: "Blue",
-}
 
 ## Bombs curse: seconds between automatic bomb drops.
 const CURSE_BOMBS_INTERVAL := 0.05
@@ -49,8 +39,15 @@ const ICE_GRIP := 2.5
 ## (speed curse) can't tunnel through walls in one frame.
 const MAX_STEP := 8.0
 
-## Which player this is (determines controls, color and shape).
-@export var player_number: PlayerNumber = PlayerNumber.PLAYER_1
+## Which player this is, 1-8. Used for scores, spawn point and names in logs.
+@export_range(1, 8) var player_id := 1
+## Index into PlayerModels.MODELS - the player's shape and color.
+var model := 0
+## Input device id, e.g. "kb_wasd" or "joy0" (see Controls).
+var device := "kb_arrows":
+	set(value):
+		device = value
+		_actions.clear()
 
 # =============================================================================
 # STATE
@@ -103,7 +100,7 @@ var _pending_direction := Vector2i.ZERO
 var _queued_direction := Vector2i.ZERO
 ## SMOOTH mode: visual speed in px/s (so the sprite arrives as the cooldown ends).
 var _smooth_speed := 0.0
-## Input action names for this player, e.g. "p1_up".
+## Input action names for this player, e.g. "kb_wasd_up" (cached).
 var _actions := {}
 
 @onready var _sprite: PlayerSprite = $Sprite
@@ -148,13 +145,20 @@ func _process(delta: float) -> void:
 # PUBLIC API
 # =============================================================================
 
-## 1-based id (Player 1 = 1). Used for colors, names, input actions and scores.
+## 1-based id (Player 1 = 1). Used for scores, spawn order and logs.
 func get_player_id() -> int:
-	return int(player_number) + 1
+	return player_id
 
 
+## The model's name, e.g. "Green" - how the game refers to this player.
 func get_color_name() -> String:
-	return COLOR_NAMES.get(get_player_id(), "Unknown")
+	return PlayerModels.get_model_name(model)
+
+
+## Picks the player model: sets the shape and the color.
+func set_model(model_index: int) -> void:
+	model = model_index
+	set_color(PlayerModels.get_color(model_index))
 
 
 ## Places the player on a cell (sets both the logical and visual position).
@@ -334,7 +338,7 @@ const _ACTION_DIRECTIONS := {
 
 func _action(action_name: String) -> StringName:
 	if not _actions.has(action_name):
-		_actions[action_name] = StringName("p%d_%s" % [get_player_id(), action_name])
+		_actions[action_name] = Controls.action(device, action_name)
 	return _actions[action_name]
 
 
@@ -648,7 +652,7 @@ func _handle_curse_effects(delta: float) -> void:
 func _update_shape() -> void:
 	if not _sprite:
 		return
-	_sprite.setup(get_player_id(), GameSettings.player_hitbox_size * 0.5, player_color)
+	_sprite.setup(PlayerModels.get_shape(model), GameSettings.player_hitbox_size * 0.5, player_color)
 
 
 ## Syncs the collision circle and the drawn shape with player_hitbox_size.

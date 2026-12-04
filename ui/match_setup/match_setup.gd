@@ -74,5 +74,8 @@ func _on_start_pressed() -> void:
 	var selected := get_selected_paths()
 	if selected.is_empty():
 		return
+	if not Lobby.can_start():
+		SceneRouter.goto_lobby()
+		return
 	MatchState.start(selected, int(_wins_spin.value), _shuffle_check.button_pressed)
 	SceneRouter.start_match_round()

@@ -27,11 +27,19 @@ func test_spawn_at_sets_cell_and_position() -> void:
 func test_identity() -> void:
 	_setup(["1"])
 	assert_eq(player.get_player_id(), 1)
-	assert_eq(player.get_color_name(), "Green")
-	player.player_number = Player.PlayerNumber.PLAYER_2
-	assert_eq(player.get_player_id(), 2)
-	assert_eq(player.get_color_name(), "Blue")
+	player.player_id = 5
+	player.set_model(2)
+	assert_eq(player.get_player_id(), 5)
+	assert_eq(player.get_color_name(), "Red")
+	assert_eq(player.player_color, PlayerModels.get_color(2))
 
+
+func test_device_picks_input_actions() -> void:
+	_setup(["1"])
+	player.device = "kb_ijkl"
+	assert_eq(player._action("bomb"), &"kb_ijkl_bomb")
+	player.device = "joy3"
+	assert_eq(player._action("bomb"), &"joy3_bomb", "changing device clears the cache")
 
 func test_moves_onto_empty_tile() -> void:
 	_setup(["#1.#"])
@@ -207,10 +215,11 @@ func test_starting_stats_come_from_settings() -> void:
 func test_shapes() -> void:
 	assert_eq(PlayerShapes.star(10).size(), 10)
 	assert_eq(PlayerShapes.triangle(10).size(), 3)
-	assert_eq(PlayerShapes.for_player(3, 10).size(), 6)
-	assert_eq(PlayerShapes.for_player(4, 10).size(), 12)
-	for point in PlayerShapes.for_player(1, 10):
-		assert_true(point.length() <= 10.001)
+	assert_eq(PlayerShapes.by_name("hexagon", 10).size(), 6)
+	assert_eq(PlayerShapes.by_name("unknown", 10).size(), 12, "falls back to a circle")
+	for shape in PlayerShapes.NAMES:
+		for point in PlayerShapes.by_name(shape, 10):
+			assert_true(point.length() <= 10.001, "%s fits in its circle" % shape)
 
 
 # --- FREE movement ------------------------------------------------------------

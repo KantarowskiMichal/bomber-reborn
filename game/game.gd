@@ -3,6 +3,9 @@ extends Node2D
 ## Runs one round: builds the arena, spawns the players, watches for a winner
 ## and shows the result. Match bookkeeping lives in the MatchState autoload.
 ##
+## Who plays comes from the Lobby autoload (1-8 players, each with a device
+## and a model).
+##
 ## Ending a round: once at most one player is alive, the game waits
 ## GameSettings.draw_window seconds. If the last players all die within that
 ## window of each other, it's a draw between them; otherwise the survivor wins.
@@ -14,7 +17,6 @@ extends Node2D
 
 ## Seconds before a match automatically moves on to the next round.
 const AUTO_ADVANCE_DELAY := 4.0
-const PLAYER_COUNT := 2
 const PlayerScene := preload("res://game/player/player.tscn")
 
 ## Play the Test Arena sandbox instead of a real level (set in test_game.tscn).
@@ -44,8 +46,9 @@ func _ready() -> void:
 	if test_mode:
 		TestLevel.spawn_powerups(_arena)
 
-	for i in range(PLAYER_COUNT):
-		_spawn_player(i)
+	var spawn_cells := _arena.get_spawn_cells(Lobby.players.size())
+	for i in Lobby.players.size():
+		_spawn_player(i, Lobby.players[i], spawn_cells[i])
 
 	_fit_camera()
 
@@ -88,18 +91,21 @@ func _create_level() -> LevelData:
 		Log.warn("Game", "Could not load level %s - using a random arena" % path)
 
 	return ArenaGenerator.generate(
-		LevelData.DEFAULT_WIDTH, LevelData.DEFAULT_HEIGHT, GameSettings.soft_block_spawn_chance)
+		LevelData.DEFAULT_WIDTH, LevelData.DEFAULT_HEIGHT, GameSettings.soft_block_spawn_chance,
+		null, Lobby.players.size())
 
 
-func _spawn_player(index: int) -> void:
+## slot is a Lobby entry: { "device": String, "model": int }.
+func _spawn_player(index: int, slot: Dictionary, cell: Vector2i) -> void:
 	var player: Player = PlayerScene.instantiate()
-	player.player_number = index as Player.PlayerNumber
+	player.player_id = index + 1
+	player.device = slot["device"]
 	player.name = "Player%d" % (index + 1)
 	player.arena = _arena
 	_players_root.add_child(player)
 
-	player.spawn_at(_arena.get_player_spawn_cell(index))
-	player.set_color(Player.COLORS.get(player.get_player_id(), Color.WHITE))
+	player.spawn_at(cell)
+	player.set_model(slot["model"])
 	player.apply_starting_stats()
 	player.bomb_placed.connect(_on_player_bomb_placed.bind(player))
 	player.died.connect(_on_player_died)
