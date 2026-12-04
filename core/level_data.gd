@@ -24,6 +24,10 @@ enum Tile {
 	SPAWN_2 = 10,
 	SPAWN_3 = 11,
 	SPAWN_4 = 12,
+	SPAWN_5 = 13,
+	SPAWN_6 = 14,
+	SPAWN_7 = 15,
+	SPAWN_8 = 16,
 }
 
 const DEFAULT_WIDTH := 13
@@ -113,7 +117,7 @@ func get_spawn_points() -> Dictionary:
 # =============================================================================
 
 static func is_spawn(tile: int) -> bool:
-	return tile >= Tile.SPAWN_1 and tile <= Tile.SPAWN_4
+	return tile >= Tile.SPAWN_1 and tile <= Tile.SPAWN_8
 
 
 static func is_conveyor(tile: int) -> bool:

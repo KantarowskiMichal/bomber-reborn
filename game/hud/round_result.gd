@@ -43,12 +43,12 @@ func show_match_result(winners: Array[Player], scorers: Array[Player],
 	_heading.text = "MATCH OVER" if is_match_over else "ROUND OVER"
 	if is_match_over:
 		if match_winners.size() == 1:
-			_set_winner_text("%s Player wins the match!" % match_winners[0].get_color_name(),
+			_set_winner_text("%s wins the match!" % match_winners[0].get_display_name(),
 					match_winners[0].player_color)
 		else:
 			_set_winner_text("%s share the match!" % _names(match_winners), Color.WHITE)
 	elif winners.size() == 1:
-		_set_winner_text("%s Player wins the round!" % winners[0].get_color_name(), winners[0].player_color)
+		_set_winner_text("%s wins the round!" % winners[0].get_display_name(), winners[0].player_color)
 	else:
 		var points := "+1 point each" if not scorers.is_empty() else "no points awarded"
 		_set_winner_text("Draw: %s  -  %s" % [_names(winners), points], Color.WHITE)
@@ -67,7 +67,7 @@ func show_match_result(winners: Array[Player], scorers: Array[Player],
 func show_quick_result(winners: Array[Player]) -> void:
 	_heading.text = "GAME OVER"
 	if winners.size() == 1:
-		_set_winner_text("%s Player wins!" % winners[0].get_color_name(), winners[0].player_color)
+		_set_winner_text("%s wins!" % winners[0].get_display_name(), winners[0].player_color)
 	elif winners.is_empty():
 		_set_winner_text("Draw!", Color.WHITE)
 	else:
@@ -84,7 +84,7 @@ func show_quick_result(winners: Array[Player]) -> void:
 static func _names(group: Array[Player]) -> String:
 	var names: Array[String] = []
 	for player in group:
-		names.append(player.get_color_name())
+		names.append(player.get_display_name())
 	if names.size() <= 1:
 		return "".join(names)
 	return ", ".join(names.slice(0, -1)) + " & " + names[-1]
@@ -101,7 +101,7 @@ func _fill_scores(players: Array[Player]) -> void:
 	for player in players:
 		var row := HBoxContainer.new()
 		var name_label := Label.new()
-		name_label.text = player.get_color_name()
+		name_label.text = player.get_display_name()
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_label.add_theme_color_override("font_color", player.player_color.lightened(0.15))
 		var score_label := Label.new()

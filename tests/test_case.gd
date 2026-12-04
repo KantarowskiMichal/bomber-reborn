@@ -31,7 +31,7 @@ func add_temp(node: Node) -> Node:
 
 
 ## Builds a LevelData from text rows, one character per tile:
-##   # hard  s soft  o hole  i ice  ^ v < > conveyors  1-4 spawns  . empty
+##   # hard  s soft  o hole  i ice  ^ v < > conveyors  1-8 spawns  . empty
 static func level_from_rows(rows: Array[String]) -> LevelData:
 	var symbols := {
 		".": LevelData.Tile.EMPTY, "#": LevelData.Tile.HARD_BLOCK, "s": LevelData.Tile.SOFT_BLOCK,
@@ -40,6 +40,8 @@ static func level_from_rows(rows: Array[String]) -> LevelData:
 		"<": LevelData.Tile.CONVEYOR_LEFT, ">": LevelData.Tile.CONVEYOR_RIGHT,
 		"1": LevelData.Tile.SPAWN_1, "2": LevelData.Tile.SPAWN_2,
 		"3": LevelData.Tile.SPAWN_3, "4": LevelData.Tile.SPAWN_4,
+		"5": LevelData.Tile.SPAWN_5, "6": LevelData.Tile.SPAWN_6,
+		"7": LevelData.Tile.SPAWN_7, "8": LevelData.Tile.SPAWN_8,
 	}
 	var level := LevelData.new(rows[0].length(), rows.size())
 	for y in range(rows.size()):

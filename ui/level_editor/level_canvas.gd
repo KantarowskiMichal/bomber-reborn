@@ -25,6 +25,10 @@ const TILE_INFO := {
 	LevelData.Tile.SPAWN_2: { "color": Color(0.30, 0.50, 1.00), "label": "Spawn P2", "glyph": "2" },
 	LevelData.Tile.SPAWN_3: { "color": Color(0.90, 0.30, 0.30), "label": "Spawn P3", "glyph": "3" },
 	LevelData.Tile.SPAWN_4: { "color": Color(0.90, 0.70, 0.10), "label": "Spawn P4", "glyph": "4" },
+	LevelData.Tile.SPAWN_5: { "color": Color(0.65, 0.35, 0.95), "label": "Spawn P5", "glyph": "5" },
+	LevelData.Tile.SPAWN_6: { "color": Color(1.00, 0.55, 0.15), "label": "Spawn P6", "glyph": "6" },
+	LevelData.Tile.SPAWN_7: { "color": Color(0.20, 0.85, 0.90), "label": "Spawn P7", "glyph": "7" },
+	LevelData.Tile.SPAWN_8: { "color": Color(1.00, 0.45, 0.75), "label": "Spawn P8", "glyph": "8" },
 }
 
 var level: LevelData:

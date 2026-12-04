@@ -95,11 +95,12 @@ func _create_level() -> LevelData:
 		null, Lobby.players.size())
 
 
-## slot is a Lobby entry: { "device": String, "model": int }.
+## slot is a Lobby entry: { "device": String, "model": int, "name": String }.
 func _spawn_player(index: int, slot: Dictionary, cell: Vector2i) -> void:
 	var player: Player = PlayerScene.instantiate()
 	player.player_id = index + 1
 	player.device = slot["device"]
+	player.custom_name = slot.get("name", "")
 	player.name = "Player%d" % (index + 1)
 	player.arena = _arena
 	_players_root.add_child(player)
@@ -169,7 +170,7 @@ func _decide_round() -> void:
 			var lucky: Player = round_winners.pick_random()
 			round_winners = [lucky]
 	Log.info("Game", "Round over - winners: %s" % ", ".join(round_winners.map(
-		func(p: Player) -> String: return p.get_color_name())))
+		func(p: Player) -> String: return p.get_display_name())))
 
 	if MatchState.active:
 		_end_match_round()

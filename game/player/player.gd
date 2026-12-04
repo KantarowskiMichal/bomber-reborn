@@ -43,6 +43,8 @@ const MAX_STEP := 8.0
 @export_range(1, 8) var player_id := 1
 ## Index into PlayerModels.MODELS - the player's shape and color.
 var model := 0
+## Name chosen in the lobby; "" = use the color name.
+var custom_name := ""
 ## Input device id, e.g. "kb_wasd" or "joy0" (see Controls).
 var device := "kb_arrows":
 	set(value):
@@ -150,9 +152,14 @@ func get_player_id() -> int:
 	return player_id
 
 
-## The model's name, e.g. "Green" - how the game refers to this player.
+## The model's color name, e.g. "Green".
 func get_color_name() -> String:
 	return PlayerModels.get_model_name(model)
+
+
+## How the game refers to this player: their custom name, or their color.
+func get_display_name() -> String:
+	return custom_name if custom_name != "" else get_color_name()
 
 
 ## Picks the player model: sets the shape and the color.

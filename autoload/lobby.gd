@@ -3,7 +3,8 @@ extends Node
 ## and player model. Set up on the Players screen, remembered in
 ## user://lobby.cfg. Autoloaded as "Lobby".
 ##
-## Devices and models are exclusive: no two players share either.
+## Devices and models are exclusive: no two players share either. Names are
+## optional ("" = use the model's color name, e.g. "Green").
 ## Player i (0-based) gets player id i + 1.
 
 ## Emitted whenever the player list changes.
@@ -12,8 +13,9 @@ signal changed
 const MAX_PLAYERS := 8
 const MIN_PLAYERS := 2
 const SAVE_PATH := "user://lobby.cfg"
+const MAX_NAME_LENGTH := 12
 
-## [{ "device": String, "model": int }]
+## [{ "device": String, "model": int, "name": String }]
 var players: Array[Dictionary] = []
 
 
@@ -25,8 +27,8 @@ func _ready() -> void:
 ## Two keyboard players, like the original game.
 func reset_to_default() -> void:
 	players = [
-		{ "device": "kb_arrows", "model": 0 },
-		{ "device": "kb_wasd", "model": 1 },
+		{ "device": "kb_arrows", "model": 0, "name": "" },
+		{ "device": "kb_wasd", "model": 1, "name": "" },
 	]
 	changed.emit()
 
@@ -43,7 +45,7 @@ func add_player() -> bool:
 	var device := _first_free_device()
 	if device == "":
 		return false
-	players.append({ "device": device, "model": _first_free_model() })
+	players.append({ "device": device, "model": _first_free_model(), "name": "" })
 	changed.emit()
 	return true
 
@@ -71,6 +73,23 @@ func set_model(index: int, model: int) -> bool:
 	players[index]["model"] = model
 	changed.emit()
 	return true
+
+
+## Sets a player's custom name ("" = use the color name). Trimmed and cut to
+## MAX_NAME_LENGTH. Doesn't emit `changed`: a name affects nobody else, and
+## the Players screen must not rebuild the text field while it's being typed in.
+func set_player_name(index: int, player_name: String) -> void:
+	players[index]["name"] = clean_name(player_name)
+
+
+## The name to show for a player: their custom name, or their color.
+func display_name(index: int) -> String:
+	var custom: String = players[index].get("name", "")
+	return custom if custom != "" else PlayerModels.get_model_name(players[index]["model"])
+
+
+static func clean_name(player_name: String) -> String:
+	return player_name.strip_edges().left(MAX_NAME_LENGTH)
 
 
 ## True if a player other than except_index uses the device.
@@ -123,8 +142,10 @@ func load_lobby(path: String = SAVE_PATH) -> void:
 		var valid_device := Controls.KEYBOARD_LAYOUTS.has(device) or Controls.is_joypad(device)
 		var duplicate := loaded.any(func(p: Dictionary) -> bool:
 			return p["device"] == device or p["model"] == model)
+		var player_name: Variant = entry.get("name", "")
+		player_name = clean_name(player_name) if player_name is String else ""
 		if valid_device and model >= 0 and model < PlayerModels.count() and not duplicate:
-			loaded.append({ "device": device, "model": model })
+			loaded.append({ "device": device, "model": model, "name": player_name })
 	if not loaded.is_empty():
 		players = loaded
 		changed.emit()

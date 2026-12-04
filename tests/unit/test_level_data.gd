@@ -133,3 +133,15 @@ func test_presets_are_valid() -> void:
 		assert_true(spawns.has(0) and spawns.has(1), "%s has spawns for both players" % preset["name"])
 		for x in range(level.width):
 			assert_eq(level.get_tile(Vector2i(x, 0)), LevelData.Tile.HARD_BLOCK, "%s top border" % preset["name"])
+
+
+func test_spawns_for_players_five_to_eight() -> void:
+	assert_true(LevelData.is_spawn(LevelData.Tile.SPAWN_8))
+	assert_eq(LevelData.spawn_index(LevelData.Tile.SPAWN_5), 4)
+	assert_eq(LevelData.spawn_index(LevelData.Tile.SPAWN_8), 7)
+	var level := LevelData.new(5, 5)
+	level.paint(Vector2i(1, 1), LevelData.Tile.SPAWN_7)
+	level.paint(Vector2i(3, 3), LevelData.Tile.SPAWN_7)
+	assert_eq(level.get_spawn_points(), { 6: Vector2i(3, 3) }, "unique like the others")
+	var copy := LevelData.from_json(level.to_json())
+	assert_eq(copy.get_tile(Vector2i(3, 3)), LevelData.Tile.SPAWN_7, "saved and loaded")

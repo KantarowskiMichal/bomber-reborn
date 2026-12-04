@@ -18,7 +18,7 @@ func refresh(players: Array[Player]) -> void:
 		var player := players[i]
 		var label: Label = _scores_box.get_child(i)
 		label.text = "%s  %d/%d" % [
-			player.get_color_name(),
+			player.get_display_name(),
 			MatchState.get_score(player.get_player_id()),
 			MatchState.wins_needed,
 		]

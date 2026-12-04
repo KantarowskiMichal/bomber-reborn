@@ -451,3 +451,12 @@ func test_level_spawn_tiles_are_used_first() -> void:
 	assert_eq(cells[1], Vector2i(1, 1))
 	assert_ne(cells[2], cells[0])
 	assert_ne(cells[2], cells[1])
+
+
+func test_spawn_tiles_for_players_five_to_eight() -> void:
+	_build(["1.5.6", ".....", "2.7.8"])
+	var cells := arena.get_spawn_cells(8)
+	assert_eq(cells[4], Vector2i(2, 0))
+	assert_eq(cells[5], Vector2i(4, 0))
+	assert_eq(cells[6], Vector2i(2, 2))
+	assert_eq(cells[7], Vector2i(4, 2))

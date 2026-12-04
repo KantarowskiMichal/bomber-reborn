@@ -220,3 +220,14 @@ func test_match_hud_lists_every_player() -> void:
 	MatchState.start(levels, 3, false)
 	var game := _start()
 	assert_eq(game.get_node("ScoreHud/Bar/Row/Scores").get_child_count(), 3)
+
+
+func test_custom_names_are_used() -> void:
+	Lobby.set_player_name(1, "Ana")
+	var game := _start()
+	assert_eq(game.players[0].get_display_name(), "Green", "no name: color")
+	assert_eq(game.players[1].get_display_name(), "Ana")
+	game.players[0].kill()
+	await wait_seconds(GameSettings.draw_window + 0.1)
+	var label: Label = game.get_node("RoundResult").get_node("%WinnerLabel")
+	assert_eq(label.text, "Ana wins!")

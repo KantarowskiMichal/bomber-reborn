@@ -1,6 +1,6 @@
 extends Control
-## Players screen: who plays local games. One row per player with their model
-## (shape + color) and input device. Models and devices are exclusive - ones
+## Players screen: who plays local games. One row per player with an optional
+## name, their model (shape + color) and input device. Models and devices are exclusive - ones
 ## taken by another player are greyed out in the dropdowns.
 ##
 ## The player list itself lives in the Lobby autoload; this screen only shows
@@ -65,11 +65,7 @@ func _build_row(index: int) -> Control:
 	preview.model = slot["model"]
 	row.add_child(preview)
 
-	var name_label := Label.new()
-	name_label.text = "Player %d" % (index + 1)
-	name_label.custom_minimum_size.x = 90
-	name_label.add_theme_color_override("font_color", PlayerModels.get_color(slot["model"]).lightened(0.2))
-	row.add_child(name_label)
+	row.add_child(_build_name_edit(index, slot))
 
 	row.add_child(_build_model_option(index, slot["model"]))
 	row.add_child(_build_device_option(index, slot["device"]))
@@ -82,6 +78,20 @@ func _build_row(index: int) -> Control:
 	remove_button.set_meta("focus_key", "remove_%d" % index)
 	row.add_child(remove_button)
 	return panel
+
+
+## Optional name. The placeholder shows the color name used when it's empty.
+func _build_name_edit(index: int, slot: Dictionary) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.custom_minimum_size.x = 150
+	edit.max_length = Lobby.MAX_NAME_LENGTH
+	edit.text = slot.get("name", "")
+	edit.placeholder_text = PlayerModels.get_model_name(slot["model"])
+	edit.tooltip_text = "Player %d's name (leave empty to use the color)" % (index + 1)
+	edit.add_theme_color_override("font_color", PlayerModels.get_color(slot["model"]).lightened(0.3))
+	edit.text_changed.connect(func(text: String) -> void: Lobby.set_player_name(index, text))
+	edit.set_meta("focus_key", "name_%d" % index)
+	return edit
 
 
 func _build_model_option(index: int, current: int) -> OptionButton:
