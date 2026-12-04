@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://game/player/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://game/player/player_sprite.gd" id="2_sprite"]
 [ext_resource type="Script" path="res://game/player/cell_marker.gd" id="3_marker"]
+[ext_resource type="Script" path="res://game/player/player_hud.gd" id="4_hud"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 18.0
@@ -21,3 +22,6 @@ script = ExtResource("3_marker")
 
 [node name="Sprite" type="Node2D" parent="."]
 script = ExtResource("2_sprite")
+
+[node name="Hud" type="Node2D" parent="."]
+script = ExtResource("4_hud")

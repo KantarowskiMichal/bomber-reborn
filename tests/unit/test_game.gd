@@ -231,3 +231,53 @@ func test_custom_names_are_used() -> void:
 	await wait_seconds(GameSettings.draw_window + 0.1)
 	var label: Label = game.get_node("RoundResult").get_node("%WinnerLabel")
 	assert_eq(label.text, "Ana wins!")
+
+
+# --- Player HUD position ------------------------------------------------------------
+
+func test_hud_above_players_by_default() -> void:
+	var game := _start()
+	var panels: PlayerPanels = game.get_node("PlayerPanels")
+	panels._process(0.0)
+	var hud: PlayerHud = game.players[0].get_node("Hud")
+	hud._process(0.0)
+	assert_true(hud.visible)
+	assert_false(panels.visible)
+
+
+func test_hud_in_screen_corners() -> void:
+	GameSettings.player_hud_position = GameSettings.HudPosition.SCREEN_CORNERS
+	Lobby.add_player()
+	var game := _start()
+	var panels: PlayerPanels = game.get_node("PlayerPanels")
+	panels._process(0.0)
+	var hud: PlayerHud = game.players[0].get_node("Hud")
+	hud._process(0.0)
+	assert_false(hud.visible, "nothing above the players")
+	assert_true(panels.visible)
+	assert_eq(panels.panel_count(), 3)
+	# Each panel goes to the corner nearest its player's spawn point.
+	assert_eq(panels.get_corner(game.players[0]), "top_left")
+	assert_eq(panels.get_corner(game.players[1]), "bottom_right")
+	assert_eq(panels.get_corner(game.players[2]), "top_right")
+
+
+func test_hud_setting_off_hides_both() -> void:
+	GameSettings.show_player_hud = false
+	GameSettings.player_hud_position = GameSettings.HudPosition.SCREEN_CORNERS
+	var game := _start()
+	var panels: PlayerPanels = game.get_node("PlayerPanels")
+	panels._process(0.0)
+	assert_false(panels.visible)
+
+
+func test_huds_start_with_the_right_visibility() -> void:
+	# Checked before any frame runs: nothing may flash up for one frame.
+	var game := _start()
+	assert_false(game.get_node("PlayerPanels").visible, "no corner panels")
+	assert_true(game.players[0].get_node("Hud").visible)
+	game.queue_free()
+	GameSettings.player_hud_position = GameSettings.HudPosition.SCREEN_CORNERS
+	var corners := _start()
+	assert_true(corners.get_node("PlayerPanels").visible)
+	assert_false(corners.players[0].get_node("Hud").visible, "no HUD above players")

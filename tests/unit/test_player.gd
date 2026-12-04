@@ -567,3 +567,57 @@ func test_conveyor_push_stops_at_wall() -> void:
 	player.spawn_at(Vector2i(2, 0))
 	_free_move_for(Vector2.ZERO, 2.0)
 	assert_almost_eq(player.position.x, 3 * Grid.TILE_SIZE - _hitbox_radius(), 0.001)
+
+
+# --- HUD data ----------------------------------------------------------------------
+
+func test_bomb_reload_progress() -> void:
+	_setup(["1"])
+	GameSettings.bomb_reload_time = 2.0
+	player.increment_bomb_count()
+	player._tick_bomb_reloads(0.5)
+	player.increment_bomb_count()
+	assert_eq(player.current_bombs, 2)
+	var progress := player.get_bomb_reload_progress()
+	assert_almost_eq(progress[0], 0.25, 0.001, "first bomb: a quarter reloaded")
+	assert_almost_eq(progress[1], 0.0, 0.001)
+	player._tick_bomb_reloads(1.6)
+	assert_eq(player.current_bombs, 1, "first slot back after 2 s")
+
+
+func test_curse_time_left() -> void:
+	_setup(["1"])
+	assert_eq(player.get_curse_time_left(), 0.0)
+	player.apply_curse(Player.CurseType.INVERT)
+	assert_almost_eq(player.get_curse_time_left(), GameSettings.curse_duration)
+
+
+func test_move_cooldown_left() -> void:
+	_setup(["1...."])
+	assert_eq(player.get_move_cooldown_left(), 0.0)
+	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
+	assert_almost_eq(player.get_move_cooldown_left(), 1.0)
+
+
+func test_hud_follows_setting() -> void:
+	_setup(["1"])
+	var hud: PlayerHud = player.get_node("Hud")
+	hud._process(0.0)
+	assert_true(hud.visible)
+	GameSettings.show_player_hud = false
+	hud._process(0.0)
+	assert_false(hud.visible)
+
+
+func test_curse_animation_follows_curse() -> void:
+	_setup(["1"])
+	var sprite: PlayerSprite = player.get_node("Sprite")
+	player.apply_curse(Player.CurseType.INVERT)
+	player._process(0.1)
+	assert_eq(sprite._curse, Player.CurseType.INVERT)
+	sprite._process(0.2)
+	assert_true(sprite._body.rotation != 0.0, "spinning")
+	player.active_curse = Player.CurseType.NONE
+	player._process(0.0)
+	sprite._process(0.0)
+	assert_eq(sprite._body.rotation, 0.0, "stops when the curse ends")

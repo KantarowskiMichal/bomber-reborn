@@ -18,6 +18,12 @@ enum MovementMode {
 	FREE,    ## Continuous pixel movement with wall sliding.
 }
 
+## Where the player HUDs are shown.
+enum HudPosition {
+	ABOVE_PLAYER,    ## Follows each player around the arena.
+	SCREEN_CORNERS,  ## A fixed panel per player beside the arena.
+}
+
 ## Every persisted setting and its default value. Keys are property names.
 const DEFAULTS := {
 	# Movement & visuals
@@ -39,6 +45,10 @@ const DEFAULTS := {
 	"speed_powerup_bonus": 1.0,
 	"curse_speed": 10.0,
 	"conveyor_player_push": 1.5,
+	# Display
+	"show_player_hud": true,
+	"player_hud_position": HudPosition.ABOVE_PLAYER,
+	"bomb_fuse_animation": true,
 	# Round end
 	"draw_window": 1.0,
 	"draw_awards_points": false,
@@ -92,6 +102,15 @@ var curse_speed: float = DEFAULTS.curse_speed
 ## per second. Added to the player's own movement, so walking against the
 ## belt is slower, walking with it is faster and standing still drifts.
 var conveyor_player_push: float = DEFAULTS.conveyor_player_push
+
+## Show the small HUD above each player (bombs, reload, curse, step cooldown).
+## Local games show everyone's; online games will get a choice between
+## everyone's and only your own.
+var show_player_hud: bool = DEFAULTS.show_player_hud
+## Bombs pulse faster, turn red and burn down their fuse as they get close to
+## exploding. Off = a steady gentle pulse.
+var bomb_fuse_animation: bool = DEFAULTS.bomb_fuse_animation
+var player_hud_position: HudPosition = DEFAULTS.player_hud_position
 
 ## Seconds after the round is decided during which the remaining players can
 ## still die for a draw: if the last players all die within this window of

@@ -460,3 +460,101 @@ func test_spawn_tiles_for_players_five_to_eight() -> void:
 	assert_eq(cells[5], Vector2i(4, 0))
 	assert_eq(cells[6], Vector2i(2, 2))
 	assert_eq(cells[7], Vector2i(4, 2))
+
+
+# --- Bomb visuals ---------------------------------------------------------------------
+
+func test_bomb_fuse_progress() -> void:
+	GameSettings.bomb_fuse_time = 1.0
+	_build(["..."])
+	var bomb := arena.place_bomb(Vector2i(0, 0), 1)
+	assert_almost_eq(bomb.get_fuse_progress(), 0.0, 0.05)
+	await wait_seconds(0.5)
+	assert_almost_eq(bomb.get_fuse_progress(), 0.5, 0.1)
+
+
+func test_thrown_bomb_rises_and_lands() -> void:
+	GameSettings.bomb_fly_delay = 0.05
+	GameSettings.bomb_throw_distance = 4
+	_build(["#.......#"])
+	var bomb := arena.place_bomb(Vector2i(1, 0), 1)
+	arena.throw_bomb(Vector2i(1, 0), Vector2i.RIGHT)
+	await wait_seconds(0.1)  # halfway through the 0.2 s arc
+	assert_true(bomb._height > Bomb.THROW_ARC_HEIGHT * 0.7, "high in the air: %s" % bomb._height)
+	assert_true(bomb._visual.scale.x > 1.15, "drawn bigger while high")
+	await wait_seconds(0.4)
+	assert_false(bomb.is_flying)
+	assert_almost_eq(bomb._height, 0.0, 0.01, "back on the ground")
+
+
+# --- Regressions -----------------------------------------------------------------------
+
+func test_chain_reaction_through_physics() -> void:
+	# Fire reaching another bomb sets it off via the physics overlap callback.
+	# Spawning its explosion right there used to make the engine report
+	# "Can't change this state while flushing queries" (run_tests.sh fails on that).
+	_build([".........."])
+	arena.place_bomb(Vector2i(1, 0), 2)
+	var second := arena.place_bomb(Vector2i(3, 0), 2)
+	arena.bombs[Vector2i(1, 0)].trigger_explosion()
+	await wait_seconds(0.15)
+	assert_false(is_instance_valid(second), "set off by the first explosion")
+	assert_true(arena.is_burning(Vector2i(5, 0)), "and its own fire spread")
+
+
+func test_player_survives_passable_bomb_being_freed() -> void:
+	GameSettings.movement_mode = GameSettings.MovementMode.FREE
+	_build(["....."])
+	var player := _player_at(Vector2i(1, 0))
+	var bomb := arena.place_bomb(Vector2i(1, 0), 1)
+	player.free_move(Vector2.ZERO, 0.016)  # standing on it: becomes passable
+	assert_true(bomb in player._passable_bombs)
+	arena.bombs.erase(Vector2i(1, 0))
+	bomb.free()  # e.g. kicked away and exploded
+	player.free_move(Vector2.RIGHT, 0.016)  # used to be a script error
+	assert_true(player._passable_bombs.is_empty())
+
+
+# --- Falling into holes (animation only) -------------------------------------------
+
+func test_player_falling_is_out_at_once_and_animates() -> void:
+	_build(["..o"])
+	var player := _player_at(Vector2i(1, 0))
+	player.try_move(Vector2i.RIGHT)
+	assert_false(player.is_alive, "out of the game immediately")
+	assert_false(player.visible)
+	assert_eq(arena.get_fall_effect_count(), 1, "a look-alike falls in")
+	var effect: FallEffect = arena._effects.get_child(0)
+	assert_true(effect._visual is PlayerSprite and effect._visual.panic, "panicking")
+	await wait_seconds(effect.duration() + 0.15)
+	assert_eq(arena.get_fall_effect_count(), 0, "and is gone afterwards")
+
+
+func test_kicked_bomb_fall_is_animated() -> void:
+	GameSettings.bomb_move_delay = 0.02
+	_build([".o"])
+	var bomb := arena.place_bomb(Vector2i(0, 0), 1)
+	arena.kick_bomb(Vector2i(0, 0), Vector2i.RIGHT)
+	await get_tree().process_frame
+	assert_true(arena.bombs.is_empty(), "out of the game immediately")
+	assert_false(is_instance_valid(bomb) and not bomb.is_queued_for_deletion())
+	assert_eq(arena.get_fall_effect_count(), 1)
+
+
+func test_later_falls_draw_on_top() -> void:
+	_build(["oo"])
+	var first := _player_at(Vector2i(0, 0))
+	first._check_hole()
+	var first_effect: FallEffect = arena._effects.get_child(0)
+	var second := _player_at(Vector2i(1, 0))
+	second._check_hole()  # falls while the first is still on its way down
+	var second_effect: FallEffect = arena._effects.get_child(1)
+	assert_true(second_effect.get_index() > first_effect.get_index(),
+		"the newer fall is drawn last, on top of the one further down")
+
+
+func test_effects_are_drawn_after_hole_tiles() -> void:
+	_build(["o.o"])
+	for child in arena.get_children():
+		if child.scene_file_path == "res://game/tiles/hole.tscn":
+			assert_true(child.get_index() < arena._effects.get_index())

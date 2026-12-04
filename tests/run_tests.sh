@@ -11,9 +11,14 @@ status=$?
 echo "$output" | grep -v "^Godot Engine"
 
 # A runtime error inside a test aborts that test function without failing an
-# assertion, so treat any script error as a failure too.
+# assertion, so treat any script error as a failure too. Engine errors
+# ("ERROR: ...", e.g. physics misuse) don't stop anything but are bugs as well.
 if grep -q "SCRIPT ERROR" <<<"$output"; then
 	echo "Script errors were reported - see above."
+	exit 1
+fi
+if grep -q "^ERROR:" <<<"$output"; then
+	echo "Engine errors were reported - see above."
 	exit 1
 fi
 exit $status

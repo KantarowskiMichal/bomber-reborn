@@ -37,6 +37,7 @@ var _decision_scheduled := false
 @onready var _players_root: Node2D = $Players
 @onready var _camera: Camera2D = $Camera2D
 @onready var _score_hud: ScoreHud = $ScoreHud
+@onready var _player_panels: PlayerPanels = $PlayerPanels
 @onready var _pause_menu: PauseMenu = $PauseMenu
 @onready var _round_result: RoundResult = $RoundResult
 
@@ -52,6 +53,7 @@ func _ready() -> void:
 
 	_fit_camera()
 
+	_player_panels.setup(players, Vector2i(_arena.width, _arena.height), MatchState.active)
 	_score_hud.visible = MatchState.active
 	if MatchState.active:
 		_score_hud.refresh(players)

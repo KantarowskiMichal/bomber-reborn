@@ -84,6 +84,9 @@ var _burning_cells: Dictionary = {}  # Vector2i -> int
 var _spawn_overrides: Dictionary = {}  # int -> Vector2i
 
 @onready var _floor: ArenaFloor = $Floor
+## Fall animations (FallEffect). Same z as the hole tiles, but moved after them
+## in the tree, so it draws on top of the holes and below everything else.
+@onready var _effects: Node2D = $Effects
 
 # =============================================================================
 # LIFECYCLE
@@ -114,6 +117,7 @@ func build(level: LevelData) -> void:
 		for y in range(height):
 			var pos := Vector2i(x, y)
 			_place_level_tile(level.get_tile(pos), pos)
+	move_child(_effects, -1)
 
 	Log.info(LOG_TAG, "Built %dx%d arena, %d custom spawns" % [width, height, _spawn_overrides.size()])
 
@@ -313,7 +317,7 @@ func throw_bomb(pos: Vector2i, direction: Vector2i) -> void:
 func on_bomb_landed(pos: Vector2i, bomb: Bomb) -> void:
 	if is_hole(pos):
 		Log.info(LOG_TAG, "Bomb fell into hole at %s" % pos)
-		bomb.queue_free()
+		_drop_bomb_into_hole(bomb, pos)
 		return
 
 	if is_in_bounds(pos):
@@ -443,7 +447,7 @@ func _on_bomb_moved(old_pos: Vector2i, new_pos: Vector2i, bomb: Bomb) -> void:
 	if is_hole(new_pos):
 		Log.info(LOG_TAG, "Kicked bomb fell into hole at %s" % new_pos)
 		bombs.erase(old_pos)
-		bomb.queue_free()
+		_drop_bomb_into_hole(bomb, new_pos)
 		return
 
 	if is_in_bounds(new_pos):
@@ -521,6 +525,23 @@ func _apply_cells_to_players() -> void:
 			powerups[player.grid_pos].try_collect(player)
 
 
+## Plays a fall animation (see FallEffect). Newer effects are added last, so
+## they draw over older ones that are still falling.
+func add_fall_effect(effect: FallEffect) -> void:
+	_effects.add_child(effect)
+
+
+## Number of fall animations still playing.
+func get_fall_effect_count() -> int:
+	return _effects.get_child_count()
+
+
+## The bomb is gone from the game right away; a look-alike falls in.
+func _drop_bomb_into_hole(bomb: Bomb, hole: Vector2i) -> void:
+	add_fall_effect(FallEffect.for_bomb(bomb, hole, bomb.get_color()))
+	bomb.queue_free()
+
+
 func _has_player_at(pos: Vector2i) -> bool:
 	for player in players:
 		if player.is_alive and player.grid_pos == pos:
@@ -566,7 +587,7 @@ func _conveyor_move_bomb(bomb: Bomb, from_pos: Vector2i, to_pos: Vector2i) -> vo
 		bombs.erase(from_pos)
 		if is_in_bounds(from_pos):
 			grid[from_pos.x][from_pos.y] = CellType.EMPTY
-		bomb.queue_free()
+		_drop_bomb_into_hole(bomb, to_pos)
 		return
 
 	if is_in_bounds(from_pos) and grid[from_pos.x][from_pos.y] == CellType.BOMB:

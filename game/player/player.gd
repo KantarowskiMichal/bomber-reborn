@@ -60,7 +60,9 @@ var max_bombs := 1
 ## Explosion reach of this player's bombs, in tiles.
 var bomb_range := 1
 ## Bomb slots in use. A placed bomb takes a slot for bomb_reload_time seconds.
-var current_bombs := 0
+var current_bombs: int:
+	get:
+		return _bomb_reloads.size()
 var has_kick := false
 var has_throw := false
 ## Extra speed from SPEED power-ups, in tiles per second (stacks by adding).
@@ -92,6 +94,10 @@ var _slide_direction := Vector2i.ZERO
 
 ## Movement cooldown remaining.
 var _move_timer := 0.0
+## Length of the last step's cooldown (for the HUD's cooldown bar).
+var _last_move_cooldown := 0.0
+## Seconds left until each used bomb slot comes back, soonest first.
+var _bomb_reloads: Array[float] = []
 ## SMOOTH mode: the cell the player is walking into. grid_pos only switches
 ## to it once the sprite is halfway there (see _update_smooth_movement).
 var _pending_cell := Vector2i.ZERO
@@ -124,6 +130,7 @@ func _process(delta: float) -> void:
 		return
 
 	_move_timer = maxf(0.0, _move_timer - delta)
+	_tick_bomb_reloads(delta)
 	_tick_curse(delta)
 
 	if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
@@ -140,6 +147,7 @@ func _process(delta: float) -> void:
 		_update_smooth_movement(delta)
 
 	_sprite.look(facing_direction)
+	_sprite.set_curse(active_curse)
 	_cell_marker.show_cell(grid_pos)
 
 
@@ -195,17 +203,36 @@ func set_color(color: Color) -> void:
 
 
 ## A bomb was placed: it uses up one slot for bomb_reload_time seconds. The
-## slot comes back on that timer no matter what happens to the bomb (it may
-## explode early in a chain reaction, fall into a hole, or still be in the
-## air), so bombs are never "lost".
+## slot comes back then no matter what happens to the bomb (it may explode
+## early in a chain reaction, fall into a hole, or still be in the air), so
+## bombs are never "lost". Counted down in _process, so it pauses with the game.
 func increment_bomb_count() -> void:
-	current_bombs += 1
-	get_tree().create_timer(GameSettings.bomb_reload_time, false).timeout.connect(free_bomb_slot)
+	_bomb_reloads.append(GameSettings.bomb_reload_time)
 
 
-## Gives back one bomb slot (called by the timer from increment_bomb_count).
+## Gives back the bomb slot that would come back soonest.
 func free_bomb_slot() -> void:
-	current_bombs = maxi(0, current_bombs - 1)
+	if not _bomb_reloads.is_empty():
+		_bomb_reloads.pop_front()
+
+
+## For the HUD: how far each reloading slot is, 0 (just used) to 1 (ready),
+## soonest first.
+func get_bomb_reload_progress() -> Array[float]:
+	var progress: Array[float] = []
+	for time_left in _bomb_reloads:
+		progress.append(1.0 - time_left / maxf(GameSettings.bomb_reload_time, 0.001))
+	return progress
+
+
+## For the HUD: seconds left on the active curse (0 if none).
+func get_curse_time_left() -> float:
+	return _curse_timer if has_active_curse() else 0.0
+
+
+## For the HUD: fraction of the current step cooldown still to wait (0 = can move).
+func get_move_cooldown_left() -> float:
+	return _move_timer / _last_move_cooldown if _last_move_cooldown > 0.0 else 0.0
 
 
 func kill() -> void:
@@ -391,6 +418,7 @@ func grid_move(held: Vector2, pressed: Vector2i) -> void:
 	if direction != Vector2i.ZERO and try_move(direction):
 		var cooldown := get_move_cooldown()
 		_move_timer = cooldown
+		_last_move_cooldown = cooldown
 		_smooth_speed = float(Grid.TILE_SIZE) / cooldown
 
 
@@ -446,7 +474,8 @@ func _check_hole() -> bool:
 	if not arena.is_hole(grid_pos):
 		return false
 	Log.info(_tag(), "Fell into hole at %s" % grid_pos)
-	kill()
+	kill()  # out of the game right away; the fall is only an animation
+	arena.add_fall_effect(FallEffect.for_player(self, grid_pos))
 	return true
 
 
@@ -562,9 +591,14 @@ func _overlaps_rect(center: Vector2, rect: Rect2, margin := 0.0) -> bool:
 ## itself - placed, landed or slid in - so it's passable until the player is
 ## clear of it. Bombs the player has fully left become solid.
 func _update_passable_bombs() -> void:
-	_passable_bombs = _passable_bombs.filter(func(bomb: Bomb) -> bool:
-		return is_instance_valid(bomb) and not bomb.is_queued_for_deletion() \
-			and _overlaps_rect(position, bomb.get_hitbox_rect()))
+	var still_passable: Array[Bomb] = []
+	# Untyped loop variable: the list can hold bombs that have exploded since
+	# (freed), and putting a freed object into a typed variable is an error.
+	for item: Variant in _passable_bombs:
+		if is_instance_valid(item) and not item.is_queued_for_deletion() \
+				and _overlaps_rect(position, (item as Bomb).get_hitbox_rect()):
+			still_passable.append(item)
+	_passable_bombs = still_passable
 	for bomb: Bomb in arena.bombs.values():
 		# The 0.5 px margin ignores the exact touch left by our own collision response.
 		if bomb not in _passable_bombs and _overlaps_rect(position, bomb.get_hitbox_rect(), 0.5):
@@ -630,6 +664,13 @@ static func _stop_along_axis(pos: Vector2, rect: Rect2, motion: Vector2, r: floa
 # =============================================================================
 # PRIVATE - CURSES
 # =============================================================================
+
+func _tick_bomb_reloads(delta: float) -> void:
+	for i in _bomb_reloads.size():
+		_bomb_reloads[i] -= delta
+	while not _bomb_reloads.is_empty() and _bomb_reloads[0] <= 0.0:
+		_bomb_reloads.pop_front()
+
 
 func _tick_curse(delta: float) -> void:
 	if active_curse == CurseType.NONE:

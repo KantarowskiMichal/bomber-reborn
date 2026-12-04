@@ -31,6 +31,12 @@ const SECTIONS: Array[Dictionary] = [
 		{ "key": "curse_speed", "label": "Speed curse speed (tiles/s)", "min": 1.0, "max": 30.0, "step": 0.5 },
 		{ "key": "curse_duration", "label": "Curse duration (s)", "min": 2.0, "max": 30.0, "step": 1.0 },
 	]},
+	{ "title": "Display", "items": [
+		{ "key": "show_player_hud", "label": "Show player HUD (bombs, reload, curses)" },
+		{ "key": "player_hud_position", "label": "Player HUD position",
+			"options": ["Above each player", "Screen corners"] },
+		{ "key": "bomb_fuse_animation", "label": "Animate bomb fuses (faster as they burn down)" },
+	]},
 	{ "title": "Round End", "items": [
 		{ "key": "draw_window", "label": "Draw window (s, 0 = random winner on ties)", "min": 0.0, "max": 3.0, "step": 0.1 },
 		{ "key": "draw_awards_points", "label": "Draws give every drawn player a point" },

@@ -50,24 +50,29 @@ func _animate() -> void:
 ## The fire goes out: break any blocks it was holding back, then disappear.
 func _finish() -> void:
 	finished.emit()
-	for block in _blocks_to_break:
-		if is_instance_valid(block) and not block.is_queued_for_deletion():
-			block.destroy()
+	# Untyped loop variable: a block may already have been freed by another
+	# fire, and a freed object can't go into a typed variable.
+	for item: Variant in _blocks_to_break:
+		if is_instance_valid(item) and not item.is_queued_for_deletion():
+			(item as SoftBlock).destroy()
 	queue_free()
 
 
 ## Physics bodies: soft blocks.
+## These handlers run while the physics engine is processing overlaps, when
+## new collision areas (explosions, power-ups) can't be added - so anything
+## that may spawn them is deferred to the end of the frame.
 func _on_body_entered(body: Node2D) -> void:
 	if body is SoftBlock:
 		if GameSettings.blocks_break_when_fire_ends:
 			_blocks_to_break.append(body)
 		else:
-			body.destroy()
+			body.destroy.call_deferred()
 
 
-## Areas: bombs and power-ups.
+## Areas: bombs (chain reaction, deferred - see above) and power-ups.
 func _on_area_entered(area: Area2D) -> void:
 	if area is Bomb:
-		area.trigger_explosion()
+		area.trigger_explosion.call_deferred()
 	elif area is Powerup:
 		area.destroy()

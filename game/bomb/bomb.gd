@@ -5,6 +5,14 @@ extends Area2D
 ## The bomb only knows its own movement; the Arena owns the grid and is told
 ## about every step through the `moved` signal.
 ## Chain reactions: an Explosion touching a bomb calls trigger_explosion().
+##
+## Visuals (all in `_process`, none affect gameplay):
+## - a ring in the owner's color,
+## - the fuse: the spark burns down the fuse and the bomb pulses faster and
+##   flashes red as it nears the end (GameSettings.bomb_fuse_animation),
+## - throws: seen from above, the bomb rises along an arc - getting bigger
+##   and spinning - while its glow stays on the ground as a shadow; bouncing
+##   off another bomb is a small hop, landing a little squash.
 
 ## Emitted when the bomb explodes (fuse expired or chain reaction).
 signal exploded(grid_pos: Vector2i, explosion_range: int)
@@ -13,11 +21,25 @@ signal exploded(grid_pos: Vector2i, explosion_range: int)
 signal moved(old_pos: Vector2i, new_pos: Vector2i)
 
 const LOG_TAG := "Bomb"
-## Tilt while airborne, so thrown bombs are visibly "in the air".
-const FLYING_ROTATION_DEGREES := 45.0
-## Visual pulse: how much the bomb swells, and how fast (seconds per beat).
-const PULSE_SCALE := 1.12
-const PULSE_PERIOD := 0.45
+## Steady pulse (fuse animation off): extra size at the peak, and beats/second.
+const PULSE_AMOUNT := 0.12
+const PULSE_RATE := 2.2
+## Fuse animation: beats/second at the start and right before exploding.
+const FUSE_PULSE_RATE_START := 1.2
+const FUSE_PULSE_RATE_END := 8.0
+## Tint at the peak of a warning flash. Values above 1 brighten the dark
+## bomb art (a plain red tint would only darken it).
+const FUSE_WARNING_COLOR := Color(3.2, 0.7, 0.6)
+## Throw arc: peak height in pixels, extra size at the peak, spin speed.
+const THROW_ARC_HEIGHT := 30.0
+const THROW_EXTRA_SCALE := 0.35
+const THROW_SPIN_SPEED := 7.0
+## Height of the small hop when bouncing off another bomb.
+const BOUNCE_HEIGHT := 12.0
+const RING_WIDTH := 3.5
+## The fuse in the bomb's art (bomb.svg), relative to the bomb's center:
+## a cubic curve from the cap to the tip where the spark starts.
+const _FUSE_CURVE: Array[Vector2] = [Vector2(4, -16), Vector2(6, -22), Vector2(10, -24), Vector2(15, -23)]
 
 ## Seconds until the bomb explodes.
 var fuse_time: float = GameSettings.bomb_fuse_time
@@ -43,25 +65,33 @@ var _tween: Tween = null
 ## this long). The Arena waits for it before a conveyor pushes the bomb.
 var _move_time_left := 0.0
 var _color := Arena.DEFAULT_BOMB_COLOR
+var _fuse_timer: SceneTreeTimer = null
+var _pulse_phase := 0.0
+## How high above the ground the bomb is drawn (throw arc / bounce).
+var _height := 0.0
+var _arc_tween: Tween = null
+## Extra squash and stretch, animated on landing.
+var _squash := Vector2.ONE
 
 @onready var _collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var _glow: Sprite2D = %Glow
 @onready var _visual: Node2D = %Visual
 @onready var _spark: Sprite2D = %Spark
+@onready var _body: Sprite2D = %Body
+@onready var _ring: Node2D = %Ring
+@onready var _glow_scale := _glow.scale
 
 
 func _ready() -> void:
 	_glow.modulate = _color
-	get_tree().create_timer(fuse_time, false).timeout.connect(_on_fuse_expired)
-	_start_pulse()
+	_ring.draw.connect(_draw_ring)
+	_fuse_timer = get_tree().create_timer(fuse_time, false)
+	_fuse_timer.timeout.connect(_on_fuse_expired)
 
 
 func _process(delta: float) -> void:
 	_move_time_left = maxf(0.0, _move_time_left - delta)
-	# Flickering fuse spark. (Not randf(): that would change the game's
-	# random sequence, e.g. which power-ups drop.)
-	var t := Time.get_ticks_msec() * 0.001
-	_spark.scale = Vector2.ONE * (1.0 + 0.25 * sin(t * 37.0) + 0.15 * sin(t * 23.0))
+	_animate(delta)
 
 
 # =============================================================================
@@ -74,12 +104,24 @@ func setup(pos: Vector2i, range_value: int = 2) -> void:
 	position = Grid.grid_to_world(pos)
 
 
-## Tints the glow under the bomb (the owner's color).
+## The owner's color: tints the ring around the bomb and the glow under it.
 ## Safe to call before the bomb is in the scene tree.
 func set_color(color: Color) -> void:
 	_color = color
 	if _glow:
 		_glow.modulate = color
+		_ring.queue_redraw()
+
+
+func get_color() -> Color:
+	return _color
+
+
+## 0 when placed, 1 when the fuse runs out.
+func get_fuse_progress() -> float:
+	if not _fuse_timer or fuse_time <= 0.0:
+		return 0.0
+	return clampf(1.0 - _fuse_timer.time_left / fuse_time, 0.0, 1.0)
 
 
 ## The bomb's solid area in arena coordinates - what free-moving players
@@ -158,7 +200,7 @@ func start_flying(direction: Vector2i, arena: Arena) -> void:
 	_fly_direction = direction
 	_fly_tiles_remaining = GameSettings.bomb_throw_distance
 	is_flying = true
-	rotation_degrees = FLYING_ROTATION_DEGREES
+	_play_arc(THROW_ARC_HEIGHT, _fly_tiles_remaining * GameSettings.bomb_fly_delay)
 	_continue_flying()
 
 
@@ -180,6 +222,8 @@ func _continue_flying() -> void:
 			var after_bomb := next_pos + _fly_direction
 			var can_continue := _arena.is_in_bounds(after_bomb) \
 				and _arena.get_cell_type(after_bomb) != Arena.CellType.HARD_BLOCK
+			if not _is_arc_playing():
+				_play_arc(BOUNCE_HEIGHT, delay)  # the throw arc is over: hop over it
 			_step_to(next_pos, delay)
 			if can_continue:
 				# Hop over this bomb - doesn't count towards the throw distance.
@@ -201,13 +245,14 @@ func _land() -> void:
 		var behind := grid_pos + _fly_direction
 		if _arena.is_in_bounds(behind) and _arena.get_cell_type(behind) != Arena.CellType.HARD_BLOCK:
 			var delay := GameSettings.bomb_fly_delay
+			_play_arc(BOUNCE_HEIGHT, delay)
 			_step_to(behind, delay)
 			_after(delay, _land)
 			return
 
 	is_flying = false
 	_fly_direction = Vector2i.ZERO
-	rotation_degrees = 0.0
+	_play_landing()
 	if _arena:
 		_arena.on_bomb_landed(grid_pos, self)
 	if _explode_on_landing:
@@ -224,12 +269,73 @@ func _step_to(next_pos: Vector2i, duration: float) -> void:
 	moved.emit(old_pos, next_pos)
 
 
-## Loops a gentle swell so the bomb looks alive. The tween belongs to this
-## node, so it pauses with the game and dies with the bomb.
-func _start_pulse() -> void:
-	var tween := create_tween().set_loops().set_trans(Tween.TRANS_SINE)
-	tween.tween_property(_visual, "scale", Vector2.ONE * PULSE_SCALE, PULSE_PERIOD * 0.5)
-	tween.tween_property(_visual, "scale", Vector2.ONE, PULSE_PERIOD * 0.5)
+# =============================================================================
+# PRIVATE - VISUALS
+# =============================================================================
+
+## Per-frame visuals: pulse, fuse, height, spin and shadow.
+func _animate(delta: float) -> void:
+	var progress := get_fuse_progress()
+	var fuse_animated := GameSettings.bomb_fuse_animation
+	var rate := lerpf(FUSE_PULSE_RATE_START, FUSE_PULSE_RATE_END, progress * progress) \
+		if fuse_animated else PULSE_RATE
+	_pulse_phase = fmod(_pulse_phase + TAU * rate * delta, TAU)
+	var beat := 0.5 + 0.5 * sin(_pulse_phase)
+	var amount := lerpf(0.06, 0.16, progress) if fuse_animated else PULSE_AMOUNT
+	var lift := _height / THROW_ARC_HEIGHT
+
+	_visual.scale = _squash * (1.0 + amount * beat) * (1.0 + THROW_EXTRA_SCALE * lift)
+	_visual.position.y = -_height
+	if is_flying:
+		_visual.rotation += THROW_SPIN_SPEED * delta
+	_glow.scale = _glow_scale * (1.0 - 0.35 * clampf(lift, 0.0, 1.0))
+
+	# Red warning flashes over the last 40% of the fuse.
+	var warning := smoothstep(0.6, 1.0, progress) * beat if fuse_animated else 0.0
+	_body.modulate = Color.WHITE.lerp(FUSE_WARNING_COLOR, warning)
+
+	# The spark burns from the fuse tip down towards the bomb. Its flicker
+	# uses the clock, not randf(), which would change the game's random
+	# sequence (e.g. which power-ups drop).
+	_spark.position = _fuse_point(1.0 - progress * 0.9 if fuse_animated else 1.0)
+	var t := Time.get_ticks_msec() * 0.001
+	_spark.scale = Vector2.ONE * (1.0 + 0.25 * sin(t * 37.0) + 0.15 * sin(t * 23.0))
+
+
+## Point on the fuse: 0 = where it meets the bomb, 1 = its tip.
+func _fuse_point(t: float) -> Vector2:
+	var p := _FUSE_CURVE
+	return p[0].bezier_interpolate(p[1], p[2], p[3], t)
+
+
+## Ring in the owner's color around the bomb's body (drawn by the Ring node).
+func _draw_ring() -> void:
+	_ring.draw_arc(Vector2(0, 4), 18.0, 0.0, TAU, 40, _color, RING_WIDTH, true)
+
+
+## Rises to `peak` pixels and comes back down over `duration` seconds.
+func _play_arc(peak: float, duration: float) -> void:
+	if _arc_tween:
+		_arc_tween.kill()
+	_arc_tween = create_tween()
+	_arc_tween.tween_method(func(t: float) -> void: _height = peak * sin(PI * t),
+		0.0, 1.0, maxf(duration, 0.01))
+
+
+func _is_arc_playing() -> bool:
+	return _arc_tween != null and _arc_tween.is_running()
+
+
+## Touch-down: drop whatever height is left, stop spinning, squash a little.
+func _play_landing() -> void:
+	if _arc_tween:
+		_arc_tween.kill()
+	var tween := create_tween()
+	tween.tween_property(self, "_height", 0.0, 0.06)
+	tween.parallel().tween_property(_visual, "rotation", roundf(_visual.rotation / TAU) * TAU, 0.08)
+	tween.tween_property(self, "_squash", Vector2(1.25, 0.8), 0.05)
+	tween.tween_property(self, "_squash", Vector2.ONE, 0.25) \
+		.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func _is_other_bomb_at(cell: Vector2i) -> bool:
