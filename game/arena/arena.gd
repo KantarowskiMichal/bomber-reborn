@@ -76,6 +76,10 @@ var _hole_positions: Dictionary = {}  # Vector2i -> true
 
 ## Ice positions (persists even when something is on top).
 var _ice_positions: Dictionary = {}  # Vector2i -> true
+## Hole, ice and conveyor tiles, which join up with their neighbors.
+var _connected_tiles: Dictionary = {}  # Vector2i -> Node2D
+## The side each conveyor is fed from (see Conveyor.entry).
+var _conveyor_entries: Dictionary = {}  # Vector2i -> Vector2i
 
 ## Cells currently on fire: number of live explosion tiles in each.
 var _burning_cells: Dictionary = {}  # Vector2i -> int
@@ -120,7 +124,14 @@ func build(level: LevelData) -> void:
 		for y in range(height):
 			var pos := Vector2i(x, y)
 			_place_level_tile(level.get_tile(pos), pos)
-	# Stains go above the floor tiles; effects above everything.
+	_connect_tiles()
+	# Belt arrows and stains go above the floor tiles; effects above everything.
+	var arrows := ConveyorArrows.new()
+	arrows.name = "ConveyorArrows"
+	for tile: Node2D in _connected_tiles.values():
+		if tile is Conveyor:
+			arrows.conveyors.append(tile)
+	add_child(arrows)
 	move_child(_splatter, -1)
 	move_child(_effects, -1)
 
@@ -231,6 +242,40 @@ func is_tile_walkable(pos: Vector2i) -> bool:
 ## Direction a conveyor at pos pushes, or Vector2i.ZERO if there is none.
 func get_conveyor_direction(pos: Vector2i) -> Vector2i:
 	return _conveyor_directions.get(pos, Vector2i.ZERO)
+
+
+## The side the conveyor at `pos` is fed from: opposite its direction for a
+## straight belt, a perpendicular side where it curves (see Conveyor).
+func get_conveyor_entry(pos: Vector2i) -> Vector2i:
+	return _conveyor_entries.get(pos, -get_conveyor_direction(pos))
+
+
+## True if the conveyor at `pos` curves round.
+func is_conveyor_curve(pos: Vector2i) -> bool:
+	var direction := get_conveyor_direction(pos)
+	return direction != Vector2i.ZERO and Conveyor.is_curve_path(direction, get_conveyor_entry(pos))
+
+
+## Which way the conveyor under `point` (arena coordinates) carries things -
+## round the bend on a curve - as a unit vector; ZERO if not on a conveyor.
+func get_conveyor_flow(point: Vector2) -> Vector2:
+	var cell := Grid.world_to_grid(point)
+	var direction := get_conveyor_direction(cell)
+	if direction == Vector2i.ZERO:
+		return Vector2.ZERO
+	return Conveyor.flow_at(point - Grid.grid_to_world_corner(cell), direction, get_conveyor_entry(cell))
+
+
+## Where something lying at `point` ends up after the conveyor under it
+## carries it `distance` pixels (following curves). Unchanged if not on a
+## conveyor. Meant for small steps (a frame's worth).
+func move_along_conveyor(point: Vector2, distance: float) -> Vector2:
+	var cell := Grid.world_to_grid(point)
+	var direction := get_conveyor_direction(cell)
+	if direction == Vector2i.ZERO:
+		return point
+	var corner := Grid.grid_to_world_corner(cell)
+	return corner + Conveyor.advance(point - corner, distance, direction, get_conveyor_entry(cell))
 
 
 func is_ice(pos: Vector2i) -> bool:
@@ -408,13 +453,13 @@ func _place_soft_block(pos: Vector2i) -> void:
 
 
 func _place_hole(pos: Vector2i) -> void:
-	_add_tile_node(HoleScene, pos)
+	_connected_tiles[pos] = _add_tile_node(HoleScene, pos)
 	grid[pos.x][pos.y] = CellType.HOLE
 	_hole_positions[pos] = true
 
 
 func _place_ice(pos: Vector2i) -> void:
-	_add_tile_node(IceScene, pos)
+	_connected_tiles[pos] = _add_tile_node(IceScene, pos)
 	grid[pos.x][pos.y] = CellType.ICE
 	_ice_positions[pos] = true
 
@@ -422,8 +467,47 @@ func _place_ice(pos: Vector2i) -> void:
 func _place_conveyor(pos: Vector2i, direction: Vector2i) -> void:
 	var conveyor: Conveyor = _add_tile_node(ConveyorScene, pos)
 	conveyor.set_direction(direction)
+	_connected_tiles[pos] = conveyor
 	grid[pos.x][pos.y] = _CONVEYOR_CELLS[direction]
 	_conveyor_directions[pos] = direction
+
+
+## Tells holes, ice and conveyors which neighbors they join up with.
+func _connect_tiles() -> void:
+	for pos: Vector2i in _connected_tiles:
+		var tile: Node2D = _connected_tiles[pos]
+		if tile is Hole:
+			(tile as Hole).set_neighbors(TileConnections.mask_for(pos, is_hole))
+		elif tile is Ice:
+			(tile as Ice).set_neighbors(TileConnections.mask_for(pos, is_ice))
+		elif tile is Conveyor:
+			var direction := get_conveyor_direction(pos)
+			var feeders := _conveyor_feeders(pos)
+			var entry := -direction
+			# Fed only from one side (not from behind): the belt curves round.
+			if not feeders.has(-direction) and feeders.size() == 1:
+				entry = feeders[0]
+			_conveyor_entries[pos] = entry
+	# Ends, once every belt's entry is known.
+	for pos: Vector2i in _conveyor_entries:
+		var direction := get_conveyor_direction(pos)
+		var entry: Vector2i = _conveyor_entries[pos]
+		var next := pos + direction
+		var end_join := Conveyor.EndJoin.ROLLER
+		if get_conveyor_direction(next) != Vector2i.ZERO and get_conveyor_direction(next) != -direction:
+			end_join = Conveyor.EndJoin.CONTINUES if get_conveyor_entry(next) == -direction \
+				else Conveyor.EndJoin.SIDE
+		(_connected_tiles[pos] as Conveyor).connect_belt(entry, _conveyor_feeders(pos).has(entry), end_join)
+
+
+## The sides of the conveyor at `pos` that another conveyor runs into.
+func _conveyor_feeders(pos: Vector2i) -> Array[Vector2i]:
+	var sides: Array[Vector2i] = []
+	for side in Grid.DIRECTIONS:
+		var neighbor: Vector2i = pos + side
+		if get_conveyor_direction(neighbor) == -side:
+			sides.append(side)
+	return sides
 
 
 func _is_conveyor(cell: int) -> bool:

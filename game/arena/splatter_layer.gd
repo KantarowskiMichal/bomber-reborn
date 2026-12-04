@@ -6,7 +6,8 @@ extends Node2D
 ##
 ## Each kind of tile gets its own look:
 ## - floor: splats, drops and chunks lying on the ground,
-## - conveyors: the same, riding along with the belt (Conveyor.BELT_SPEED)
+## - conveyors: the same, riding along with the belt (Conveyor.BELT_SPEED,
+##   round its curves)
 ##   and slowly wearing off (gone after WEAR_TIME on a belt). At the end of
 ##   the belt they slide off onto the floor and stay, stop against a wall,
 ##   crate or the arena's edge, or fall into a hole,
@@ -237,7 +238,7 @@ func _move_on_conveyors(delta: float) -> bool:
 		color.a = stain["alpha"] * left
 		stain["color"] = color
 
-		var new_pos: Vector2 = stain["pos"] + Vector2(direction) * belt_speed * delta
+		var new_pos := arena.move_along_conveyor(stain["pos"], belt_speed * delta)
 		var new_cell := Grid.world_to_grid(new_pos)
 		if new_cell != cell:
 			if not _can_slide_into(new_cell):

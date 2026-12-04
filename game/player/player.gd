@@ -502,8 +502,8 @@ func _handle_free_movement(delta: float) -> void:
 
 ## Constant push (px/s) from a conveyor in the player's cell, or ZERO.
 func _conveyor_push() -> Vector2:
-	var direction := arena.get_conveyor_direction(grid_pos)
-	return Vector2(direction) * GameSettings.conveyor_player_push * Grid.TILE_SIZE
+	# Follows the belt round curves (see Conveyor).
+	return arena.get_conveyor_flow(position) * GameSettings.conveyor_player_push * Grid.TILE_SIZE
 
 
 ## Moves by motion in small steps, one axis at a time. Moving each axis

@@ -277,11 +277,13 @@ func test_stain_falls_into_a_hole() -> void:
 func test_stain_follows_a_turn() -> void:
 	_build([">v", ".."])
 	var layer := arena.get_splatter()
-	layer.belt_speed = Grid.TILE_SIZE
+	layer.belt_speed = Grid.TILE_SIZE * 0.25
 	var stain := _stain_at(Vector2i(0, 0))
-	layer._process(0.6)  # onto the down conveyor
-	layer._process(0.6)  # carried down off it
+	for i in 40:
+		layer._process(0.25)  # round the curve and off the end
 	assert_eq(stain["cell"], Vector2i(1, 1))
+	assert_almost_eq((stain["pos"] as Vector2).x, Grid.grid_to_world(Vector2i(1, 1)).x, 1.5,
+		"came round the curve in the middle of the belt, not pushed to its side")
 
 
 func test_glitter_rides_with_its_stain() -> void:
@@ -349,3 +351,14 @@ func test_body_off_the_belt_stays_put() -> void:
 	await _wait_for_body()
 	await wait_seconds(0.5)
 	assert_eq(body.position, Grid.grid_to_world(Vector2i(0, 0)))
+
+
+func test_body_follows_a_curve_in_the_middle_of_the_belt() -> void:
+	GameSettings.conveyor_player_push = 4.0
+	_build([">v.", ".v.", "..."])
+	_kill_at(Vector2i(0, 0), Vector2i(0, 1))
+	var body: CorpseEffect = _effects_of(CorpseEffect)[0]
+	await _wait_for_body()
+	await wait_seconds(1.2)
+	assert_eq(body._cell, Vector2i(1, 2), "round the curve, down and off the end")
+	assert_almost_eq(body.position.x, Grid.grid_to_world(Vector2i(1, 2)).x, 1.5, "still in the middle")

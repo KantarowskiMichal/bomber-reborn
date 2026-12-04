@@ -93,15 +93,22 @@ func _ride_conveyor(delta: float) -> void:
 		return
 	var speed := GameSettings.conveyor_player_push * Grid.TILE_SIZE
 	var direction := Vector2(_slide_direction)
-	var new_pos := position + direction * speed * delta
-	# Off the belt, or blocked ahead: settle in the middle of this tile.
-	var settle := belt == Vector2i.ZERO or not _can_slide_into(_cell + _slide_direction)
-	if settle:
-		var center := Grid.grid_to_world(_cell)
+	var center := Grid.grid_to_world(_cell)
+	var new_pos: Vector2
+	if belt == Vector2i.ZERO:
+		# Slid off the belt: settle in the middle of this tile.
+		new_pos = position + direction * speed * delta
 		if (new_pos - center).dot(direction) >= 0.0:
 			new_pos = center
-			if belt == Vector2i.ZERO:
-				_slide_direction = Vector2i.ZERO
+			_slide_direction = Vector2i.ZERO
+	else:
+		# Riding the belt, round curves too.
+		new_pos = _arena.move_along_conveyor(position, speed * delta)
+		if not _can_slide_into(_cell + _slide_direction):
+			# Blocked ahead: stop halfway across this tile.
+			var past := (new_pos - center).dot(direction)
+			if past > 0.0:
+				new_pos -= direction * past
 	position = new_pos
 	var new_cell := Grid.world_to_grid(position)
 	if new_cell != _cell:
