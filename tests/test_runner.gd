@@ -26,7 +26,7 @@ func _ready() -> void:
 		await _run_suite(TEST_DIR.path_join(file_name))
 
 	print("\n%d tests: %d passed, %d failed" % [_passed + _failed, _passed, _failed])
-	get_tree().quit(1 if _failed > 0 else 0)
+	Audio.quit_game(1 if _failed > 0 else 0)
 
 
 func _find_test_files(filter: String) -> Array[String]:

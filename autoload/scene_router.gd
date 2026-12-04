@@ -21,6 +21,7 @@ var _editor_as_copy := false
 
 
 func goto_main_menu() -> void:
+	Audio.play_ui(&"ui_back")
 	get_tree().paused = false
 	MatchState.end()
 	_change_scene(MAIN_MENU)
@@ -79,6 +80,9 @@ func take_editor_request() -> Dictionary:
 
 
 func _change_scene(path: String) -> void:
+	# Menus share one track; a Game starts its own music when the round does.
+	if path != GAME and path != TEST_GAME:
+		Audio.play_music(&"menu")
 	var err := get_tree().change_scene_to_file(path)
 	if err != OK:
 		Log.error("SceneRouter", "Could not open %s (error %d)" % [path, err])

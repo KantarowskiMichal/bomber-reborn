@@ -74,7 +74,9 @@ func _build_row(index: int) -> Control:
 	remove_button.text = "Remove"
 	remove_button.theme_type_variation = &"DangerButton"
 	remove_button.disabled = Lobby.player_count() <= Lobby.MIN_PLAYERS
-	remove_button.pressed.connect(Lobby.remove_player.bind(index))
+	remove_button.pressed.connect(func() -> void:
+		Audio.play_ui(&"ui_leave")
+		Lobby.remove_player(index))
 	remove_button.set_meta("focus_key", "remove_%d" % index)
 	row.add_child(remove_button)
 	return panel
@@ -157,7 +159,10 @@ func _update_footer() -> void:
 
 
 func _on_add_pressed() -> void:
-	if not Lobby.add_player():
+	if Lobby.add_player():
+		Audio.play_ui(&"ui_join")
+	else:
+		Audio.play_ui(&"ui_error")
 		_problem_label.text = "No free input device - plug in another controller."
 		_problem_label.show()
 

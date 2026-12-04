@@ -30,6 +30,18 @@ func test_default_rules_are_classic() -> void:
 	assert_eq(settings.movement_mode, GameSettingsScript.MovementMode.SNAP)
 
 
+func test_reset_keeps_volumes_and_level() -> void:
+	settings.master_volume = 30
+	settings.music_volume = 0
+	settings.custom_level_path = "res://levels/classic.json"
+	settings.bomb_fuse_time = 4.0
+	settings.reset_to_defaults()
+	assert_eq(settings.master_volume, 30)
+	assert_eq(settings.music_volume, 0)
+	assert_eq(settings.custom_level_path, "res://levels/classic.json")
+	assert_eq(settings.bomb_fuse_time, GameSettingsScript.DEFAULTS["bomb_fuse_time"])
+
+
 func test_save_and_load_round_trip() -> void:
 	settings.bomb_fuse_time = 3.5
 	settings.starting_has_kick = true

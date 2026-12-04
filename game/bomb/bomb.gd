@@ -184,6 +184,8 @@ func _continue_moving() -> void:
 
 	var next_pos := grid_pos + _move_direction
 	if not _arena.can_bomb_move_to(next_pos):
+		if is_moving:
+			Audio.play(&"bomb_stop")  # slid into something
 		stop_moving()
 		return
 
@@ -238,6 +240,7 @@ func _continue_flying() -> void:
 				and _arena.get_cell_type(after_bomb) != Arena.CellType.HARD_BLOCK
 			if not _is_arc_playing():
 				_play_arc(BOUNCE_HEIGHT, delay)  # the throw arc is over: hop over it
+			Audio.play(&"bomb_bounce")
 			_step_to(next_pos, delay)
 			if can_continue:
 				# Hop over this bomb - doesn't count towards the throw distance.
@@ -260,6 +263,7 @@ func _land() -> void:
 		if _arena.is_in_bounds(behind) and _arena.get_cell_type(behind) != Arena.CellType.HARD_BLOCK:
 			var delay := GameSettings.bomb_fly_delay
 			_play_arc(BOUNCE_HEIGHT, delay)
+			Audio.play(&"bomb_bounce")
 			_step_to(behind, delay)
 			_after(delay, _land)
 			return

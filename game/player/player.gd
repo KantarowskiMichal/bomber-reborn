@@ -73,6 +73,8 @@ var speed_bonus := 0.0
 ## walkable cell containing the player's center; the hitbox is only used for
 ## bumping into walls and bombs (and kicking bombs by running into them).
 var grid_pos := Vector2i.ZERO
+## False while the round hasn't started (countdown): no moving, no bombs.
+var controls_enabled := true
 ## Last movement direction, snapped to the grid - used as throw direction.
 var facing_direction := Vector2i.DOWN
 var is_alive := true
@@ -133,15 +135,16 @@ func _process(delta: float) -> void:
 	_tick_bomb_reloads(delta)
 	_tick_curse(delta)
 
-	if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
-		_handle_free_movement(delta)
-	else:
-		grid_move(_read_input_vector(), _read_pressed_direction())
+	if controls_enabled:
+		if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
+			_handle_free_movement(delta)
+		else:
+			grid_move(_read_input_vector(), _read_pressed_direction())
 
-	if _is_bomb_just_pressed():
-		use_bomb_action()
+		if _is_bomb_just_pressed():
+			use_bomb_action()
 
-	_handle_curse_effects(delta)
+		_handle_curse_effects(delta)
 
 	if GameSettings.movement_mode == GameSettings.MovementMode.SMOOTH:
 		_update_smooth_movement(delta)
@@ -235,11 +238,13 @@ func get_move_cooldown_left() -> float:
 	return _move_timer / _last_move_cooldown if _last_move_cooldown > 0.0 else 0.0
 
 
-func kill() -> void:
+## Out of the round. by_falling: fell into a hole (a different sound).
+func kill(by_falling := false) -> void:
 	if not is_alive:
 		return
 	is_alive = false
 	visible = false
+	Audio.play(&"player_fall" if by_falling else &"player_death")
 	Log.info(_tag(), "Killed!")
 	died.emit(self)
 
@@ -477,7 +482,7 @@ func _check_hole() -> bool:
 	if not arena.is_hole(grid_pos):
 		return false
 	Log.info(_tag(), "Fell into hole at %s" % grid_pos)
-	kill()  # out of the game right away; the fall is only an animation
+	kill(true)  # out of the game right away; the fall is only an animation
 	arena.add_fall_effect(FallEffect.for_player(self, grid_pos))
 	return true
 
@@ -681,6 +686,7 @@ func _tick_curse(delta: float) -> void:
 	_curse_timer -= delta
 	if _curse_timer <= 0:
 		Log.info(_tag(), "Curse expired: %s" % CurseType.keys()[active_curse])
+		Audio.play(&"curse_end")
 		active_curse = CurseType.NONE
 		_curse_timer = 0.0
 		_curse_bomb_timer = 0.0

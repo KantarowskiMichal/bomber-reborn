@@ -9,6 +9,9 @@ extends Node
 ##   2. add its default to DEFAULTS (this is what makes it saved/loaded/reset),
 ##   3. optionally expose it in ui/settings_menu/settings_menu.gd.
 
+## Emitted when master_volume, music_volume or sfx_volume changes.
+signal volume_changed
+
 const SETTINGS_PATH := "user://settings.cfg"
 const SECTION := "settings"
 
@@ -49,6 +52,8 @@ const DEFAULTS := {
 	"show_player_hud": true,
 	"player_hud_position": HudPosition.ABOVE_PLAYER,
 	"bomb_fuse_animation": true,
+	# Round start
+	"round_countdown": true,
 	# Round end
 	"draw_window": 1.0,
 	"draw_awards_points": false,
@@ -62,7 +67,15 @@ const DEFAULTS := {
 	"starting_has_throw": false,
 	# Level picked in the level browser for Quick Game ("" = procedural)
 	"custom_level_path": "",
+	# Audio, in percent
+	"master_volume": 80,
+	"music_volume": 60,
+	"sfx_volume": 80,
 }
+
+## Kept by reset_to_defaults(): choices and personal preferences rather
+## than gameplay tuning.
+const KEPT_ON_RESET: Array[String] = ["custom_level_path", "master_volume", "music_volume", "sfx_volume"]
 
 var movement_mode: MovementMode = DEFAULTS.movement_mode
 ## Diameter of the player's circular hitbox, in pixels.
@@ -130,6 +143,23 @@ var starting_has_throw: bool = DEFAULTS.starting_has_throw
 
 var custom_level_path: String = DEFAULTS.custom_level_path
 
+## Show a 3-2-1-GO countdown before each round; players wait for GO.
+var round_countdown: bool = DEFAULTS.round_countdown
+
+## Volumes in percent (0 = muted). Applied to the audio buses by the Audio autoload.
+var master_volume: int = DEFAULTS.master_volume:
+	set(value):
+		master_volume = value
+		volume_changed.emit()
+var music_volume: int = DEFAULTS.music_volume:
+	set(value):
+		music_volume = value
+		volume_changed.emit()
+var sfx_volume: int = DEFAULTS.sfx_volume:
+	set(value):
+		sfx_volume = value
+		volume_changed.emit()
+
 
 func _ready() -> void:
 	load_settings()
@@ -154,10 +184,11 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 	_migrate_step_time(cfg)
 
 
-## Restores gameplay settings. The selected level is kept - it's a choice, not a tuning value.
+## Restores gameplay settings. The selected level and the volumes are kept
+## (see KEPT_ON_RESET).
 func reset_to_defaults() -> void:
 	for key: String in DEFAULTS:
-		if key != "custom_level_path":
+		if key not in KEPT_ON_RESET:
 			set(key, DEFAULTS[key])
 
 

@@ -105,6 +105,12 @@ func setup(pos: Vector2i, powerup_type: Type = Type.EXTRA_BOMB) -> void:
 		_update_visuals()
 
 
+## Every type has its own pickup sound: "pickup_" + the type's name in lower
+## case, e.g. pickup_extra_bomb or pickup_curse_invert.
+static func pickup_sound(powerup_type: Type) -> StringName:
+	return StringName("pickup_" + Type.keys()[powerup_type].to_lower())
+
+
 func get_type_name() -> String:
 	return INFO[type]["name"]
 
@@ -121,6 +127,7 @@ func force_destroy() -> void:
 	if _is_destroyed or _is_collected:
 		return
 	_is_destroyed = true
+	Audio.play(&"powerup_burn")
 	destroyed.emit()
 	queue_free()
 
@@ -135,6 +142,7 @@ func try_collect(player: Player) -> bool:
 		return false
 	_is_collected = true
 	apply_effect(player)
+	Audio.play(pickup_sound(type))
 	Log.info(LOG_TAG, "%s collected by Player %d" % [get_type_name(), player.get_player_id()])
 	collected.emit()
 	queue_free()

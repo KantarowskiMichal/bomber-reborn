@@ -281,3 +281,38 @@ func test_huds_start_with_the_right_visibility() -> void:
 	var corners := _start()
 	assert_true(corners.get_node("PlayerPanels").visible)
 	assert_false(corners.players[0].get_node("Hud").visible, "no HUD above players")
+
+
+# --- Round start countdown -------------------------------------------------------
+
+func test_countdown_holds_players_until_go() -> void:
+	var game := _start()
+	assert_false(game.round_started)
+	for player in game.players:
+		assert_false(player.controls_enabled, "waiting for GO")
+	await wait_seconds(RoundCountdown.duration() + 0.1)
+	assert_true(game.round_started)
+	for player in game.players:
+		assert_true(player.controls_enabled)
+
+
+func test_pausing_pauses_the_countdown() -> void:
+	var game := _start()
+	game.get_node("PauseMenu").open()
+	await wait_seconds(RoundCountdown.duration() + 0.1)
+	assert_false(game.round_started, "still counting while paused")
+	game.get_node("PauseMenu").close()
+	await wait_seconds(RoundCountdown.duration() + 0.1)
+	assert_true(game.round_started)
+
+
+func test_no_countdown_when_turned_off() -> void:
+	GameSettings.round_countdown = false
+	var game := _start()
+	assert_true(game.round_started)
+	assert_true(game.players[0].controls_enabled)
+
+
+func test_test_arena_starts_right_away() -> void:
+	var game := _start(TestGameScene)
+	assert_true(game.round_started)

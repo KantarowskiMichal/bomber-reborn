@@ -71,6 +71,7 @@ func _on_cell_painted(cell: Vector2i, erase: bool, is_drag: bool) -> void:
 		return
 	_level.paint(cell, LevelData.Tile.EMPTY if erase else _selected_tile)
 	_canvas.queue_redraw()
+	Audio.play(&"editor_paint")
 
 
 func _on_apply_size() -> void:

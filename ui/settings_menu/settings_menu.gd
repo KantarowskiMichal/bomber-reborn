@@ -8,6 +8,11 @@ extends Control
 ##   neither                   -> on/off toggle
 
 const SECTIONS: Array[Dictionary] = [
+	{ "title": "Audio", "items": [
+		{ "key": "master_volume", "label": "Master volume (%)", "min": 0, "max": 100, "step": 5 },
+		{ "key": "music_volume", "label": "Music volume (%)", "min": 0, "max": 100, "step": 5 },
+		{ "key": "sfx_volume", "label": "Sound effects volume (%)", "min": 0, "max": 100, "step": 5 },
+	]},
 	{ "title": "Movement", "items": [
 		{ "key": "movement_mode", "label": "Movement mode",
 			"options": ["Snap (grid, instant)", "Smooth (grid, animated)", "Free (pixel movement)"] },
@@ -36,6 +41,9 @@ const SECTIONS: Array[Dictionary] = [
 		{ "key": "player_hud_position", "label": "Player HUD position",
 			"options": ["Above each player", "Screen corners"] },
 		{ "key": "bomb_fuse_animation", "label": "Animate bomb fuses (faster as they burn down)" },
+	]},
+	{ "title": "Round Start", "items": [
+		{ "key": "round_countdown", "label": "3-2-1-GO countdown before each round" },
 	]},
 	{ "title": "Round End", "items": [
 		{ "key": "draw_window", "label": "Draw window (s, 0 = random winner on ties)", "min": 0.0, "max": 3.0, "step": 0.1 },

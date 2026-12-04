@@ -21,7 +21,7 @@ func _ready() -> void:
 	_levels_button.pressed.connect(SceneRouter.goto_level_browser)
 	_settings_button.pressed.connect(SceneRouter.goto_settings)
 	_test_arena_button.pressed.connect(SceneRouter.start_test_arena)
-	_quit_button.pressed.connect(get_tree().quit)
+	_quit_button.pressed.connect(Audio.quit_game)
 	_clear_level_button.pressed.connect(_on_clear_level_pressed)
 
 	# The sandbox is a development tool - hide it in exported release builds.
@@ -32,6 +32,7 @@ func _ready() -> void:
 	_players_button.text = "Players  (%d)" % Lobby.player_count()
 	_refresh_level_info()
 	_play_match_button.grab_focus()
+	Audio.play_music(&"menu")  # the game starts here, without SceneRouter
 
 
 func _refresh_level_info() -> void:

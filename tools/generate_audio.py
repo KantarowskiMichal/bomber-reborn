@@ -1,0 +1,861 @@
+#!/usr/bin/env python3
+"""Generates every sound effect and music track in res://audio/.
+
+All sounds are synthesized here from scratch (oscillators, noise, envelopes,
+a small sequencer for the music), so they are original and free of any
+copyright. Re-run after changing something:
+
+    python3 tools/generate_audio.py            # everything
+    python3 tools/generate_audio.py explosion  # only sounds whose name contains "explosion"
+
+Sound effects are written as 16-bit mono WAV to audio/sfx/, music as Ogg
+Vorbis to audio/music/ (needs ffmpeg). Godot imports them on the next editor
+start, or with `godot --headless --import`.
+
+The names must match Audio.SOUNDS / Audio.MUSIC in autoload/audio.gd.
+"""
+
+import math
+import os
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+import wave
+
+SR = 44100
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "audio")
+SFX_DIR = os.path.join(ROOT, "sfx")
+MUSIC_DIR = os.path.join(ROOT, "music")
+
+
+# =============================================================================
+# BUILDING BLOCKS
+# =============================================================================
+
+def n_samples(seconds):
+    return max(1, int(seconds * SR))
+
+
+def _value(v, t):
+    """v is a number or a function of time (seconds) -> number."""
+    return v(t) if callable(v) else v
+
+
+def osc(freq, dur, wave_type="sine", duty=0.5, vibrato=0.0, vib_rate=6.0, seed=0):
+    """An oscillator. freq may be a function of time for sweeps."""
+    rng = random.Random(seed)
+    out = []
+    phase = 0.0
+    noise_val = 0.0
+    for i in range(n_samples(dur)):
+        t = i / SR
+        f = _value(freq, t)
+        if vibrato:
+            f *= 1.0 + vibrato * math.sin(2 * math.pi * vib_rate * t)
+        prev = phase
+        phase = (phase + f / SR) % 1.0
+        if wave_type == "sine":
+            s = math.sin(2 * math.pi * phase)
+        elif wave_type == "square":
+            s = 1.0 if phase < duty else -1.0
+        elif wave_type == "saw":
+            s = 2.0 * phase - 1.0
+        elif wave_type == "tri":
+            s = 4.0 * abs(phase - 0.5) - 1.0
+        elif wave_type == "noise":  # pitched noise: new random value each cycle
+            if phase < prev:
+                noise_val = rng.uniform(-1, 1)
+            s = noise_val
+        else:
+            raise ValueError(wave_type)
+        out.append(s)
+    return out
+
+
+def noise(dur, seed=0):
+    rng = random.Random(seed)
+    return [rng.uniform(-1, 1) for _ in range(n_samples(dur))]
+
+
+def env(sig, attack=0.005, decay=None, release=0.01, curve=1.0):
+    """Attack ramp, then either an exponential decay (time constant `decay`)
+    or a flat sustain, and a short release at the very end (no clicks)."""
+    n = len(sig)
+    a = n_samples(attack)
+    r = n_samples(release)
+    out = []
+    for i, s in enumerate(sig):
+        t = i / SR
+        g = 1.0
+        if i < a:
+            g = i / a
+        elif decay:
+            g = math.exp(-(t - attack) / decay)
+        if i > n - r:
+            g *= (n - i) / r
+        out.append(s * (g ** curve))
+    return out
+
+
+def shape(sig, fn):
+    """Multiplies by an arbitrary gain function of time."""
+    return [s * fn(i / SR) for i, s in enumerate(sig)]
+
+
+def lowpass(sig, cutoff):
+    """One-pole low-pass. cutoff (Hz) may be a function of time."""
+    out = []
+    y = 0.0
+    for i, s in enumerate(sig):
+        c = _value(cutoff, i / SR)
+        a = 1.0 - math.exp(-2 * math.pi * c / SR)
+        y += a * (s - y)
+        out.append(y)
+    return out
+
+
+def highpass(sig, cutoff):
+    low = lowpass(sig, cutoff)
+    return [s - l for s, l in zip(sig, low)]
+
+
+def bandpass(sig, low_hz, high_hz):
+    return lowpass(highpass(sig, low_hz), high_hz)
+
+
+def gain(sig, g):
+    return [s * g for s in sig]
+
+
+def mix(*parts):
+    """parts: (signal, start_seconds) or (signal, start_seconds, gain)."""
+    length = 0
+    for p in parts:
+        length = max(length, n_samples(p[1]) + len(p[0]))
+    out = [0.0] * length
+    for p in parts:
+        sig, start = p[0], n_samples(p[1]) if p[1] > 0 else 0
+        g = p[2] if len(p) > 2 else 1.0
+        for i, s in enumerate(sig):
+            out[start + i] += s * g
+    return out
+
+
+def soft_clip(sig, drive=1.0):
+    return [math.tanh(s * drive) for s in sig]
+
+
+def normalize(sig, peak=0.9):
+    m = max((abs(s) for s in sig), default=0.0)
+    return sig if m == 0 else [s * peak / m for s in sig]
+
+
+def sweep(f0, f1, dur, curve="exp"):
+    """Frequency going from f0 to f1 over dur seconds."""
+    if curve == "exp":
+        return lambda t: f0 * (f1 / f0) ** min(t / dur, 1.0)
+    return lambda t: f0 + (f1 - f0) * min(t / dur, 1.0)
+
+
+def note(name):
+    """'A4' / 'C#5' / 'Bb3' -> frequency."""
+    names = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+    semis = names[name[0]]
+    rest = name[1:]
+    if rest[0] == "#":
+        semis += 1
+        rest = rest[1:]
+    elif rest[0] == "b":
+        semis -= 1
+        rest = rest[1:]
+    midi = 12 * (int(rest) + 1) + semis
+    return midi_freq(midi)
+
+
+def midi_freq(midi):
+    return 440.0 * 2 ** ((midi - 69) / 12)
+
+
+def tone(freq, dur, wave_type="square", duty=0.5, decay=None, attack=0.004, vibrato=0.0):
+    return env(osc(freq, dur, wave_type, duty, vibrato), attack=attack, decay=decay)
+
+
+def blip_seq(notes, step, dur=None, wave_type="square", duty=0.5, decay=0.08, vol=1.0):
+    """Short notes one after another (arpeggios, jingles)."""
+    parts = []
+    for i, n in enumerate(notes):
+        if n is None:
+            continue
+        f = note(n) if isinstance(n, str) else n
+        parts.append((tone(f, dur or step * 1.5, wave_type, duty, decay), i * step, vol))
+    return mix(*parts)
+
+
+def write_wav(path, sig, rate=SR):
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"".join(struct.pack("<h", int(max(-1.0, min(1.0, s)) * 32767)) for s in sig))
+
+
+# =============================================================================
+# SOUND EFFECTS
+# =============================================================================
+# Each function returns one signal. Lists of seeds make variations
+# (name_1.wav, name_2.wav, ...), picked at random by the game.
+
+# --- Round start -------------------------------------------------------------
+
+def countdown_tick():
+    body = mix((tone(note("A5"), 0.22, "square", 0.25, decay=0.07), 0, 0.5),
+               (tone(note("A5"), 0.22, "sine", decay=0.09), 0, 0.8))
+    return normalize(body, 0.75)
+
+
+def countdown_go():
+    # The same beep an octave up, held, with a bright chord under it.
+    lead = env(osc(note("A6"), 0.7, "square", 0.25, vibrato=0.006), attack=0.005, decay=0.35)
+    chord = mix((tone(note("A5"), 0.7, "sine", decay=0.3), 0),
+                (tone(note("C#6"), 0.7, "sine", decay=0.3), 0),
+                (tone(note("E6"), 0.7, "sine", decay=0.3), 0))
+    return normalize(mix((lead, 0, 0.45), (chord, 0, 0.5)), 0.85)
+
+
+# --- Bombs -------------------------------------------------------------------
+
+def bomb_place(seed):
+    rng = random.Random(seed)
+    f = 170 * rng.uniform(0.9, 1.1)
+    thud = env(osc(sweep(f, 55, 0.12), 0.16, "sine"), attack=0.002, decay=0.05)
+    click = env(lowpass(noise(0.03, seed), 3000), attack=0.001, decay=0.008)
+    return normalize(mix((thud, 0), (click, 0, 0.5)), 0.7)
+
+
+def bomb_kick():
+    body = env(osc(sweep(260, 90, 0.08), 0.14, "sine"), attack=0.001, decay=0.045)
+    smack = env(bandpass(noise(0.06, 3), 400, 4000), attack=0.001, decay=0.015)
+    slide = shape(bandpass(noise(0.25, 4), 300, 1200), lambda t: 0.25 * math.exp(-t / 0.08))
+    return normalize(soft_clip(mix((body, 0), (smack, 0, 0.8), (slide, 0.02)), 1.5), 0.85)
+
+
+def bomb_stop():
+    knock = env(osc(sweep(420, 260, 0.05), 0.1, "sine"), attack=0.001, decay=0.025)
+    wood = env(bandpass(noise(0.05, 7), 600, 2500), attack=0.001, decay=0.01)
+    return normalize(mix((knock, 0), (wood, 0, 0.6)), 0.6)
+
+
+def bomb_throw():
+    dur = 0.32
+    swish = shape(noise(dur, 11), lambda t: math.sin(math.pi * t / dur) ** 2)
+    swish = lowpass(highpass(swish, sweep(500, 1600, dur)), sweep(1500, 4500, dur))
+    grunt = env(osc(sweep(200, 140, 0.08), 0.1, "tri"), attack=0.002, decay=0.03)
+    return normalize(mix((swish, 0), (grunt, 0, 0.35)), 0.75)
+
+
+def bomb_deflect():
+    # A sharp "bat hit": hard transient, metallic ring, then a quick whoosh.
+    crack = env(highpass(noise(0.04, 21), 1500), attack=0.0005, decay=0.006)
+    thump = env(osc(sweep(400, 120, 0.05), 0.08, "sine"), attack=0.0005, decay=0.02)
+    ring = mix((tone(1320, 0.35, "sine", decay=0.1), 0),
+               (tone(1980, 0.35, "sine", decay=0.07), 0, 0.6),
+               (tone(2770, 0.3, "sine", decay=0.05), 0, 0.4))
+    dur = 0.22
+    whoosh = shape(noise(dur, 22), lambda t: math.sin(math.pi * t / dur))
+    whoosh = lowpass(highpass(whoosh, sweep(900, 2500, dur)), 6000)
+    return normalize(mix((crack, 0), (thump, 0, 0.9), (ring, 0.002, 0.5), (whoosh, 0.03, 0.35)), 0.9)
+
+
+def bomb_bounce():
+    return normalize(env(osc(sweep(700, 1050, 0.05), 0.1, "tri"), attack=0.002, decay=0.03), 0.5)
+
+
+def bomb_land():
+    thud = env(osc(sweep(140, 45, 0.15), 0.22, "sine"), attack=0.002, decay=0.07)
+    dust = env(lowpass(noise(0.12, 31), 1800), attack=0.002, decay=0.03)
+    return normalize(soft_clip(mix((thud, 0), (dust, 0, 0.6)), 1.3), 0.8)
+
+
+def fall_whistle(f0, f1, dur, seed):
+    whistle = osc(sweep(f0, f1, dur), dur, "sine", vibrato=0.01, vib_rate=9)
+    whistle = shape(whistle, lambda t: min(t / 0.03, 1.0) * (1 - t / dur) ** 1.5)
+    air = shape(bandpass(noise(dur, seed), 800, 3000), lambda t: 0.15 * (1 - t / dur))
+    return normalize(mix((whistle, 0), (air, 0)), 0.6)
+
+
+def bomb_fall():
+    return fall_whistle(1600, 500, 0.6, 41)
+
+
+def explosion(seed):
+    rng = random.Random(seed)
+    dur = 1.1
+    rumble = lowpass(noise(dur, seed), lambda t: 200 + 3500 * math.exp(-t / 0.08))
+    rumble = shape(rumble, lambda t: min(t / 0.004, 1.0) * math.exp(-t / 0.28))
+    sub = env(osc(sweep(90 * rng.uniform(0.9, 1.1), 28, 0.5), dur, "sine"), attack=0.002, decay=0.22)
+    crack = env(highpass(noise(0.08, seed + 1), 2000), attack=0.0005, decay=0.012)
+    debris = shape(bandpass(noise(dur, seed + 2), 1500, 5000),
+                   lambda t: 0.12 * math.exp(-t / 0.35))
+    out = mix((rumble, 0, 1.0), (sub, 0, 0.9), (crack, 0, 0.5), (debris, 0.05, 0.6))
+    return normalize(soft_clip(out, 2.2), 0.95)
+
+
+def explosion_chain(seed):
+    """Layered over a chain reaction: deeper, longer and rolling, like thunder.
+    The game plays it louder and lower the more bombs join the chain."""
+    rng = random.Random(seed)
+    dur = 1.9
+    sub = env(osc(sweep(70 * rng.uniform(0.9, 1.1), 20, 0.9), dur, "sine"), attack=0.003, decay=0.45)
+    rumble = lowpass(noise(dur, seed), lambda t: 120 + 1800 * math.exp(-t / 0.15))
+    rumble = shape(rumble, lambda t: min(t / 0.01, 1.0) * math.exp(-t / 0.55))
+    # Rolling: a few more bursts as the blast carries on.
+    rolls = []
+    for i in range(3):
+        start = 0.09 + i * rng.uniform(0.08, 0.14)
+        burst = lowpass(noise(0.7, seed + 10 + i), lambda t: 150 + 1200 * math.exp(-t / 0.1))
+        rolls.append((shape(burst, lambda t: min(t / 0.005, 1.0) * math.exp(-t / 0.22)), start, 0.6 - i * 0.12))
+    out = mix((sub, 0, 1.0), (rumble, 0, 0.9), *rolls)
+    return normalize(soft_clip(out, 2.5), 0.95)
+
+
+# --- Arena -------------------------------------------------------------------
+
+def block_break(seed):
+    rng = random.Random(seed)
+    parts = [(env(osc(sweep(220, 80, 0.12), 0.15, "sine"), attack=0.001, decay=0.04), 0, 0.6)]
+    # Crumbling: a spray of small cracks and bits.
+    for _ in range(14):
+        start = rng.uniform(0, 0.22) ** 1.5
+        grain = env(bandpass(noise(0.05, rng.randrange(10000)), rng.uniform(400, 1200), rng.uniform(2500, 6000)),
+                    attack=0.0005, decay=rng.uniform(0.006, 0.02))
+        parts.append((grain, start, rng.uniform(0.3, 0.8)))
+    return normalize(mix(*parts), 0.65)
+
+
+def powerup_burn():
+    dur = 0.35
+    sizzle = shape(highpass(noise(dur, 51), 3000), lambda t: math.exp(-t / 0.12))
+    pop = env(osc(sweep(900, 300, 0.06), 0.08, "square", 0.3), attack=0.001, decay=0.02)
+    return normalize(mix((sizzle, 0, 0.7), (pop, 0, 0.4)), 0.55)
+
+
+# --- Power-ups: bright and rising, each with its own character ---------------
+
+def _sparkle(seed, start=0.0):
+    rng = random.Random(seed)
+    parts = []
+    for i in range(6):
+        f = midi_freq(rng.choice([84, 88, 91, 96, 100]))
+        parts.append((tone(f, 0.12, "sine", decay=0.03), start + i * 0.035, 0.25))
+    return mix(*parts)
+
+
+def pickup_extra_bomb():
+    # Two "pops" and a chime: one more bomb.
+    pops = mix((tone(note("C5"), 0.1, "square", 0.5, decay=0.03), 0),
+               (tone(note("G5"), 0.14, "square", 0.5, decay=0.05), 0.08))
+    return normalize(mix((pops, 0, 0.5), (_sparkle(61, 0.14), 0)), 0.8)
+
+
+def pickup_fire_range():
+    # Rising arpeggio with a burst of flame noise under it.
+    arp = blip_seq(["C5", "E5", "G5", "C6", "E6"], 0.045, wave_type="saw", decay=0.06)
+    flame = shape(bandpass(noise(0.35, 62), 600, 3000), lambda t: math.sin(math.pi * min(t / 0.35, 1)) * 0.5)
+    return normalize(mix((lowpass(arp, 5000), 0, 0.6), (flame, 0, 0.5)), 0.8)
+
+
+def pickup_speed():
+    # A quick "zip" upwards.
+    zip_ = env(osc(sweep(300, 2400, 0.18), 0.22, "square", 0.25), attack=0.002, decay=0.12)
+    return normalize(mix((lowpass(zip_, 6000), 0, 0.6), (_sparkle(63, 0.12), 0)), 0.8)
+
+
+def pickup_kick():
+    # A boot thump and a two-note "ta-da".
+    thump = env(osc(sweep(220, 70, 0.08), 0.12, "sine"), attack=0.001, decay=0.04)
+    tada = blip_seq(["G5", "C6"], 0.08, wave_type="square", duty=0.25, decay=0.1)
+    return normalize(mix((thump, 0, 0.9), (tada, 0.06, 0.45)), 0.8)
+
+
+def pickup_throw():
+    # Whoosh up and over, landing on a chime.
+    dur = 0.25
+    whoosh = shape(noise(dur, 64), lambda t: math.sin(math.pi * t / dur))
+    whoosh = lowpass(highpass(whoosh, sweep(400, 2000, dur)), 5000)
+    chime = blip_seq(["E5", "A5", "E6"], 0.06, wave_type="tri", decay=0.12)
+    return normalize(mix((whoosh, 0, 0.6), (chime, 0.1, 0.8)), 0.8)
+
+
+# --- Curses: all share a low, dissonant drone, then show what they do --------
+
+def _curse_drone(dur, seed):
+    a = osc(note("C3"), dur, "saw")
+    b = osc(note("C#3"), dur, "saw")  # a minor second apart: it beats and grinds
+    drone = lowpass([x + y for x, y in zip(a, b)], 700)
+    return shape(drone, lambda t: min(t / 0.03, 1.0) * math.exp(-t / (dur * 0.45)) * 0.35)
+
+
+def pickup_curse_speed():
+    # A frantic trill that keeps speeding up and climbing: out of control.
+    parts = []
+    t = 0.0
+    step = 0.07
+    i = 0
+    while t < 0.75:
+        f = midi_freq(72 + (i % 2) * 1 + i * 0.6)  # semitone trill, drifting up
+        parts.append((tone(f, step * 1.3, "square", 0.5, decay=step * 0.6), t, 0.32))
+        t += step
+        step = max(0.018, step * 0.86)
+        i += 1
+    return normalize(mix((_curse_drone(0.9, 71), 0), *parts), 0.8)
+
+
+def pickup_curse_invert():
+    # A woozy phrase that goes down when you'd expect up, with wobbly pitch:
+    # everything turned around.
+    dur = 0.85
+    wobble = osc(lambda t: note("E5") * 2 ** (-(t / dur) * 1.0) * (1 + 0.04 * math.sin(2 * math.pi * 5 * t)),
+                 dur, "tri")
+    wobble = shape(wobble, lambda t: min(t / 0.02, 1.0) * (1 - t / dur))
+    flip = blip_seq(["B4", "F4", "B3"], 0.12, wave_type="square", duty=0.25, decay=0.08)  # tritones down
+    return normalize(mix((_curse_drone(dur, 72), 0), (wobble, 0, 0.45), (flip, 0.05, 0.3)), 0.8)
+
+
+def pickup_curse_bombs():
+    # A clock ticking faster and faster, then a low "uh-oh".
+    parts = []
+    t = 0.0
+    step = 0.11
+    while t < 0.55:
+        tick = env(highpass(noise(0.02, int(t * 1000)), 2500), attack=0.0005, decay=0.004)
+        parts.append((mix((tick, 0), (tone(2000, 0.03, "sine", decay=0.008), 0, 0.4)), t, 0.7))
+        t += step
+        step = max(0.03, step * 0.8)
+    uh_oh = mix((tone(note("E4"), 0.18, "square", 0.3, decay=0.12), 0),
+                (tone(note("Bb3"), 0.35, "square", 0.3, decay=0.2), 0.16))
+    return normalize(mix((_curse_drone(1.0, 73), 0), *parts, (lowpass(uh_oh, 2500), 0.55, 0.4)), 0.8)
+
+
+def curse_end():
+    # A soft "poof" and a little release upwards: free again.
+    poof = shape(lowpass(noise(0.3, 81), sweep(3000, 400, 0.3)), lambda t: min(t / 0.01, 1) * math.exp(-t / 0.08))
+    up = blip_seq(["G4", "C5"], 0.07, wave_type="tri", decay=0.08)
+    return normalize(mix((poof, 0, 0.7), (up, 0.04, 0.5)), 0.6)
+
+
+# --- Players -----------------------------------------------------------------
+
+def player_death():
+    # A falling "wah" with a wobble, after a hit.
+    dur = 0.7
+    wah = osc(sweep(700, 110, dur), dur, "saw", vibrato=0.05, vib_rate=11)
+    wah = lowpass(wah, lambda t: 3500 * math.exp(-t / 0.4) + 300)
+    wah = shape(wah, lambda t: min(t / 0.01, 1) * (1 - t / dur) ** 1.2)
+    hit = env(lowpass(noise(0.1, 91), 2500), attack=0.001, decay=0.025)
+    return normalize(soft_clip(mix((hit, 0, 0.8), (wah, 0.02, 0.7)), 1.4), 0.85)
+
+
+def player_fall():
+    """Matches FallEffect: 0.1 s slide, 0.35 s teetering on the edge (flailing
+    about 6 times a second), then a 0.75 s plunge that speeds up and fades
+    into the dark."""
+    teeter_start, fall_start, end = 0.1, 0.45, 1.2
+
+    # Teetering: a strained, trembling squeal that wobbles with the flailing,
+    # with feet scrabbling at the edge.
+    teeter_dur = fall_start - 0.02
+    squeal = osc(lambda t: 950 * (1 + 0.15 * t) * (1 + 0.07 * math.sin(2 * math.pi * 15 * t)),
+                 teeter_dur, "saw")
+    squeal = bandpass(squeal, 700, 3500)
+    squeal = shape(squeal, lambda t: min(t / 0.03, 1.0) * (0.55 + 0.45 * math.sin(2 * math.pi * 6.4 * t)))
+    scrabble = []
+    for i in range(5):
+        scuff = env(bandpass(noise(0.05, 920 + i), 1200, 5000), attack=0.001, decay=0.012)
+        scrabble.append((scuff, teeter_start + i * 0.075, 0.5))
+
+    # The plunge: whistle and a panicked "aaah", both dropping faster and
+    # faster (like the animation) with a wild, widening vibrato.
+    fall_dur = end - fall_start
+    def drop(f0, f1):
+        return lambda t: f0 * (f1 / f0) ** ((t / fall_dur) ** 2)
+    def wild(base):
+        return lambda t: base(t) * (1 + (0.03 + 0.06 * t / fall_dur) * math.sin(2 * math.pi * 13 * t))
+    whistle = osc(wild(drop(1500, 180)), fall_dur, "sine")
+    scream = osc(wild(drop(620, 110)), fall_dur, "saw")
+    scream = bandpass(scream, 500, 2200)
+    # Fading away down the hole: quieter and duller towards the end.
+    away = lambda t: min(t / 0.01, 1.0) * (1 - t / fall_dur) ** 1.3
+    whistle = shape(lowpass(whistle, lambda t: 6000 - 4800 * t / fall_dur), away)
+    scream = shape(lowpass(scream, lambda t: 3500 - 2700 * t / fall_dur), away)
+    # A gasp right as they tip over.
+    gasp = shape(bandpass(noise(0.12, 930), 900, 4000), lambda t: math.sin(math.pi * t / 0.12))
+
+    return normalize(soft_clip(mix(
+        (squeal, 0.02, 0.35), *scrabble,
+        (gasp, fall_start - 0.06, 0.5),
+        (whistle, fall_start, 0.6), (scream, fall_start, 0.55),
+    ), 1.3), 0.85)
+
+
+# --- Round results -----------------------------------------------------------
+
+def _chord(notes, dur, wave_type="square", duty=0.25, decay=0.4, vol=0.25):
+    return mix(*[(tone(note(n), dur, wave_type, duty, decay), 0, vol) for n in notes])
+
+
+def round_win():
+    melody = blip_seq(["C5", "E5", "G5", "C6"], 0.11, wave_type="square", duty=0.25, decay=0.12)
+    bass = blip_seq(["C3", None, "G3", None], 0.11, wave_type="tri", decay=0.15)
+    final = _chord(["C5", "E5", "G5", "C6"], 0.9, decay=0.35)
+    return normalize(mix((melody, 0, 0.5), (bass, 0, 0.6), (final, 0.44), (tone(note("C3"), 0.9, "tri", decay=0.4), 0.44, 0.6)), 0.85)
+
+
+def round_draw():
+    # Two even notes and an unresolved (suspended) chord: nobody won.
+    melody = blip_seq(["G4", "G4", None, "D5"], 0.13, wave_type="square", duty=0.25, decay=0.1)
+    final = _chord(["G4", "C5", "D5"], 0.9, decay=0.35)
+    return normalize(mix((melody, 0, 0.5), (final, 0.4), (tone(note("G2"), 0.9, "tri", decay=0.4), 0.4, 0.6)), 0.8)
+
+
+def match_win():
+    # A fanfare: triplet pickup, a climb, and a big held chord.
+    step = 0.1
+    mel = ["G4", "G4", "G4", "C5", None, "G4", "C5", "E5", "G5", None, "E5", "G5"]
+    melody = blip_seq(mel, step, wave_type="square", duty=0.25, decay=0.14)
+    bass = blip_seq(["C3", None, None, "C3", None, "G2", "C3", None, "E3", None, "G3", None], step, wave_type="tri", decay=0.2)
+    drums = mix(*[(env(lowpass(noise(0.08, i), 1500), attack=0.001, decay=0.03), i * step * 2, 0.4) for i in range(6)])
+    final = _chord(["C5", "E5", "G5", "C6", "E6"], 1.6, decay=0.6, vol=0.22)
+    shimmer = osc(note("C6"), 1.6, "sine", vibrato=0.008)
+    shimmer = shape(shimmer, lambda t: 0.25 * math.exp(-t / 0.7))
+    roll = shape(lowpass(noise(0.4, 99), 2500), lambda t: 0.3 * (t / 0.4))
+    end = len(mel) * step
+    return normalize(mix((melody, 0, 0.5), (bass, 0, 0.6), (drums, 0), (roll, end - 0.4),
+                         (final, end), (shimmer, end), (tone(note("C3"), 1.6, "tri", decay=0.6), end, 0.6)), 0.9)
+
+
+# --- Menus and pause ---------------------------------------------------------
+
+def ui_move():
+    return normalize(env(osc(1400, 0.035, "square", 0.25), attack=0.001, decay=0.01), 0.25)
+
+
+def ui_confirm():
+    return normalize(blip_seq([note("E5") * 1.0, note("B5")], 0.05, wave_type="square", duty=0.25, decay=0.04), 0.4)
+
+
+def ui_back():
+    return normalize(blip_seq([note("B5"), note("E5")], 0.05, wave_type="square", duty=0.25, decay=0.04), 0.35)
+
+
+def ui_toggle():
+    click = env(osc(sweep(1800, 900, 0.02), 0.04, "square", 0.5), attack=0.0005, decay=0.008)
+    return normalize(click, 0.35)
+
+
+def ui_slider():
+    return normalize(env(osc(2200, 0.02, "sine"), attack=0.0005, decay=0.006), 0.3)
+
+
+def ui_error():
+    buzz = mix((tone(note("E3"), 0.09, "square", 0.5, decay=0.06), 0),
+               (tone(note("E3"), 0.14, "square", 0.5, decay=0.08), 0.12))
+    return normalize(lowpass(buzz, 2000), 0.45)
+
+
+def ui_join():
+    return normalize(blip_seq(["C5", "E5", "G5"], 0.05, wave_type="square", duty=0.25, decay=0.05), 0.45)
+
+
+def ui_leave():
+    return normalize(blip_seq(["G5", "E5", "C5"], 0.05, wave_type="square", duty=0.25, decay=0.05), 0.4)
+
+
+def pause_open():
+    return normalize(mix((blip_seq(["E5", "C5"], 0.07, wave_type="tri", decay=0.08), 0),
+                         (lowpass(noise(0.15, 5), sweep(4000, 500, 0.15)), 0, 0.08)), 0.45)
+
+
+def pause_close():
+    return normalize(blip_seq(["C5", "E5"], 0.07, wave_type="tri", decay=0.08), 0.45)
+
+
+def editor_paint():
+    return normalize(env(osc(sweep(900, 500, 0.02), 0.04, "sine"), attack=0.0005, decay=0.01), 0.3)
+
+
+# name -> function, or (function, [seeds]) for variations.
+SFX = {
+    "countdown_tick": countdown_tick,
+    "countdown_go": countdown_go,
+    "bomb_place": (bomb_place, [1, 2, 3]),
+    "bomb_kick": bomb_kick,
+    "bomb_stop": bomb_stop,
+    "bomb_throw": bomb_throw,
+    "bomb_deflect": bomb_deflect,
+    "bomb_bounce": bomb_bounce,
+    "bomb_land": bomb_land,
+    "bomb_fall": bomb_fall,
+    "explosion": (explosion, [101, 202, 303]),
+    "explosion_chain": (explosion_chain, [404, 505]),
+    "block_break": (block_break, [11, 12, 13]),
+    "powerup_burn": powerup_burn,
+    "pickup_extra_bomb": pickup_extra_bomb,
+    "pickup_fire_range": pickup_fire_range,
+    "pickup_speed": pickup_speed,
+    "pickup_kick": pickup_kick,
+    "pickup_throw": pickup_throw,
+    "pickup_curse_speed": pickup_curse_speed,
+    "pickup_curse_invert": pickup_curse_invert,
+    "pickup_curse_bombs": pickup_curse_bombs,
+    "curse_end": curse_end,
+    "player_death": player_death,
+    "player_fall": player_fall,
+    "round_win": round_win,
+    "round_draw": round_draw,
+    "match_win": match_win,
+    "ui_move": ui_move,
+    "ui_confirm": ui_confirm,
+    "ui_back": ui_back,
+    "ui_toggle": ui_toggle,
+    "ui_slider": ui_slider,
+    "ui_error": ui_error,
+    "ui_join": ui_join,
+    "ui_leave": ui_leave,
+    "pause_open": pause_open,
+    "pause_close": pause_close,
+    "editor_paint": editor_paint,
+}
+
+
+# =============================================================================
+# MUSIC
+# =============================================================================
+# A tiny chiptune sequencer: a song is a chord progression plus a few
+# instrument patterns on a 16th-note grid. Notes that ring past the end wrap
+# around to the start, so the track loops seamlessly.
+
+MUSIC_SR = 32000
+
+CHORDS = {  # root + chord tones as semitones above the root
+    "maj": [0, 4, 7], "min": [0, 3, 7],
+}
+
+
+def _parse_chord(name):
+    """'Am' -> (57, [0, 3, 7]) with the root in octave 3."""
+    root = name[0]
+    rest = name[1:]
+    if rest.startswith("#") or rest.startswith("b"):
+        root += rest[0]
+        rest = rest[1:]
+    quality = "min" if rest == "m" else "maj"
+    midi = round(12 * math.log2(note(root + "3") / 440.0) + 69)
+    return midi, CHORDS[quality]
+
+
+class Song:
+    def __init__(self, bpm, bars, sr=MUSIC_SR):
+        self.sr = sr
+        self.step = 60.0 / bpm / 4  # a 16th note
+        self.length = int(round(bars * 16 * self.step * sr))
+        self.buf = [0.0] * self.length
+
+    def add(self, sig, step_index, vol=1.0):
+        start = int(round(step_index * self.step * self.sr))
+        n = self.length
+        for i, s in enumerate(sig):
+            self.buf[(start + i) % n] += s * vol
+
+
+def _render(fn, sr):
+    """Runs a synth function at the music sample rate."""
+    global SR
+    saved = SR
+    SR = sr
+    try:
+        return fn()
+    finally:
+        SR = saved
+
+
+def _kick():
+    return env(osc(sweep(150, 45, 0.09), 0.2, "sine"), attack=0.001, decay=0.06)
+
+
+def _snare(seed=0):
+    return mix((env(bandpass(noise(0.18, seed), 900, 7000), attack=0.001, decay=0.05), 0, 0.8),
+               (env(osc(sweep(260, 180, 0.04), 0.08, "tri"), attack=0.001, decay=0.03), 0, 0.5))
+
+
+def _hat(seed=0, open_=False):
+    return env(highpass(noise(0.12 if open_ else 0.04, seed), 7000), attack=0.0005, decay=0.04 if open_ else 0.01)
+
+
+def _melody(rng, chords, scale_root, scale, rhythm_bank, low, high):
+    """A phrase over `chords` (one per bar): returns [(step, midi, length)]."""
+    notes = []
+    prev = None
+    for bar, chord in enumerate(chords):
+        root, tones = _parse_chord(chord)
+        chord_pcs = {(root + t) % 12 for t in tones}
+        rhythm = rng.choice(rhythm_bank)
+        for k, (pos, length) in enumerate(rhythm):
+            strong = pos % 4 == 0
+            candidates = [m for m in range(low, high + 1)
+                          if (m - scale_root) % 12 in scale and (not strong or m % 12 in chord_pcs)]
+            if prev is None:
+                choice = rng.choice([m for m in candidates if m % 12 == root % 12] or candidates)
+            else:
+                near = sorted(candidates, key=lambda m: abs(m - prev) + rng.random() * 3)
+                choice = near[0] if rng.random() < 0.55 else rng.choice(near[:4])
+            notes.append((bar * 16 + pos, choice, length))
+            prev = choice
+    return notes
+
+
+MAJOR = {0, 2, 4, 5, 7, 9, 11}
+MINOR = {0, 2, 3, 5, 7, 8, 10}
+
+
+def make_song(bpm, progression, scale_root, scale, seed, style):
+    """progression: 4 chords, played 4 times (16 bars) as A A' B A."""
+    rng = random.Random(seed)
+    sr = MUSIC_SR
+    song = Song(bpm, 16, sr)
+    step = song.step
+    bars = progression * 4
+
+    calm = style == "calm"
+    rhythms = [
+        [(0, 4), (4, 2), (6, 2), (8, 4), (12, 4)],
+        [(0, 3), (3, 3), (6, 2), (8, 6), (14, 2)],
+        [(0, 2), (2, 2), (4, 4), (10, 2), (12, 4)],
+        [(0, 6), (6, 2), (8, 2), (10, 2), (12, 4)],
+    ] if not calm else [
+        [(0, 6), (6, 2), (8, 8)],
+        [(0, 4), (4, 4), (8, 6), (14, 2)],
+        [(0, 8), (8, 4), (12, 4)],
+    ]
+    phrase_a = _melody(rng, progression, scale_root, scale, rhythms, scale_root + 12, scale_root + 26)
+    phrase_b = _melody(rng, progression, scale_root, scale, rhythms, scale_root + 14, scale_root + 29)
+    melody = []
+    for start_bar, phrase in [(0, phrase_a), (4, phrase_a), (8, phrase_b), (12, phrase_a)]:
+        for s, m, length in phrase:
+            melody.append((start_bar * 16 + s, m, length))
+    # A' ends differently: hold the root for the last bar of the second phrase.
+    melody = [n for n in melody if not (7 * 16 <= n[0] < 8 * 16)]
+    melody.append((7 * 16, scale_root + 12, 14))
+    # And the very end leads back to the start.
+    melody = [n for n in melody if not (15 * 16 + 8 <= n[0] < 16 * 16)]
+    melody.append((15 * 16 + 8, scale_root + 19, 4))
+    melody.append((15 * 16 + 12, scale_root + 14, 4))
+
+    cache = {}
+
+    def cached(key, fn):
+        if key not in cache:
+            cache[key] = _render(fn, sr)
+        return cache[key]
+
+    # Lead
+    lead_wave, lead_duty, lead_vol = ("tri", 0.5, 0.32) if calm else ("square", 0.25, 0.16)
+    for s, m, length in melody:
+        dur = length * step
+        sig = cached(("lead", m, length), lambda m=m, dur=dur: env(
+            osc(midi_freq(m), dur + 0.05, lead_wave, lead_duty, vibrato=0.004, vib_rate=5.5),
+            attack=0.006, decay=max(dur * 0.9, 0.12), release=0.03))
+        song.add(sig, s, lead_vol)
+        if not calm:  # a quiet echo, an 8th later
+            song.add(sig, s + 3, lead_vol * 0.3)
+
+    # Bass and arpeggio
+    for bar, chord in enumerate(bars):
+        root, tones = _parse_chord(chord)
+        bass_root = root - 12
+        if calm:
+            pattern = [(0, bass_root, 6), (6, bass_root + 7, 2), (8, bass_root, 6), (14, bass_root + 12, 2)]
+        else:
+            pattern = [(i * 2, bass_root + (12 if i % 2 else 0), 2) for i in range(8)]
+        for pos, m, length in pattern:
+            dur = length * step
+            sig = cached(("bass", m, length), lambda m=m, dur=dur: lowpass(env(
+                osc(midi_freq(m), dur, "tri" if calm else "square", 0.5), attack=0.003,
+                decay=dur * 0.8, release=0.02), 1800))
+            song.add(sig, bar * 16 + pos, 0.35 if calm else 0.2)
+
+        arp_notes = [root + 12 + t for t in tones] + [root + 24]
+        arp_every = 2 if calm else 1
+        for i in range(0, 16, arp_every):
+            m = arp_notes[(i // arp_every) % len(arp_notes)]
+            sig = cached(("arp", m), lambda m=m: env(
+                osc(midi_freq(m), step * 1.2, "square", 0.125), attack=0.002, decay=step * 0.5))
+            song.add(sig, bar * 16 + i, 0.05 if calm else 0.06)
+
+        # Drums
+        if calm:
+            for pos in (0, 8):
+                song.add(cached("kick", _kick), bar * 16 + pos, 0.35)
+            for pos in range(2, 16, 4):
+                song.add(cached(("hat", pos), lambda pos=pos: _hat(pos)), bar * 16 + pos, 0.1)
+        else:
+            for pos in (0, 6, 8, 10) if bar % 4 == 3 else (0, 8, 10):
+                song.add(cached("kick", _kick), bar * 16 + pos, 0.55)
+            for pos in (4, 12):
+                song.add(cached(("snare", pos), lambda pos=pos: _snare(pos)), bar * 16 + pos, 0.32)
+            for pos in range(0, 16, 2):
+                song.add(cached(("hat", pos % 4), lambda pos=pos: _hat(pos, open_=pos % 4 == 2)),
+                         bar * 16 + pos, 0.07 if pos % 4 == 0 else 0.1)
+            if bar % 4 == 3:  # fill into the next phrase
+                for pos in (13, 14, 15):
+                    song.add(cached(("snare", pos), lambda pos=pos: _snare(pos)), bar * 16 + pos, 0.22)
+
+    return normalize(soft_clip(song.buf, 1.2), 0.8)
+
+
+MUSIC = {
+    "menu": lambda: make_song(100, ["C", "Am", "F", "G"], 60, MAJOR, 7, "calm"),
+    "battle_1": lambda: make_song(140, ["Am", "F", "C", "G"], 57, MINOR, 3, "battle"),
+    "battle_2": lambda: make_song(152, ["Dm", "Bb", "C", "A"], 62, MINOR, 12, "battle"),
+}
+
+
+def write_ogg(path, sig, rate):
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        tmp_path = tmp.name
+    try:
+        write_wav(tmp_path, sig, rate)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp_path,
+                        "-c:a", "libvorbis", "-q:a", "5", path], check=True)
+    finally:
+        os.remove(tmp_path)
+
+
+# =============================================================================
+
+def main():
+    only = sys.argv[1] if len(sys.argv) > 1 else ""
+    os.makedirs(SFX_DIR, exist_ok=True)
+    os.makedirs(MUSIC_DIR, exist_ok=True)
+
+    for name, spec in SFX.items():
+        if only not in name:
+            continue
+        if isinstance(spec, tuple):
+            fn, seeds = spec
+            for i, seed in enumerate(seeds, 1):
+                write_wav(os.path.join(SFX_DIR, "%s_%d.wav" % (name, i)), fn(seed))
+        else:
+            write_wav(os.path.join(SFX_DIR, name + ".wav"), spec())
+        print("sfx   ", name)
+
+    for name, fn in MUSIC.items():
+        if only not in name:
+            continue
+        write_ogg(os.path.join(MUSIC_DIR, name + ".ogg"), fn(), MUSIC_SR)
+        print("music ", name)
+
+
+if __name__ == "__main__":
+    main()

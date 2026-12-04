@@ -23,11 +23,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func open() -> void:
+	Audio.play_ui(&"pause_open")
 	show()
 	get_tree().paused = true
 	_resume_button.grab_focus()
 
 
 func close() -> void:
+	Audio.play_ui(&"pause_close")
 	hide()
 	get_tree().paused = false

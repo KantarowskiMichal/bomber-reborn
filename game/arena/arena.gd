@@ -280,6 +280,7 @@ func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB
 	add_child(bomb)
 	bombs[pos] = bomb
 	grid[pos.x][pos.y] = CellType.BOMB
+	Audio.play(&"bomb_place")
 	Log.info(LOG_TAG, "Bomb placed at %s (range: %d)" % [pos, explosion_range])
 	return bomb
 
@@ -292,6 +293,7 @@ func kick_bomb(pos: Vector2i, direction: Vector2i) -> void:
 
 	var bomb: Bomb = bombs[pos]
 	_track_bomb_movement(bomb)
+	Audio.play(&"bomb_kick")
 	bomb.start_moving(direction, self)
 	Log.info(LOG_TAG, "Bomb at %s kicked in direction %s" % [pos, direction])
 
@@ -309,6 +311,7 @@ func throw_bomb(pos: Vector2i, direction: Vector2i) -> void:
 	bombs.erase(pos)
 
 	_track_bomb_movement(bomb)
+	Audio.play(&"bomb_throw")
 	bomb.start_flying(direction, self)
 	Log.info(LOG_TAG, "Bomb at %s thrown in direction %s" % [pos, direction])
 
@@ -319,6 +322,7 @@ func deflect_bomb(pos: Vector2i, direction: Vector2i) -> bool:
 	var bomb := get_flying_bomb_at(pos)
 	if not bomb or not bomb.deflect(direction):
 		return false
+	Audio.play(&"bomb_deflect")
 	Log.info(LOG_TAG, "Bomb deflected at %s in direction %s" % [pos, direction])
 	return true
 
@@ -343,6 +347,7 @@ func on_bomb_landed(pos: Vector2i, bomb: Bomb) -> void:
 	if is_in_bounds(pos):
 		grid[pos.x][pos.y] = CellType.BOMB
 	bombs[pos] = bomb
+	Audio.play(&"bomb_land")
 
 
 ## Spawns a specific power-up type at pos.
@@ -428,6 +433,7 @@ func _is_conveyor(cell: int) -> bool:
 ## A soft block was destroyed: clear the cell and maybe drop a power-up.
 func _on_soft_block_destroyed(pos: Vector2i) -> void:
 	grid[pos.x][pos.y] = CellType.EMPTY
+	Audio.play(&"block_break")
 	if randf() < GameSettings.powerup_drop_chance:
 		spawn_powerup(pos, Powerup.roll_type(randf()))
 
@@ -441,6 +447,7 @@ func _on_powerup_removed(pos: Vector2i) -> void:
 
 func _on_bomb_exploded(pos: Vector2i, explosion_range: int, bomb: Bomb) -> void:
 	Log.info(LOG_TAG, "Bomb exploded at %s (range: %d)" % [pos, explosion_range])
+	Audio.play_explosion()  # a chain reaction builds into one bigger blast
 	# Only clear the cell if it's this bomb's: an airborne bomb (or one stacked
 	# under another) must not wipe out the bomb that is registered there.
 	if bombs.get(pos) == bomb:
@@ -558,6 +565,7 @@ func get_fall_effect_count() -> int:
 
 ## The bomb is gone from the game right away; a look-alike falls in.
 func _drop_bomb_into_hole(bomb: Bomb, hole: Vector2i) -> void:
+	Audio.play(&"bomb_fall")
 	add_fall_effect(FallEffect.for_bomb(bomb, hole, bomb.get_color()))
 	bomb.queue_free()
 

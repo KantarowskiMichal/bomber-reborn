@@ -28,6 +28,7 @@ MatchState="*res://autoload/match_state.gd"
 SceneRouter="*res://autoload/scene_router.gd"
 Controls="*res://autoload/controls.gd"
 Lobby="*res://autoload/lobby.gd"
+Audio="*res://autoload/audio.gd"
 
 [display]
 

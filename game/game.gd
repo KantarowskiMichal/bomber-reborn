@@ -6,6 +6,10 @@ extends Node2D
 ## Who plays comes from the Lobby autoload (1-8 players, each with a device
 ## and a model).
 ##
+## Starting a round: a 3-2-1-GO countdown (GameSettings.round_countdown, not
+## in the Test Arena); players can't move or drop bombs until GO, and the
+## battle music starts with it.
+##
 ## Ending a round: once at most one player is alive, the game waits
 ## GameSettings.draw_window seconds. If the last players all die within that
 ## window of each other, it's a draw between them; otherwise the survivor wins.
@@ -23,6 +27,8 @@ const PlayerScene := preload("res://game/player/player.tscn")
 @export var test_mode := false
 
 var players: Array[Player] = []
+## False during the countdown: players are waiting for GO.
+var round_started := false
 var game_over := false
 ## Who won the round: one player, several (a draw), or empty while running.
 var round_winners: Array[Player] = []
@@ -61,6 +67,12 @@ func _ready() -> void:
 	_pause_menu.quit_requested.connect(SceneRouter.goto_main_menu)
 	_round_result.continue_requested.connect(SceneRouter.start_match_round)
 	_round_result.menu_requested.connect(SceneRouter.goto_main_menu)
+
+	Audio.stop_music()
+	if test_mode or not GameSettings.round_countdown:
+		_start_round()
+	else:
+		_start_countdown()
 
 
 func _process(delta: float) -> void:
@@ -127,6 +139,24 @@ func _fit_camera() -> void:
 	_camera.zoom = Vector2(zoom, zoom)
 
 
+## Holds the players and counts down; GO! starts the round.
+func _start_countdown() -> void:
+	for player in players:
+		player.controls_enabled = false
+	var countdown := RoundCountdown.new()
+	countdown.name = "RoundCountdown"
+	add_child(countdown)
+	countdown.finished.connect(_start_round)
+	countdown.start()
+
+
+func _start_round() -> void:
+	round_started = true
+	for player in players:
+		player.controls_enabled = true
+	Audio.play_battle_music()
+
+
 # =============================================================================
 # GAMEPLAY EVENTS
 # =============================================================================
@@ -174,9 +204,11 @@ func _decide_round() -> void:
 	Log.info("Game", "Round over - winners: %s" % ", ".join(round_winners.map(
 		func(p: Player) -> String: return p.get_display_name())))
 
+	Audio.stop_music()
 	if MatchState.active:
 		_end_match_round()
 	else:
+		Audio.play(&"round_win" if round_winners.size() == 1 else &"round_draw")
 		_round_result.show_quick_result(round_winners)
 
 
@@ -218,6 +250,10 @@ func _end_match_round() -> void:
 	var match_over := not match_winners.is_empty()
 	if not match_over:
 		MatchState.advance_level()
+	if match_over:
+		Audio.play(&"match_win")
+	else:
+		Audio.play(&"round_draw" if is_draw else &"round_win")
 
 	get_tree().paused = true
 	_round_result.show_match_result(round_winners, scorers, match_winners, players, AUTO_ADVANCE_DELAY)
