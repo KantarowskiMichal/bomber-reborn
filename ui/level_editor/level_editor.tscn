@@ -90,7 +90,7 @@ size_flags_vertical = 3
 [node name="SizeLabel" type="Label" parent="Margin/Layout/Main/Sidebar/Content"]
 layout_mode = 2
 theme_type_variation = &"SectionLabel"
-text = "SIZE  (ODD NUMBERS)"
+text = "SIZE"
 
 [node name="SizeRow" type="HBoxContainer" parent="Margin/Layout/Main/Sidebar/Content"]
 layout_mode = 2
@@ -102,7 +102,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 min_value = 5.0
 max_value = 99.0
-step = 2.0
+step = 1.0
 value = 13.0
 prefix = "W"
 
@@ -112,7 +112,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 min_value = 5.0
 max_value = 99.0
-step = 2.0
+step = 1.0
 value = 11.0
 prefix = "H"
 

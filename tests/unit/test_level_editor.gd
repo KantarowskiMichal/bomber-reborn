@@ -62,3 +62,26 @@ func test_game_zooms_out_to_show_a_big_level() -> void:
 	assert_true(camera.zoom.x < 1.0, "zoomed out")
 	assert_true(shown.x >= arena.x - 0.5 and shown.y >= arena.y - 0.5, "the whole arena is on screen")
 	assert_eq(camera.position, arena * 0.5, "centered")
+
+
+func test_any_size_works_not_just_odd() -> void:
+	var editor: Control = add_temp(EditorScene.instantiate())
+	await get_tree().process_frame
+	editor._width_spin.value = 14
+	editor._height_spin.value = 12
+	assert_eq(int(editor._width_spin.value), 14, "even width kept")
+	editor._on_apply_size()
+	assert_eq(editor._level.width, 14)
+	assert_eq(editor._level.height, 12)
+
+
+func test_game_runs_an_even_sized_level() -> void:
+	var level := LevelData.new(14, 12)
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.SPAWN_1)
+	level.set_tile(Vector2i(12, 10), LevelData.Tile.SPAWN_2)
+	assert_eq(level.save_file(TMP_LEVEL), OK)
+	GameSettings.custom_level_path = TMP_LEVEL
+	var game: Game = add_temp(GameScene.instantiate())
+	var arena: Arena = game.get_node("Arena")
+	assert_eq(Vector2i(arena.width, arena.height), Vector2i(14, 12))
+	assert_eq(game.players[1].grid_pos, Vector2i(12, 10))
