@@ -75,6 +75,10 @@ const MENUS := {
 				{ "key": "starting_has_kick", "label": "Start with kick" },
 				{ "key": "starting_has_throw", "label": "Start with throw" },
 			]},
+			{ "title": "Conveyors", "items": [
+				{ "key": "conveyor_move_interval", "label": "Conveyor step time for bombs (s)", "min": 0.05, "max": 1.0, "step": 0.05, "advanced": true },
+				{ "key": "conveyor_player_push", "label": "Conveyor push on players and bodies (tiles/s)", "min": 0.0, "max": 5.0, "step": 0.25, "advanced": true },
+			]},
 		]},
 		{ "tab": "Players", "sections": [
 			{ "title": "Movement", "items": [
@@ -119,21 +123,13 @@ const MENUS := {
 				{ "key": "curse_speed", "label": "Speed curse speed (tiles/s)", "min": 1.0, "max": 30.0, "step": 0.5, "advanced": true },
 			]},
 		]},
-		{ "tab": "Arena", "sections": [
-			{ "title": "Random arena", "items": [
-				{ "key": "soft_block_spawn_chance", "label": "Soft block density", "min": 0.0, "max": 1.0, "step": 0.05 },
-			]},
-			{ "title": "Conveyors", "items": [
-				{ "key": "conveyor_move_interval", "label": "Conveyor step time for bombs (s)", "min": 0.05, "max": 1.0, "step": 0.05, "advanced": true },
-				{ "key": "conveyor_player_push", "label": "Conveyor push on players and bodies (tiles/s)", "min": 0.0, "max": 5.0, "step": 0.25, "advanced": true },
-			]},
-		]},
 	],
 }
 
 ## GameSettings values that are in neither menu: choices made elsewhere, or
 ## the menus' own state.
-const NOT_IN_MENUS: Array[String] = ["custom_level_path", "show_advanced_settings", "online_address", "online_port"]
+const NOT_IN_MENUS: Array[String] = ["custom_level_path", "show_advanced_settings", "online_address", "online_port",
+	"match_levels", "match_wins", "match_shuffle"]
 
 
 ## A dropdown's choices as [[setting value, label], ...]: its "options"

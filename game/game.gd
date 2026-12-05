@@ -102,7 +102,10 @@ func _ready() -> void:
 	_arena.seed_random(round_seed)
 	_arena.authority = not is_client()
 	var party: Array = _party()
-	_level = LevelData.from_dict(round_data["level"]) if is_client() else _create_level(party.size())
+	if MatchState.active and not is_client():
+		# Scores follow the players, whoever left the party since last round.
+		MatchState.use_roster(party.map(func(slot: Dictionary) -> int: return slot["model"]))
+	_level = LevelData.from_dict(round_data["level"]) if is_client() else _create_level()
 	_arena.build(_level)
 	if test_mode:
 		TestLevel.spawn_powerups(_arena)
@@ -127,7 +130,7 @@ func _ready() -> void:
 	_round_result.menu_requested.connect(_on_menu_requested)
 	_round_result.restart_requested.connect(_on_restart_requested)
 	_round_result.pause_requested.connect(func() -> void: _request_pause(""))
-	_round_result.quick_keys_allowed = func() -> bool:
+	_round_result.keys_allowed = func() -> bool:
 		return not _pause_menu.visible and not _disconnect_overlay.visible
 
 	if session.is_online() and not test_mode:
@@ -137,7 +140,9 @@ func _ready() -> void:
 		add_child(_sync)
 		_pause_menu.request_resume = true
 		_pause_menu.resume_requested.connect(session.send_request.bind("resume", null))
-		_pause_menu.set_menu_button_text("Leave Party" if is_client() else "End Match")
+		# The host takes everyone back to the lobby (nobody is disconnected).
+		_pause_menu.set_menu_button_text("Leave Lobby" if is_client() else "Quit to Lobby")
+		_round_result.set_menu_button_text("Back to Lobby")
 		if not is_client():
 			session.send_event("round", _round_data_for_clients(party))
 		else:
@@ -260,7 +265,7 @@ func _apply_rejoin_state(state: Dictionary) -> void:
 ## Client: the connection to the host dropped - we're trying to get back in.
 func _on_session_state_changed() -> void:
 	if session.state == NetSession.State.RECONNECTING:
-		_disconnect_overlay.set_button_text("Leave Party")
+		_disconnect_overlay.set_button_text("Leave Lobby")
 		_disconnect_overlay.open("Lost connection to the host - reconnecting...")
 
 
@@ -273,7 +278,7 @@ static func _apply_host_match_state(data: Dictionary) -> void:
 	MatchState.wins_needed = data["wins_needed"]
 
 
-func _create_level(player_count: int = Lobby.players.size()) -> LevelData:
+func _create_level() -> LevelData:
 	if test_mode:
 		return TestLevel.create()
 
@@ -282,11 +287,8 @@ func _create_level(player_count: int = Lobby.players.size()) -> LevelData:
 		var level := LevelData.load_file(path)
 		if level:
 			return level
-		Log.warn("Game", "Could not load level %s - using a random arena" % path)
-
-	return ArenaGenerator.generate(
-		LevelData.DEFAULT_WIDTH, LevelData.DEFAULT_HEIGHT, GameSettings.soft_block_spawn_chance,
-		_arena.rng, player_count)
+		Log.warn("Game", "Could not load level %s - playing %s" % [path, LevelLibrary.DEFAULT_LEVEL])
+	return LevelData.load_file(LevelLibrary.DEFAULT_LEVEL)
 
 
 ## slot is a Lobby entry: { "device": String, "model": int, "name": String }.
@@ -369,9 +371,6 @@ func handle_request(_peer: int, kind: String, data: Variant) -> void:
 		"restart":
 			if game_over and not MatchState.active:
 				_restart()
-		"party":
-			if game_over or _pause_menu.visible:
-				back_to_party()
 		"continue_without":
 			if not _waiting.is_empty():
 				_continue_without_missing()
@@ -428,6 +427,8 @@ func _show_host_round_over(data: Dictionary) -> void:
 		_score_hud.refresh(players)
 		_round_result.show_match_result(round_winners, by_ids.call(data["scorers"]),
 			by_ids.call(data["match_winners"]), players, AUTO_ADVANCE_DELAY)
+		if not data["match_winners"].is_empty():
+			_round_result.show_waiting_for_host("Waiting for the host to go back to the lobby   ·   Esc / Start: menu")
 	else:
 		_round_result.show_quick_result(round_winners)
 
@@ -436,22 +437,22 @@ func _show_host_round_over(data: Dictionary) -> void:
 func _on_continue_requested() -> void:
 	if is_client():
 		session.send_request("continue")
+	elif session.is_online() and session.party.size() < Lobby.MIN_PLAYERS:
+		back_to_party()  # everyone else has left - not enough players for a round
 	else:
 		SceneRouter.start_match_round()
 
 
-## "Back to Menu" at the end of a match: online, everyone goes back to the
-## party screen (the host does it, a client asks).
+## "Back to Menu" at the end of a match - online "Back to Lobby": the host
+## takes everyone back to the lobby, still connected.
 func _on_menu_requested() -> void:
 	if not _sync:
 		SceneRouter.goto_main_menu()
-	elif is_client():
-		session.send_request("party")
-	else:
+	elif not is_client():  # (clients wait for the host - see show_waiting_for_host)
 		back_to_party()
 
 
-## The pause menu's "Back to Main Menu" / "End Match" / "Leave Party".
+## The pause menu's "Back to Main Menu" / "Quit to Lobby" / "Leave Lobby".
 func _on_quit_requested() -> void:
 	if not _sync:
 		SceneRouter.goto_main_menu()
@@ -463,10 +464,13 @@ func _on_quit_requested() -> void:
 		back_to_party()
 
 
-## Host: everyone back to the party screen. Machines still away are let go.
+## Host: everyone back to the lobby (the party screen), still connected -
+## to change levels or rules, or let new machines join. Machines still away
+## are let go.
 func back_to_party() -> void:
 	for peer in session.away_machines():
 		session.forget_machine(peer)
+	session.reopen()  # new machines may join again; everyone readies up anew
 	session.send_event("party_screen")
 	MatchState.end()
 	get_tree().paused = false
@@ -554,7 +558,7 @@ func _check_devices() -> void:
 func _continue_without_missing() -> void:
 	if is_client():
 		if session.state == NetSession.State.RECONNECTING:
-			session.leave()  # this button says "Leave Party" while we reconnect
+			session.leave()  # this button says "Leave Lobby" while we reconnect
 			SceneRouter.goto_main_menu()
 		else:
 			session.send_request("continue_without")

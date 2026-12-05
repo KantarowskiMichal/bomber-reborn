@@ -58,7 +58,7 @@ func open(message: String) -> void:
 		_continue_button.grab_focus()
 
 
-## The button's text ("Continue without them", or "Leave Party" while we're
+## The button's text ("Continue without them", or "Leave Lobby" while we're
 ## the ones reconnecting).
 func set_button_text(text: String) -> void:
 	_continue_button.text = text

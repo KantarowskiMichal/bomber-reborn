@@ -44,7 +44,6 @@ func test_list_user_levels_of_missing_dir_is_empty() -> void:
 
 
 func test_display_name() -> void:
-	assert_eq(LevelLibrary.display_name(""), "Procedural")
 	assert_eq(LevelLibrary.display_name("res://levels/classic.json"), "Classic")
 	assert_eq(LevelLibrary.display_name("user://levels/my_map.json"), "my_map")
 

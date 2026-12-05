@@ -106,6 +106,14 @@ custom_minimum_size = Vector2(240, 0)
 layout_mode = 2
 text = "Match Settings..."
 
+[node name="ReadyButton" type="Button" parent="Margin/Layout/Footer"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+toggle_mode = true
+text = "Ready"
+
 [node name="ContinueButton" type="Button" parent="Margin/Layout/Footer"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(280, 0)

@@ -4,7 +4,9 @@ extends Control
 ##
 ## - Local Play: the remembered players; Continue -> the match setup.
 ## - In a party (Online Play: after hosting or joining): everyone's
-##   players, ours editable; the host starts the match.
+##   players, ours editable. Every machine says it's Ready; then the host
+##   can Create Match (which locks the party - see NetSession.locked -
+##   and opens the match setup).
 ##
 ## One row per player with an optional
 ## name, their model (shape + color) and input device. Models and devices are exclusive - ones
@@ -31,23 +33,33 @@ extends Control
 @onready var _back_button: Button = %BackButton
 @onready var _match_settings_button: Button = %MatchSettingsButton
 @onready var _continue_button: Button = %ContinueButton
+@onready var _ready_button: Button = %ReadyButton
 
 const NOT_SELECTED := "Not selected"
+const READY_COLOR := Color(0.45, 0.9, 0.5)
+const NOT_READY_COLOR := Color(1, 0.6, 0.45)
 ## The player list's height: as tall as this, less if the screen is short
 ## (it scrolls) - never less than LIST_MIN_HEIGHT.
 const LIST_HEIGHT := 420.0
 const LIST_MIN_HEIGHT := 150.0
 
 var _rebuild_queued := false
+## Who was ready, and whether the party was locked, when the rows were built.
+var _shown_ready: Array[int] = []
+var _shown_locked := false
 
 
 func _ready() -> void:
 	Lobby.changed.connect(_queue_rebuild)
 	Net.state_changed.connect(_queue_rebuild)
+	Net.party_changed.connect(_on_party_changed)
 	Controls.devices_changed.connect(_queue_rebuild)
 	_add_button.pressed.connect(_on_add_pressed)
 	_back_button.pressed.connect(_on_back_pressed)
 	_continue_button.pressed.connect(_on_continue_pressed)
+	_ready_button.toggled.connect(func(on: bool) -> void:
+		Audio.play_ui(&"ui_confirm" if on else &"ui_back")
+		Net.set_ready(on))
 	_match_settings_button.pressed.connect(func() -> void:
 		Lobby.save_lobby()
 		SceneRouter.goto_match_settings(SceneRouter.LOBBY))
@@ -64,13 +76,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_back_pressed()
 
 
-## On to the match setup (hosting: for the whole party).
+## On to the match setup. Hosting: Create Match - once everyone is ready;
+## nobody new can join while the match is on.
 func _on_continue_pressed() -> void:
-	if not Lobby.can_start():
+	if not Lobby.can_start() or (Net.is_online() and not Net.all_ready()):
 		Audio.play_ui(&"ui_error")
 		return
 	Lobby.save_lobby()
+	if Net.is_online():
+		Net.lock(true)
 	SceneRouter.goto_match_setup()
+
+
+## Our own players can't be changed while the host creates the match.
+static func _editable(index: int) -> bool:
+	return Lobby.is_local(index) and not Net.locked
+
+
+## Someone got ready (or not), or the host locked the party: the rows show
+## it. (Not rebuilt for other party news - a name being typed would lose
+## focus; the Lobby redraws those.)
+func _on_party_changed() -> void:
+	if Net.ready_machines != _shown_ready or Net.locked != _shown_locked:
+		_queue_rebuild()
+	elif is_inside_tree():
+		_update_devices_label()
+		_update_footer()
 
 
 ## Rebuilds at the end of the frame: the change may come from a dropdown in a
@@ -93,8 +124,10 @@ func _rebuild() -> void:
 		_player_list.remove_child(child)
 		child.queue_free()
 	for index in Lobby.players.size():
-		_player_list.add_child(_build_row(index) if Lobby.is_local(index) else _build_remote_row(index))
+		_player_list.add_child(_build_row(index) if _editable(index) else _build_remote_row(index))
 
+	_shown_ready = Net.ready_machines.duplicate()
+	_shown_locked = Net.locked
 	_update_devices_label()
 	_update_footer()
 	_fit_list()
@@ -174,11 +207,18 @@ func _build_remote_row(index: int) -> Control:
 	machine.text = _machine_name(slot["peer"])
 	machine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(machine)
+
+	var ready_label := Label.new()
+	ready_label.text = "Ready" if Net.is_ready(slot["peer"]) else "Not ready"
+	ready_label.add_theme_color_override("font_color", READY_COLOR if Net.is_ready(slot["peer"]) else NOT_READY_COLOR)
+	row.add_child(ready_label)
 	return panel
 
 
 ## "Host" or "Friend 2" - machines numbered in the order they joined.
 static func _machine_name(peer: int) -> String:
+	if peer == Net.local_peer_id():
+		return "On this machine"
 	if peer == NetSession.HOST_PEER:
 		return "On the host's machine"
 	var index := Net.machines().find(peer)
@@ -259,30 +299,48 @@ func _update_devices_label() -> void:
 		joypads.size(), "" if joypads.size() == 1 else "s", ",  ".join(names)]
 
 
-## Online: "Hosting on port 25565 - 2 machines" or "In the party at ...".
+## Online: "Hosting on port 25565 - 2 machines - ..." or "Joined ... - ..."
 func _party_status() -> String:
 	var machines := Net.machines().size()
 	var count := "%d machine%s" % [machines, "" if machines == 1 else "s"]
+	var ready := Net.machines().filter(Net.is_ready).size()
+	var progress := "the host is creating the match" if Net.locked \
+		else "everyone is ready" if ready == machines else "%d / %d ready" % [ready, machines]
 	match Net.state:
 		NetSession.State.HOSTING:
-			return "Online party  -  hosting on port %d (UDP)  -  %s" % [Net.hosted_port, count]
+			return "Online lobby  -  hosting on port %d (UDP)  -  %s  -  %s" % [Net.hosted_port, count, progress]
 		NetSession.State.JOINED:
-			return "Online party  -  joined %s  -  %s  -  waiting for the host to start" % [Net.joined_address, count]
+			return "Online lobby  -  joined %s  -  %s  -  %s" % [Net.joined_address, count, progress]
 	return ""
 
 
 func _update_footer() -> void:
-	_title.text = "Online Party" if Net.is_online() else "Local Play  -  Players"
-	_back_button.text = "Close Party" if Net.state == NetSession.State.HOSTING \
-		else "Leave Party" if Net.state == NetSession.State.JOINED else "Back"
+	_title.text = "Online Lobby" if Net.is_online() else "Local Play  -  Players"
+	_back_button.text = "Close Lobby" if Net.state == NetSession.State.HOSTING \
+		else "Leave Lobby" if Net.state == NetSession.State.JOINED else "Back"
+	var online := Net.is_online()
+	# Online every machine says it's ready (once its own players are set up).
+	var me_ready := Net.is_ready(Net.local_peer_id())
+	_ready_button.visible = online
+	_ready_button.set_pressed_no_signal(me_ready)
+	_ready_button.text = "Ready!" if me_ready else "Ready"
+	_ready_button.disabled = Net.locked or (not me_ready and not _own_players_set_up())
+	_ready_button.add_theme_color_override("font_color", READY_COLOR) if me_ready \
+		else _ready_button.remove_theme_color_override("font_color")
 	# In a party only the host goes on (to the match setup); the others wait.
-	_continue_button.visible = not Net.is_online() or Net.state == NetSession.State.HOSTING
-	_continue_button.text = "Play Match..." if Net.is_online() else "Continue"
-	_continue_button.disabled = not Lobby.can_start()
+	_continue_button.visible = not online or Net.state == NetSession.State.HOSTING
+	_continue_button.disabled = not Lobby.can_start() or (online and not Net.all_ready())
+	if not online:
+		_continue_button.text = "Continue"
+	elif Net.all_ready():
+		_continue_button.text = "Create Match..."
+	else:
+		var waiting := Net.machines().filter(func(peer: int) -> bool: return not Net.is_ready(peer)).size()
+		_continue_button.text = "Waiting for %d not ready" % waiting
 	_match_settings_button.disabled = not Net.is_host()
 	_match_settings_button.tooltip_text = "" if Net.is_host() else "Only the host sets the match rules."
 	var full := Lobby.player_count() >= Lobby.MAX_PLAYERS
-	_add_button.disabled = full
+	_add_button.disabled = full or Net.locked
 	_add_button.text = "Lobby full  (%d players)" % Lobby.MAX_PLAYERS if full \
 		else "+  Add Player  (%d / %d)" % [Lobby.player_count(), Lobby.MAX_PLAYERS]
 
@@ -297,6 +355,15 @@ func _update_footer() -> void:
 	else:
 		_problem_label.text = ""
 	_problem_label.visible = _problem_label.text != ""
+
+
+## Our players all have a color and working controls.
+static func _own_players_set_up() -> bool:
+	for i in Lobby.player_count():
+		if Lobby.is_local(i) and (Lobby.players[i]["model"] == Lobby.NO_MODEL
+				or Lobby.players[i]["device"] == Lobby.NO_DEVICE):
+			return false
+	return Lobby.players_without_device().is_empty()
 
 
 ## "Player 3 has no color", "... no controls", or "... no color or controls".
@@ -364,10 +431,10 @@ func _confirm_leave_party() -> void:
 	var hosting := Net.state == NetSession.State.HOSTING
 	var dialog := ConfirmationDialog.new()
 	dialog.name = "LeaveDialog"
-	dialog.title = "Close Party" if hosting else "Leave Party"
-	dialog.dialog_text = "Close the party? Everyone else will be disconnected." if hosting \
-		else "Leave the party?"
-	dialog.ok_button_text = "Close Party" if hosting else "Leave"
+	dialog.title = "Close Lobby" if hosting else "Leave Lobby"
+	dialog.dialog_text = "Close the lobby? Everyone else will be disconnected." if hosting \
+		else "Leave the lobby?"
+	dialog.ok_button_text = "Close Lobby" if hosting else "Leave"
 	dialog.cancel_button_text = "Stay"
 	dialog.confirmed.connect(func() -> void:
 		Lobby.save_lobby()

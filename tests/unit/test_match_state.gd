@@ -77,3 +77,25 @@ func test_end_clears_match_but_remembers_options() -> void:
 	assert_eq(state.get_score(1), 0)
 	assert_eq(state.wins_needed, 7)
 	assert_true(state.shuffle)
+
+
+# --- Scores follow the players -----------------------------------------------------------
+
+func test_scores_follow_colors_when_the_party_changes() -> void:
+	state.start(_levels(["a"]), 5, false)
+	state.use_roster([4, 2, 7])  # player 1 is model 4, player 2 model 2, player 3 model 7
+	state.record_round_win(2)
+	state.record_round_win(3)
+	state.record_round_win(3)
+	state.use_roster([4, 7])  # model 2's machine left: model 7 is now player 2
+	assert_eq(state.get_score(1), 0)
+	assert_eq(state.get_score(2), 2, "model 7 kept their two wins")
+	assert_eq(state.scores.size(), 1, "the one who left took their win with them")
+
+
+func test_same_players_keep_their_scores() -> void:
+	state.start(_levels(["a"]), 5, false)
+	state.use_roster([0, 1])
+	state.record_round_win(1)
+	state.use_roster([0, 1])
+	assert_eq(state.get_score(1), 1)

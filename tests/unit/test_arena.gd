@@ -449,7 +449,17 @@ func test_explosion_duration_setting() -> void:
 # --- Spawn points for up to 8 players ---------------------------------------------
 
 func test_default_spawns_for_eight_players_are_distinct_and_open() -> void:
-	var level := ArenaGenerator.generate(13, 11, 1.0, null, 8)  # every free tile a soft block
+	# Pillars, every free tile a soft block but the default spawn cells.
+	var level := LevelData.new(13, 11)
+	var spawns := Arena.default_spawn_cells(13, 11, 8)
+	for x in 13:
+		for y in 11:
+			var cell := Vector2i(x, y)
+			var wall := x == 0 or y == 0 or x == 12 or y == 10 or (x % 2 == 0 and y % 2 == 0)
+			if wall:
+				level.set_tile(cell, LevelData.Tile.HARD_BLOCK)
+			elif not cell in spawns:
+				level.set_tile(cell, LevelData.Tile.SOFT_BLOCK)
 	arena = add_temp(ArenaScene.instantiate())
 	arena.build(level)
 	var cells := arena.get_spawn_cells(8)

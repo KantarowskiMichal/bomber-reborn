@@ -7,6 +7,9 @@ class_name LevelLibrary
 
 const USER_LEVELS_DIR := "user://levels"
 
+## Played when no level is given, or one can't be loaded.
+const DEFAULT_LEVEL := "res://levels/classic.json"
+
 ## Built-in levels, shown in the match setup, level browser and editor.
 const PRESETS: Array[Dictionary] = [
 	{ "name": "Classic", "path": "res://levels/classic.json" },
@@ -47,14 +50,22 @@ static func user_level_path(level_name: String, dir_path: String = USER_LEVELS_D
 	return dir_path.path_join(sanitize_name(level_name) + ".json")
 
 
-## Human-readable level name for a path. "" means a procedurally generated arena.
+## Human-readable level name for a path.
 static func display_name(path: String) -> String:
-	if path == "":
-		return "Procedural"
 	for preset in PRESETS:
 		if preset["path"] == path:
 			return preset["name"]
 	return path.get_file().get_basename()
+
+
+## How many players the level has room for: its spawn points (a level
+## without any uses the arena's default spawns, which fit everyone).
+static func player_capacity(path: String) -> int:
+	var level := LevelData.load_file(path)
+	if not level:
+		return 0
+	var spawns := level.get_spawn_points().size()
+	return spawns if spawns > 0 else Lobby.MAX_PLAYERS
 
 
 static func is_user_level(path: String) -> bool:

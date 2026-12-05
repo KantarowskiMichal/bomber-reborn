@@ -19,8 +19,8 @@ func before_each() -> void:
 
 
 func after_each() -> void:
-	friend.leave()
-	Net.leave()
+	friend.leave_now()
+	Net.leave_now()  # the port is free for the next test
 
 
 func _until(condition: Callable) -> bool:
@@ -81,7 +81,7 @@ func test_as_a_client_our_newer_edits_win_over_old_echoes() -> void:
 	for slot: Dictionary in stale:
 		if slot["peer"] == Net.local_peer_id():
 			slot["name"] = "Old"
-	friend._party.rpc(stale)
+	friend._party.rpc(stale, [], false)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_eq(Lobby.players[mine]["name"], "Newest", "not overwritten")
@@ -98,7 +98,7 @@ func test_players_screen_in_a_party() -> void:
 	assert_true(rows[2].find_children("*", "OptionButton", true, false).is_empty(), "the friend's player can't be edited here")
 	assert_false(rows[0].find_children("*", "OptionButton", true, false).is_empty(), "ours can")
 	assert_true(screen.get_node("%DevicesLabel").text.contains("hosting on port %d" % PORT), screen.get_node("%DevicesLabel").text)
-	assert_eq(screen.get_node("%BackButton").text, "Close Party")
+	assert_eq(screen.get_node("%BackButton").text, "Close Lobby")
 	screen._on_back_pressed()
 	assert_not_null(screen.get_node_or_null("LeaveDialog"), "asks before closing the party")
 
@@ -123,3 +123,95 @@ func test_party_screen_fits_a_720_high_screen() -> void:
 	var footer: Control = screen.get_node("Margin/Layout/Footer")
 	assert_true(screen.get_node("%ProblemLabel").visible)
 	assert_true(footer.get_global_rect().end.y <= 720.0, "buttons on screen: %s" % footer.get_global_rect())
+
+
+# --- Ready, and creating the match ----------------------------------------------------------
+
+func test_everyone_must_be_ready_before_the_match_is_created() -> void:
+	assert_true(await _host_with_friend())
+	var screen: Control = add_temp(LobbyScene.instantiate())
+	await get_tree().process_frame
+	var create: Button = screen.get_node("%ContinueButton")
+	var ready_button: Button = screen.get_node("%ReadyButton")
+	assert_true(ready_button.visible)
+	assert_true(create.disabled, "nobody is ready yet")
+	ready_button.button_pressed = true  # the host is ready
+	assert_true(Net.is_ready(NetSession.HOST_PEER))
+	assert_true(await _until(func() -> bool: return friend.is_ready(NetSession.HOST_PEER)), "the friend sees it")
+	assert_true(create.disabled, "the friend isn't")
+	assert_eq(create.text, "Waiting for 1 not ready")
+	friend.set_ready(true)
+	assert_true(await _until(func() -> bool: return Net.all_ready()))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_false(create.disabled, "now the host can create the match")
+	assert_eq(create.text, "Create Match...")
+
+
+func test_changing_your_players_takes_back_ready() -> void:
+	assert_true(await _host_with_friend())
+	friend.set_ready(true)
+	assert_true(await _until(func() -> bool: return Net.is_ready(friend.local_peer_id())))
+	friend.set_local_slots([{ "device": "kb_wasd", "model": 6, "name": "Pal" }] as Array[Dictionary])
+	assert_true(await _until(func() -> bool: return not Net.is_ready(friend.local_peer_id())), "not ready any more")
+
+
+func test_a_created_match_turns_new_machines_away() -> void:
+	assert_true(await _host_with_friend())
+	Net.set_ready(true)
+	friend.set_ready(true)
+	assert_true(await _until(func() -> bool: return Net.all_ready()))
+	Net.lock(true)
+	assert_true(await _until(func() -> bool: return friend.locked), "the friend knows")
+	friend.set_ready(false)
+	await wait_seconds(0.2)
+	assert_true(Net.all_ready(), "nobody backs out while the match is created")
+
+	var late := NetSession.new()
+	late.name = "Late"
+	add_temp(late)
+	late.set_local_slots([{ "device": "kb_ijkl", "model": 6, "name": "" }] as Array[Dictionary])
+	var reasons := []
+	late.connection_ended.connect(func(reason: String) -> void: reasons.append(reason))
+	assert_eq(late.join("127.0.0.1:%d" % PORT), OK)
+	assert_true(await _until(func() -> bool: return not reasons.is_empty()), "turned away")
+	assert_true(reasons[0].contains("started a match"), reasons[0])
+	assert_eq(Net.machines().size(), 2)
+
+	Net.reopen()  # everyone back on the party screen
+	assert_true(await _until(func() -> bool: return not friend.locked))
+	assert_false(Net.is_ready(NetSession.HOST_PEER), "everyone readies up anew")
+
+
+func test_locked_party_shows_our_players_read_only() -> void:
+	assert_true(await _host_with_friend())
+	var screen: Control = add_temp(LobbyScene.instantiate())
+	Net.lock(true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(screen.get_node("%PlayerList").find_children("*", "OptionButton", true, false).is_empty(),
+		"nothing to edit while the match is being created")
+	assert_true(screen.get_node("%AddButton").disabled)
+	assert_true(screen.get_node("%ReadyButton").disabled)
+
+
+func test_joining_with_a_taken_color_gets_a_free_one() -> void:
+	# Online Play starts every machine with the same color.
+	friend.set_local_slots([{ "device": "kb_wasd", "model": Lobby.players[0]["model"], "name": "Pal" }] as Array[Dictionary])
+	assert_true(await _host_with_friend())
+	assert_true(await _until(func() -> bool: return friend.party.size() == 3))
+	var theirs: Dictionary = friend.party[2]
+	assert_ne(theirs["model"], Lobby.NO_MODEL, "not left without a color")
+	assert_ne(theirs["model"], Lobby.players[0]["model"])
+
+
+func test_joining_takes_the_color_the_host_gave() -> void:
+	friend.set_local_slots([{ "device": "kb_wasd", "model": 0, "name": "Hosty" }] as Array[Dictionary])
+	assert_eq(friend.host(PORT), OK)
+	Lobby.use_online_players()  # Green, like the host
+	assert_eq(Net.join("127.0.0.1:%d" % PORT), OK)
+	assert_true(await _until(func() -> bool: return Net.state == NetSession.State.JOINED and Lobby.player_count() == 2))
+	await wait_seconds(0.3)
+	var mine := Lobby.players.find_custom(func(slot: Dictionary) -> bool: return slot["peer"] == Net.local_peer_id())
+	assert_ne(Lobby.players[mine]["model"], Lobby.NO_MODEL, "our player shows the color the host gave: %s" % [Lobby.players])
+	assert_eq(Lobby.players[mine]["model"], friend.party[1]["model"], "the same on both: %s" % [friend.party])

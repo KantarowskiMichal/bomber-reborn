@@ -134,6 +134,80 @@ func test_match_setup_comes_back_as_it_was() -> void:
 	assert_true(SceneRouter.take_match_setup_draft().is_empty(), "used up")
 
 
+# --- Match setup: picking levels and scoring ----------------------------------------------
+
+func _setup_screen() -> Control:
+	return add_temp(MatchSetupScene.instantiate())
+
+
+func test_match_setup_starts_with_the_built_in_levels() -> void:
+	var setup := _setup_screen()
+	var built_in: Array[String] = []
+	for entry in LevelLibrary.PRESETS:
+		built_in.append(entry["path"])
+	for path in built_in:
+		assert_has(setup.get_selected_paths(), path)
+	assert_false(setup._start_button.disabled)
+
+
+func test_group_and_all_boxes_tick_everything_under_them() -> void:
+	var setup := _setup_screen()
+	setup._all_check.toggled.emit(false)
+	assert_true(setup.get_selected_paths().is_empty(), "All unticked: nothing")
+	assert_true(setup._start_button.disabled, "can't start without a level")
+	var built_in_box: CheckBox = setup._groups.keys()[0]
+	built_in_box.toggled.emit(true)
+	assert_eq(setup.get_selected_paths().size(), LevelLibrary.PRESETS.size(), "the group ticks its levels")
+	setup._checks[LevelLibrary.PRESETS[0]["path"]].button_pressed = false
+	assert_false(built_in_box.button_pressed, "one unticked: the group isn't all ticked any more")
+	setup._checks[LevelLibrary.PRESETS[0]["path"]].button_pressed = true
+	assert_true(built_in_box.button_pressed, "and back")
+	assert_eq(setup._all_check.button_pressed, setup._checks.size() == LevelLibrary.PRESETS.size(),
+		"All is ticked only when every level is")
+
+
+func test_match_setup_remembers_its_picks() -> void:
+	GameSettings.match_levels = [LevelLibrary.PRESETS[1]["path"]]
+	GameSettings.match_wins = 3
+	var setup := _setup_screen()
+	assert_eq(setup.get_selected_paths(), [LevelLibrary.PRESETS[1]["path"]] as Array[String])
+	assert_eq(int(setup._wins_spin.value), 3)
+	setup._wins_spin.value = 8
+	setup._remember()  # (what leaving the screen does)
+	assert_eq(GameSettings.match_wins, 8, "kept for next time")
+
+
+func test_match_setup_summary_and_players() -> void:
+	GameSettings.draw_awards_points = false
+	var setup := _setup_screen()
+	setup._wins_spin.value = 4
+	assert_true(setup._summary.text.begins_with("First to 4 round wins"), setup._summary.text)
+	assert_true(setup._summary.text.contains("no points"))
+	assert_true(setup._players.text.contains(Lobby.display_name(0)))
+
+
+func test_match_setup_needs_enough_players() -> void:
+	Lobby.remove_player(1)
+	var setup := _setup_screen()
+	assert_true(setup._start_button.disabled)
+	assert_eq(setup._start_button.text, "Needs %d players" % Lobby.MIN_PLAYERS)
+
+
+func test_levels_without_room_for_everyone_are_hidden() -> void:
+	while Lobby.player_count() < 5:  # the built-in levels have 4 spawn points
+		Lobby.add_player()
+	var setup := _setup_screen()
+	for entry in LevelLibrary.PRESETS:
+		if LevelLibrary.player_capacity(entry["path"]) < 5:
+			assert_false(setup._checks.has(entry["path"]), "%s is hidden" % entry["name"])
+	assert_true(setup._hidden_count > 0)
+
+
+func test_level_capacity_is_its_spawn_points() -> void:
+	assert_eq(LevelLibrary.player_capacity("res://levels/classic.json"), 4)
+	assert_eq(LevelLibrary.player_capacity("res://levels/__missing__.json"), 0)
+
+
 # --- Controllers in menus -----------------------------------------------------------------
 
 func _has_joy_button(action: StringName, button: JoyButton) -> bool:

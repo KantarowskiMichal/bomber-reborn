@@ -33,11 +33,12 @@ func test_custom_level_spawns_are_used() -> void:
 	assert_eq(game.players[1].grid_pos, level.get_spawn_points()[1])
 
 
-func test_missing_level_falls_back_to_random_arena() -> void:
+func test_missing_level_falls_back_to_the_default_level() -> void:
 	GameSettings.custom_level_path = "user://levels/__missing__.json"
 	var game := _start()
 	assert_eq(game.players.size(), 2)
-	assert_eq(game.get_node("Arena").width, LevelData.DEFAULT_WIDTH)
+	var arena: Arena = game.get_node("Arena")
+	assert_eq(game.players[0].grid_pos, LevelData.load_file(LevelLibrary.DEFAULT_LEVEL).get_spawn_points()[0])
 
 
 func test_quick_game_round_ends_when_a_player_dies() -> void:
@@ -469,7 +470,7 @@ func test_quick_game_result_keys_work_while_frozen() -> void:
 	var esc := InputEventAction.new()
 	esc.action = &"pause"
 	esc.pressed = true
-	result._unhandled_input(esc)
+	result._input(esc)
 	assert_eq(pauses.size(), 1, "Esc opens the menu")
 	var pause_menu: PauseMenu = game.get_node("PauseMenu")
 	assert_true(pause_menu.visible)
@@ -492,3 +493,23 @@ func test_fire_kills_nobody_once_the_winner_is_decided() -> void:
 	arena._burning_cells[winner.grid_pos] = 1  # fire reaches the winner
 	await wait_seconds(0.1)
 	assert_true(winner.is_alive, "the winner survives fire that reaches them")
+
+
+func test_esc_on_a_match_round_result_opens_the_menu() -> void:
+	MatchState.start(["res://levels/classic.json", "res://levels/open_arena.json"] as Array[String], 3, false)
+	GameSettings.draw_window = 0.0
+	var game := _start()
+	var result: RoundResult = game.get_node("RoundResult")
+	var continued := []
+	result.continue_requested.connect(func() -> void: continued.append(true))
+	game.players[1].kill()
+	await wait_seconds(RoundResult.CONTINUE_DELAY + 0.1)
+	var esc := InputEventAction.new()
+	esc.action = &"pause"
+	esc.pressed = true
+	result._input(esc)
+	assert_true(game.get_node("PauseMenu").visible, "Esc opens the menu (e.g. to quit to the lobby)")
+	assert_true(continued.is_empty(), "instead of continuing")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(result.get_node("%Countdown").paused, "the next round waits while the menu is open")

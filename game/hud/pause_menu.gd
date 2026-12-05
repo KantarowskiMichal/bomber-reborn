@@ -43,7 +43,7 @@ func open(paused_by := "") -> void:
 	_resume_button.grab_focus()
 
 
-## The quit button's text (online: "End Match" / "Leave Party").
+## The quit button's text (online: "Quit to Lobby" / "Leave Lobby").
 func set_menu_button_text(text: String) -> void:
 	_menu_button.text = text
 

@@ -87,6 +87,13 @@ enum State { OFFLINE, HOSTING, CONNECTING, JOINED, RECONNECTING }
 var state := State.OFFLINE
 ## Every player in the party: [{ "peer", "device", "model", "name" }].
 var party: Array[Dictionary] = []
+## Machines that said they're ready. Every machine must be before the host
+## can create the match. The host keeps it; clients get it with the party.
+var ready_machines: Array[int] = []
+## The host created the match: new machines are turned away (dropped ones
+## can still come back) and nobody changes their players or readiness,
+## until everyone is back on the party screen (reopen).
+var locked := false
 ## Identifies this machine to a host it reconnects to.
 var token := ""
 ## The port we host on / the address we joined (while online).
@@ -107,6 +114,8 @@ var _away: Dictionary = {}
 ## Client: our machine id (kept while reconnecting), and until when to try.
 var _my_id := 0
 var _reconnect_until := 0.0
+## A connection we left, still open a moment for our goodbye (see leave).
+var _closing: MultiplayerPeer = null
 
 ## The game that handles events and snapshots now (a GameSync), if any.
 var game_listener: Object = null:
@@ -133,8 +142,17 @@ func _ready() -> void:
 	_api.server_disconnected.connect(_on_server_disconnected)
 
 
+## Gone (e.g. the game quits): leave, and hang up now.
 func _exit_tree() -> void:
+	leave_now()
+
+
+## Leaves and hangs up at once, without waiting for goodbyes to arrive
+## (e.g. so the port is free right away).
+func leave_now() -> void:
 	leave()
+	if _closing:
+		_finish_closing(_closing)
 
 
 # =============================================================================
@@ -189,6 +207,50 @@ func forget_machine(peer: int) -> void:
 	_send_party()
 
 
+## Says this machine is ready (or not any more) to play.
+func set_ready(on: bool) -> void:
+	match state:
+		State.HOSTING:
+			_set_machine_ready(HOST_PEER, on)
+		State.JOINED:
+			_machine_ready.rpc_id(HOST_PEER, on)
+
+
+func is_ready(peer: int) -> bool:
+	return peer in ready_machines
+
+
+## True once every machine in the party is ready.
+func all_ready() -> bool:
+	return machines().all(func(peer: int) -> bool: return peer in ready_machines)
+
+
+## Host: the match is being created (locked) - or not after all.
+func lock(on: bool) -> void:
+	if state == State.HOSTING and locked != on:
+		locked = on
+		_send_party()
+
+
+## Host: back on the party screen after a match - open to new machines
+## again, and everyone says they're ready anew.
+func reopen() -> void:
+	if state == State.HOSTING:
+		locked = false
+		ready_machines.clear()
+		_send_party()
+
+
+func _set_machine_ready(peer: int, on: bool) -> void:
+	if locked or on == (peer in ready_machines):
+		return
+	if on:
+		ready_machines.append(peer)
+	else:
+		ready_machines.erase(peer)
+	_send_party()
+
+
 ## Machine ids in the party, host first.
 func machines() -> Array[int]:
 	var ids: Array[int] = []
@@ -207,6 +269,8 @@ func machines() -> Array[int]:
 ## machine's players.
 func host(port: int = DEFAULT_PORT) -> Error:
 	leave()
+	if _closing:  # still saying goodbye on the port we want
+		_finish_closing(_closing)
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, MAX_MACHINES - 1)
 	if err != OK:
@@ -243,16 +307,19 @@ func leave() -> void:
 	if state == State.OFFLINE:
 		return
 	var connection := _api.multiplayer_peer if _api else null
-	if state == State.JOINED and connection \
-			and connection.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and is_inside_tree():
-		# Leaving on purpose: say so, so the host doesn't wait for us - and
-		# give it a moment to arrive before hanging up (the host would
-		# otherwise see the hang-up first).
-		_goodbye.rpc_id(HOST_PEER)
-		get_tree().create_timer(KICK_DELAY, true, false, true).timeout.connect(func() -> void:
-			if _api.multiplayer_peer == connection:  # not replaced by a new connection meanwhile
-				connection.close()
-				_api.multiplayer_peer = null)
+	var connected := connection != null and is_inside_tree() \
+		and connection.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+	if connected and (state == State.JOINED or (state == State.HOSTING and not _peer_tokens.is_empty())):
+		# Leaving on purpose: say so - the host doesn't wait for us, the
+		# others know the host closed the lobby - and give it a moment to
+		# arrive before hanging up (they'd otherwise see the hang-up first).
+		if state == State.JOINED:
+			_goodbye.rpc_id(HOST_PEER)
+		else:
+			for peer: int in _peer_tokens:
+				_lobby_closed.rpc_id(peer)
+		_closing = connection
+		get_tree().create_timer(KICK_DELAY, true, false, true).timeout.connect(_finish_closing.bind(connection))
 	elif _api and _api.multiplayer_peer:
 		_api.multiplayer_peer.close()
 		_api.multiplayer_peer = null
@@ -260,11 +327,22 @@ func leave() -> void:
 	_queued_events.clear()
 	_away.clear()
 	in_game = false
+	ready_machines.clear()
+	locked = false
 	# Offline first (quietly), then our own players, then say so: listeners
 	# see neither an online state without a connection nor the old party.
 	state = State.OFFLINE
 	_reset_party()
 	state_changed.emit()
+
+
+## Hangs up a connection we left (see leave), unless a new one replaced it.
+func _finish_closing(connection: MultiplayerPeer) -> void:
+	if _closing == connection:
+		_closing = null
+	connection.close()
+	if _api.multiplayer_peer == connection:
+		_api.multiplayer_peer = null
 
 
 ## {"host", "port"} from "host", "host:port" or "[ipv6]:port"; {} if invalid.
@@ -310,6 +388,8 @@ func set_local_slots(slots: Array[Dictionary]) -> void:
 	match state:
 		State.HOSTING:
 			_merge(HOST_PEER, _local_slots)
+			if not locked:
+				ready_machines.erase(HOST_PEER)  # changed our players: ready again when we say so
 			_send_party()
 		State.JOINED:
 			_slots.rpc_id(HOST_PEER, _local_slots)
@@ -327,9 +407,11 @@ func local_party_slots() -> Array[Dictionary]:
 
 
 ## Host: replaces `peer`'s players with `slots`, where theirs were. Keeps
-## the party to Lobby.MAX_PLAYERS and colors unique (a taken one becomes
-## "not selected").
+## the party to Lobby.MAX_PLAYERS and colors unique: a taken one becomes the
+## first free one (everyone joins as Green otherwise), or "not selected".
 func _merge(peer: int, slots: Array[Dictionary]) -> void:
+	if slots.is_empty():
+		ready_machines.erase(peer)  # it left
 	var at := party.size()
 	for i in range(party.size() - 1, -1, -1):
 		if party[i]["peer"] == peer:
@@ -343,6 +425,11 @@ func _merge(peer: int, slots: Array[Dictionary]) -> void:
 			or added.any(func(other: Dictionary) -> bool: return other["model"] == model)
 		if model != Lobby.NO_MODEL and (taken or model < 0 or model >= PlayerModels.count()):
 			model = Lobby.NO_MODEL
+			for free in PlayerModels.count():
+				if not party.any(func(other: Dictionary) -> bool: return other["model"] == free) \
+						and not added.any(func(other: Dictionary) -> bool: return other["model"] == free):
+					model = free
+					break
 		var device: Variant = slot.get("device", Lobby.NO_DEVICE)
 		var player_name: Variant = slot.get("name", "")
 		added.append({
@@ -359,7 +446,7 @@ func _send_party() -> void:
 	party_changed.emit()
 	if state == State.HOSTING:
 		for peer: int in _peer_tokens:
-			_party.rpc_id(peer, party)
+			_party.rpc_id(peer, party, ready_machines, locked)
 
 
 ## Offline: the party is just this machine's players.
@@ -585,12 +672,17 @@ func _hello(protocol: int, version: String, client_token: String, slots: Array) 
 		for slot in party:
 			if slot["peer"] == old_peer:
 				slot["peer"] = sender
+		if old_peer in ready_machines:
+			ready_machines[ready_machines.find(old_peer)] = sender
 		_welcome.rpc_id(sender)
 		_send_party()
 		machine_returned.emit(old_peer, sender)
 		return
+	if locked:
+		_turn_away(sender, "The host has started a match - try again once it's over.")
+		return
 	if party.size() >= Lobby.MAX_PLAYERS:
-		_turn_away(sender, "The party is full (%d players)." % Lobby.MAX_PLAYERS)
+		_turn_away(sender, "The lobby is full (%d players)." % Lobby.MAX_PLAYERS)
 		return
 	_peer_tokens[sender] = client_token
 	var typed: Array[Dictionary] = []
@@ -598,6 +690,13 @@ func _hello(protocol: int, version: String, client_token: String, slots: Array) 
 	_merge(sender, typed)
 	_welcome.rpc_id(sender)
 	_send_party()
+
+
+## Host -> client: the host closed the lobby (on purpose).
+@rpc("authority", "reliable")
+func _lobby_closed() -> void:
+	if state != State.OFFLINE:
+		_end("The host closed the lobby.")
 
 
 ## Client -> host: leaving on purpose (not a dropped connection).
@@ -638,15 +737,27 @@ func _slots(slots: Array) -> void:
 	var typed: Array[Dictionary] = []
 	typed.assign(slots.filter(func(slot: Variant) -> bool: return slot is Dictionary))
 	_merge(sender, typed)
+	if not locked:
+		ready_machines.erase(sender)  # changed their players: ready again when they say so
 	_send_party()
 
 
-## Host -> everyone: the party.
+## Client -> host: this machine is ready (or not any more).
+@rpc("any_peer", "reliable")
+func _machine_ready(on: Variant) -> void:
+	var sender := _api.get_remote_sender_id()
+	if state == State.HOSTING and _peer_tokens.has(sender) and on is bool:
+		_set_machine_ready(sender, on)
+
+
+## Host -> everyone: the party, who's ready, and whether it's locked.
 @rpc("authority", "reliable")
-func _party(players: Array) -> void:
+func _party(players: Array, ready_peers: Array, is_locked: bool) -> void:
 	if state != State.JOINED and state != State.CONNECTING and state != State.RECONNECTING:
 		return
 	party.assign(players)
+	ready_machines.assign(ready_peers)
+	locked = is_locked
 	party_changed.emit()
 
 

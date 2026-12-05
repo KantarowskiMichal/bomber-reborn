@@ -272,3 +272,21 @@ func test_coming_back_before_the_host_noticed_the_drop() -> void:
 	assert_false(host_game.get_node("DisconnectOverlay").visible, "the old connection's hang-up isn't waited for")
 	again.leave()
 	silent.close()
+
+
+# --- Matches ----------------------------------------------------------------------
+
+func test_a_match_round_reaches_the_client_with_its_score() -> void:
+	MatchState.start(["res://levels/classic.json", "res://levels/open_arena.json"] as Array[String], 3, false)
+	assert_true(await _start_round())
+	var match_data: Dictionary = _round_data["match"]
+	assert_true(match_data["active"])
+	assert_eq(match_data["wins_needed"], 3)
+	assert_eq(match_data["levels"], MatchState.levels)
+	assert_true(client_game.get_node("ScoreHud").visible, "the score bar shows on the client")
+	await _tap(&"kb_wasd_bomb")  # the client's player blows themselves up
+	assert_true(await _until(func() -> bool: return client_game.game_over), "round over on the client")
+	var result: RoundResult = client_game.get_node("RoundResult")
+	assert_true(await _until(func() -> bool: return result.visible))
+	assert_eq(MatchState.get_score(1), 1, "the host's player scored")
+	assert_eq(client_game.round_winners, [client_game.players[0]] as Array[Player])

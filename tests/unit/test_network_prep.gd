@@ -7,7 +7,7 @@ const ArenaScene := preload("res://game/arena/arena.tscn")
 
 
 func after_each() -> void:
-	Net.leave()
+	Net.leave_now()
 
 
 func _start(round_seed := 0) -> Game:
@@ -50,18 +50,6 @@ func test_players_belong_to_machines() -> void:
 
 
 # --- Seeded rounds -----------------------------------------------------------------------
-
-func _grid(game: Game) -> Array:
-	return (game.get_node("Arena") as Arena).grid.duplicate(true)
-
-
-func test_same_seed_same_random_arena() -> void:
-	var first := _grid(_start(1234))
-	var again := _grid(_start(1234))
-	var other := _grid(_start(98765))
-	assert_eq(again, first)
-	assert_ne(other, first, "another seed, another arena")
-
 
 func _drops(effects_draws: int) -> Array:
 	var arena: Arena = add_temp(ArenaScene.instantiate())

@@ -57,7 +57,7 @@ theme_override_constants/separation = 12
 [node name="Heading" type="Label" parent="Center/Layout/Cards/HostCard/Content"]
 layout_mode = 2
 theme_type_variation = &"SectionLabel"
-text = "HOST A PARTY"
+text = "HOST A LOBBY"
 
 [node name="PortRow" type="HBoxContainer" parent="Center/Layout/Cards/HostCard/Content"]
 layout_mode = 2
@@ -78,7 +78,7 @@ value = 25565.0
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
-text = "Host Party"
+text = "Host Lobby"
 
 [node name="HostHint" type="Label" parent="Center/Layout/Cards/HostCard/Content"]
 custom_minimum_size = Vector2(300, 0)
@@ -99,7 +99,7 @@ theme_override_constants/separation = 12
 [node name="Heading" type="Label" parent="Center/Layout/Cards/JoinCard/Content"]
 layout_mode = 2
 theme_type_variation = &"SectionLabel"
-text = "JOIN A PARTY"
+text = "JOIN A LOBBY"
 
 [node name="AddressEdit" type="LineEdit" parent="Center/Layout/Cards/JoinCard/Content"]
 unique_name_in_owner = true

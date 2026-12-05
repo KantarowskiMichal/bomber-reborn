@@ -82,7 +82,8 @@ func test_the_same_device_on_two_machines_is_fine() -> void:
 func test_colors_stay_unique_across_the_party() -> void:
 	client.set_local_slots([{ "device": "kb_wasd", "model": 0, "name": "" }] as Array[Dictionary])  # the host's color
 	assert_true(await _join())
-	assert_eq(host.party[1]["model"], Lobby.NO_MODEL, "taken: not selected for the newcomer")
+	assert_ne(host.party[1]["model"], 0, "taken...")
+	assert_ne(host.party[1]["model"], Lobby.NO_MODEL, "...so the newcomer gets a free color")
 
 
 func test_client_changes_reach_everyone() -> void:
@@ -156,5 +157,22 @@ func test_the_host_leaving_ends_the_party() -> void:
 	client.connection_ended.connect(func(reason: String) -> void: reasons.append(reason))
 	host.leave()
 	assert_true(await _until(func() -> bool: return not reasons.is_empty()), "the client notices")
-	assert_true(reasons[0].contains("host"), reasons[0])
+	assert_eq(reasons[0], "The host closed the lobby.", "told why - not a lost connection")
 	assert_eq(client.state, NetSession.State.OFFLINE)
+
+
+func test_a_closed_lobby_mid_game_isnt_reconnected_to() -> void:
+	assert_true(await _join())
+	client.game_listener = Node.new()  # in a game: a dropped connection would be retried
+	var reasons: Array[String] = []
+	client.connection_ended.connect(func(reason: String) -> void: reasons.append(reason))
+	host.leave()
+	assert_true(await _until(func() -> bool: return not reasons.is_empty()))
+	assert_eq(client.state, NetSession.State.OFFLINE, "no point reconnecting to a closed lobby")
+	client.game_listener.free()
+
+
+func test_hosting_again_right_after_closing() -> void:
+	assert_true(await _join())
+	host.leave()  # still saying goodbye on the port for a moment...
+	assert_eq(host.host(PORT), OK, "...but hosting again takes it back at once")

@@ -17,6 +17,8 @@ signal volume_changed
 signal graphics_changed
 
 const SETTINGS_PATH := "user://settings.cfg"
+## False while the tests run: the player's own settings file is left alone.
+var save_to_user_file := true
 const SECTION := "settings"
 
 enum MovementMode {
@@ -73,15 +75,18 @@ const DEFAULTS := {
 	"draw_window": 1.0,
 	"draw_awards_points": false,
 	# Arena generation
-	"soft_block_spawn_chance": 0.7,
 	"powerup_drop_chance": 0.3,
 	# Player starting stats (classic rules: one bomb, short fire, no abilities)
 	"starting_max_bombs": 1,
 	"starting_bomb_range": 1,
 	"starting_has_kick": false,
 	"starting_has_throw": false,
-	# Level picked in the level browser for Quick Game ("" = procedural)
+	# Level the editor's playtest plays ("" = LevelLibrary.DEFAULT_LEVEL)
 	"custom_level_path": "",
+	# The match setup's picks, remembered for next time
+	"match_levels": [],
+	"match_wins": 5,
+	"match_shuffle": false,
 	# Audio, in percent
 	"master_volume": 80,
 	"music_volume": 60,
@@ -100,7 +105,7 @@ const DEFAULTS := {
 ## Kept by reset_to_defaults(): choices and personal preferences rather
 ## than gameplay tuning.
 const KEPT_ON_RESET: Array[String] = ["custom_level_path", "master_volume", "music_volume", "sfx_volume",
-	"show_advanced_settings", "online_address", "online_port"]
+	"show_advanced_settings", "online_address", "online_port", "match_levels", "match_wins", "match_shuffle"]
 
 var movement_mode: MovementMode = DEFAULTS.movement_mode
 ## Diameter of the player's circular hitbox, in pixels.
@@ -158,7 +163,6 @@ var draw_window: float = DEFAULTS.draw_window
 ## Match: true = every player in a draw gets a point, false = nobody does.
 var draw_awards_points: bool = DEFAULTS.draw_awards_points
 
-var soft_block_spawn_chance: float = DEFAULTS.soft_block_spawn_chance
 var powerup_drop_chance: float = DEFAULTS.powerup_drop_chance
 
 var starting_max_bombs: int = DEFAULTS.starting_max_bombs
@@ -167,6 +171,10 @@ var starting_has_kick: bool = DEFAULTS.starting_has_kick
 var starting_has_throw: bool = DEFAULTS.starting_has_throw
 
 var custom_level_path: String = DEFAULTS.custom_level_path
+## The match setup's level picks (paths), win target and order.
+var match_levels: Array = DEFAULTS.match_levels.duplicate()
+var match_wins: int = DEFAULTS.match_wins
+var match_shuffle: bool = DEFAULTS.match_shuffle
 
 ## Death animations for players killed by an explosion: each one's chance is
 ## its weight divided by the sum of all of them (all 0 = always dust).
@@ -234,6 +242,8 @@ func _ready() -> void:
 
 
 func save_settings(path: String = SETTINGS_PATH) -> Error:
+	if path == SETTINGS_PATH and not save_to_user_file:
+		return OK
 	var cfg := ConfigFile.new()
 	for key: String in DEFAULTS:
 		cfg.set_value(SECTION, key, get(key))

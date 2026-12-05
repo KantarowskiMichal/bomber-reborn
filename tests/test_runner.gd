@@ -69,6 +69,8 @@ func _run_suite(path: String) -> void:
 
 
 func _reset_global_state() -> void:
+	GameSettings.save_to_user_file = false
+	Lobby.save_to_user_file = false
 	get_tree().paused = false
 	GameSettings.reset_to_defaults()
 	GameSettings.custom_level_path = ""

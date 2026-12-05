@@ -28,7 +28,7 @@ func _ready() -> void:
 	if message != "":
 		_show_problem(message)
 	else:
-		_set_status("Host a party for your friends, or join theirs.")
+		_set_status("Host a lobby for your friends, or join theirs.")
 	_host_button.grab_focus()
 
 

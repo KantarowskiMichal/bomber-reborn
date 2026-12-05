@@ -39,6 +39,8 @@ const NO_MODEL := -1
 var players: Array[Dictionary] = []
 ## Setting up (or playing with) this machine's players for an online party.
 var online_setup := false
+## False while the tests run: the player's own lobby file is left alone.
+var save_to_user_file := true
 
 
 func _ready() -> void:
@@ -201,7 +203,7 @@ func can_start() -> bool:
 ## Saves this machine's players for local play (other machines remember
 ## their own). Online players aren't saved.
 func save_lobby(path: String = SAVE_PATH) -> Error:
-	if online_setup:
+	if online_setup or (path == SAVE_PATH and not save_to_user_file):
 		return OK
 	var cfg := ConfigFile.new()
 	var local: Array[Dictionary] = []

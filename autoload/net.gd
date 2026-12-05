@@ -83,6 +83,7 @@ func _on_state_changed() -> void:
 		_copy_party_to_lobby()
 	if state == State.OFFLINE:
 		_restore_own_match_settings()
+		MatchState.end()  # a match in the party ends with it
 
 
 # =============================================================================
@@ -126,8 +127,9 @@ func _restore_own_match_settings() -> void:
 ## The Lobby becomes the party: other machines' players as the host sent
 ## them, and ours as we have them (so an echo of an older edit - a name
 ## half typed - never overwrites a newer one), where the host put them. One
-## of our colors taken by another machine shows as "not selected", as the
-## host decided. Only redraws if something changed.
+## of our colors taken by another machine becomes the one the host gave us
+## instead (and is ours from now on) - or "not selected" if it gave none.
+## Only redraws if something changed.
 func _copy_party_to_lobby() -> void:
 	var me := local_peer_id()
 	var mine: Array[Dictionary] = []
@@ -145,11 +147,21 @@ func _copy_party_to_lobby() -> void:
 			placed = true
 	if not placed:
 		result.append_array(mine)
-	for entry in mine:
+	var given := party.filter(func(slot: Dictionary) -> bool: return slot["peer"] == me)
+	for i in mine.size():
+		var entry := mine[i]
 		var model: int = entry["model"]
 		if model != Lobby.NO_MODEL and result.any(func(other: Dictionary) -> bool:
 				return other["peer"] != me and other["model"] == model):
-			entry["model"] = Lobby.NO_MODEL
+			if i >= given.size():
+				continue  # the host hasn't placed us yet (this is an old party)
+			var instead: int = given[i]["model"]
+			var free := instead != model and instead != Lobby.NO_MODEL \
+				and not result.any(func(other: Dictionary) -> bool:
+					return other["peer"] != me and other["model"] == instead)
+			entry["model"] = instead if free else Lobby.NO_MODEL
+			if free:
+				_local_slots[i]["model"] = instead  # the host's pick is ours now
 	if result == Lobby.players:
 		return
 	_applying_party = true

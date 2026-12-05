@@ -33,11 +33,11 @@ const PROMPT_PULSE_RATE := 1.2
 var _waiting_to_continue := false
 ## When (Time.get_ticks_msec) a button press starts to count.
 var _continue_from_msec := 0
-## Showing a Quick Game's result (Space plays again, Esc opens the menu).
+## Showing a single round's result (Space plays again).
 var _quick := false
-## Whether the quick result's keys count now (not while the pause menu or
-## another overlay is over it). Set by the Game.
-var quick_keys_allowed := func() -> bool: return true
+## Whether keys count now (not while the pause menu or another overlay is
+## over it - the auto-continue countdown waits too). Set by the Game.
+var keys_allowed := func() -> bool: return true
 
 
 func _ready() -> void:
@@ -47,33 +47,50 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_countdown.paused = not keys_allowed.call()
 	if not _waiting_to_continue:
 		return
 	var ready := is_accepting_continue()
 	_hint.visible = ready
 	if ready:
 		var seconds := "  (%d)" % ceili(_countdown.time_left) if not _countdown.is_stopped() else ""
-		_hint.text = "Press any button to continue%s" % seconds
+		_hint.text = "Press any button to continue%s   ·   Esc / Start: menu" % seconds
 		var t := Time.get_ticks_msec() / 1000.0
 		_hint.modulate.a = 0.65 + 0.35 * sin(t * TAU * PROMPT_PULSE_RATE)
 
 
 func _input(event: InputEvent) -> void:
-	if is_accepting_continue() and _is_button_press(event):
+	if not visible or not keys_allowed.call():
+		return
+	# Esc / Start opens the menu (e.g. the host going back to the lobby
+	# between rounds); any other button continues.
+	if event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		pause_requested.emit()
+	elif is_accepting_continue() and _is_button_press(event):
 		get_viewport().set_input_as_handled()
 		_on_continue_pressed()
 
 
 # Unhandled: a pause menu button pressed with Space / A isn't a restart.
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible or not _quick or not quick_keys_allowed.call():
-		return
-	if event.is_action_pressed("ui_accept"):
+	if visible and _quick and keys_allowed.call() and event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
 		restart_requested.emit()
-	elif event.is_action_pressed("pause"):
-		get_viewport().set_input_as_handled()
-		pause_requested.emit()
+
+
+## The match-over button's text ("Back to Menu", online "Back to Lobby").
+func set_menu_button_text(text: String) -> void:
+	_menu_button.text = text
+
+
+## Online, on a client at the end of a match: the host decides when
+## everyone goes back to the lobby - shown instead of the button.
+func show_waiting_for_host(note: String) -> void:
+	_menu_button.hide()
+	_hint.text = note
+	_hint.modulate.a = 1.0
+	_hint.show()
 
 
 ## True once the next round can be started with a button press.
