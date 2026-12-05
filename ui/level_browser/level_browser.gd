@@ -1,6 +1,7 @@
 extends Control
-## Level browser: play or copy preset levels; play, edit, copy or delete your
-## own levels; create new ones in the editor.
+## Level browser: copy preset levels; edit, copy or delete your own levels;
+## create new ones in the editor. (Levels are played by picking them in the
+## match setup.)
 ##
 ## With a controller: LB/RB (Q/E on the keyboard) switch between the Presets
 ## and My Levels tabs and focus the tab's first button; A selects, B goes back.
@@ -71,13 +72,6 @@ func _make_row(level_name: String, path: String, is_preset: bool) -> Control:
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_label)
 
-	if path == GameSettings.custom_level_path:
-		var badge := Label.new()
-		badge.theme_type_variation = &"SectionLabel"
-		badge.text = "QUICK GAME LEVEL"
-		row.add_child(badge)
-
-	row.add_child(_make_button("Play", _on_play.bind(path)))
 	if not is_preset:
 		row.add_child(_make_button("Edit", SceneRouter.open_level_editor.bind(path, false)))
 	row.add_child(_make_button("Copy", SceneRouter.open_level_editor.bind(path, true)))
@@ -94,12 +88,6 @@ func _make_button(text: String, on_pressed: Callable) -> Button:
 	button.add_theme_font_size_override("font_size", 16)
 	button.pressed.connect(on_pressed)
 	return button
-
-
-func _on_play(path: String) -> void:
-	GameSettings.custom_level_path = path
-	GameSettings.save_settings()
-	SceneRouter.start_quick_game()
 
 
 func _confirm_delete(path: String, level_name: String) -> void:

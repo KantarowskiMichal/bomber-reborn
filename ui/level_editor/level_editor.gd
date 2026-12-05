@@ -128,9 +128,7 @@ func _on_play() -> void:
 	var path := _save()
 	if path == "":
 		return
-	GameSettings.custom_level_path = path
-	GameSettings.save_settings()
-	SceneRouter.start_quick_game()
+	SceneRouter.playtest_level(path)
 
 
 func _show_load_dialog() -> void:

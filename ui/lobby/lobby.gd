@@ -1,5 +1,12 @@
 extends Control
-## Players screen: who plays local games. One row per player with an optional
+## Players screen: the first step of Local Play (see the main menu), and
+## the party screen once online.
+##
+## - Local Play: the remembered players; Continue -> the match setup.
+## - In a party (Online Play: after hosting or joining): everyone's
+##   players, ours editable; the host starts the match.
+##
+## One row per player with an optional
 ## name, their model (shape + color) and input device. Models and devices are exclusive - ones
 ## taken by another player are greyed out in the dropdowns. Both dropdowns
 ## also have "Not selected", which any number of players can pick, so two
@@ -8,23 +15,28 @@ extends Control
 ##
 ## In an online party it shows everyone's players: this machine's can be
 ## edited as usual, other machines' are shown (labelled with their machine).
-## Only the host sets the match rules; leaving asks first - and the host
-## leaving ends the party for everyone.
+## Only the host sets the match rules and starts the match; leaving asks
+## first - and the host leaving ends the party for everyone.
 ##
 ## The player list itself lives in the Lobby autoload; this screen only shows
 ## and edits it. Rows are rebuilt whenever the Lobby or the connected
 ## controllers change.
 
 @onready var _player_list: VBoxContainer = %PlayerList
+@onready var _scroll: ScrollContainer = %Scroll
 @onready var _devices_label: Label = %DevicesLabel
 @onready var _problem_label: Label = %ProblemLabel
 @onready var _add_button: Button = %AddButton
-@onready var _done_button: Button = %DoneButton
+@onready var _title: Label = %Title
+@onready var _back_button: Button = %BackButton
 @onready var _match_settings_button: Button = %MatchSettingsButton
-@onready var _quick_game_button: Button = %QuickGameButton
-@onready var _play_match_button: Button = %PlayMatchButton
+@onready var _continue_button: Button = %ContinueButton
 
 const NOT_SELECTED := "Not selected"
+## The player list's height: as tall as this, less if the screen is short
+## (it scrolls) - never less than LIST_MIN_HEIGHT.
+const LIST_HEIGHT := 420.0
+const LIST_MIN_HEIGHT := 150.0
 
 var _rebuild_queued := false
 
@@ -34,24 +46,31 @@ func _ready() -> void:
 	Net.state_changed.connect(_queue_rebuild)
 	Controls.devices_changed.connect(_queue_rebuild)
 	_add_button.pressed.connect(_on_add_pressed)
-	_done_button.pressed.connect(_on_done_pressed)
-	# Hosting: start a game for the whole party from here.
-	_quick_game_button.pressed.connect(func() -> void:
-		Lobby.save_lobby()
-		SceneRouter.start_quick_game())
-	_play_match_button.pressed.connect(func() -> void:
-		Lobby.save_lobby()
-		SceneRouter.goto_match_setup())
+	_back_button.pressed.connect(_on_back_pressed)
+	_continue_button.pressed.connect(_on_continue_pressed)
 	_match_settings_button.pressed.connect(func() -> void:
 		Lobby.save_lobby()
 		SceneRouter.goto_match_settings(SceneRouter.LOBBY))
+	get_viewport().size_changed.connect(_fit_list)
 	_rebuild()
-	_done_button.grab_focus()
+	if _continue_button.visible and not _continue_button.disabled and not Net.is_online():
+		_continue_button.grab_focus()
+	else:
+		_back_button.grab_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		_on_done_pressed()
+		_on_back_pressed()
+
+
+## On to the match setup (hosting: for the whole party).
+func _on_continue_pressed() -> void:
+	if not Lobby.can_start():
+		Audio.play_ui(&"ui_error")
+		return
+	Lobby.save_lobby()
+	SceneRouter.goto_match_setup()
 
 
 ## Rebuilds at the end of the frame: the change may come from a dropdown in a
@@ -78,7 +97,20 @@ func _rebuild() -> void:
 
 	_update_devices_label()
 	_update_footer()
+	_fit_list()
+	_fit_list.call_deferred()  # once the labels' new sizes are in
 	_restore_focus(focus_key)
+
+
+## Shrinks the player list so the whole screen - the buttons at the bottom
+## too - fits (the status line and a problem message take room as well).
+func _fit_list() -> void:
+	if not is_inside_tree():
+		return
+	var margin: Control = get_node("Margin")
+	var others: float = margin.get_combined_minimum_size().y - _scroll.custom_minimum_size.y
+	var room: float = get_viewport_rect().size.y - others
+	_scroll.custom_minimum_size.y = clampf(room, LIST_MIN_HEIGHT, LIST_HEIGHT)
 
 
 func _build_row(index: int) -> Control:
@@ -240,13 +272,13 @@ func _party_status() -> String:
 
 
 func _update_footer() -> void:
-	_done_button.text = "Close Party" if Net.state == NetSession.State.HOSTING \
-		else "Leave Party" if Net.state == NetSession.State.JOINED else "Done"
-	var hosting := Net.state == NetSession.State.HOSTING
-	_quick_game_button.visible = hosting
-	_play_match_button.visible = hosting
-	_quick_game_button.disabled = not Lobby.can_start()
-	_play_match_button.disabled = not Lobby.can_start()
+	_title.text = "Online Party" if Net.is_online() else "Local Play  -  Players"
+	_back_button.text = "Close Party" if Net.state == NetSession.State.HOSTING \
+		else "Leave Party" if Net.state == NetSession.State.JOINED else "Back"
+	# In a party only the host goes on (to the match setup); the others wait.
+	_continue_button.visible = not Net.is_online() or Net.state == NetSession.State.HOSTING
+	_continue_button.text = "Play Match..." if Net.is_online() else "Continue"
+	_continue_button.disabled = not Lobby.can_start()
 	_match_settings_button.disabled = not Net.is_host()
 	_match_settings_button.tooltip_text = "" if Net.is_host() else "Only the host sets the match rules."
 	var full := Lobby.player_count() >= Lobby.MAX_PLAYERS
@@ -285,9 +317,9 @@ func _on_add_pressed() -> void:
 		Audio.play_ui(&"ui_error")
 
 
-## Leaves for the main menu - after asking, if someone is "not selected"
+## Back to the main menu - after asking, if someone is "not selected"
 ## (they'll be removed). In an online party: asks, then leaves the party.
-func _on_done_pressed() -> void:
+func _on_back_pressed() -> void:
 	if Net.is_online():
 		_confirm_leave_party()
 		return

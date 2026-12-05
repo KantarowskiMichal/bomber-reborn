@@ -97,6 +97,20 @@ func take_online_message() -> String:
 	return message
 
 
+## Local Play: the remembered players first, then the match setup.
+func goto_local_play() -> void:
+	Lobby.use_local_players()
+	_change_scene(LOBBY)
+
+
+## Online Play: host or join first, then this machine's players (set up
+## fresh, on the party screen).
+func goto_online_play() -> void:
+	Lobby.use_online_players()
+	goto_online()
+
+
+## The Players screen as it is (local or online players, or the party).
 func goto_lobby() -> void:
 	_change_scene(LOBBY)
 
@@ -111,12 +125,14 @@ func goto_online_round() -> void:
 	_change_scene(GAME)
 
 
-## Plays a single round on GameSettings.custom_level_path (no match scoring).
-## Opens the Players screen instead if the lobby isn't ready.
-func start_quick_game() -> void:
+## The level editor's playtest: one round on `path` with the local players
+## (the Players screen instead if they aren't ready).
+func playtest_level(path: String) -> void:
 	MatchState.end()
+	GameSettings.custom_level_path = path
+	Lobby.use_local_players()
 	if not Lobby.can_start():
-		goto_lobby()
+		_change_scene(LOBBY)
 		return
 	_change_scene(GAME)
 

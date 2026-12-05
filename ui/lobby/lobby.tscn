@@ -39,6 +39,7 @@ layout_mode = 2
 theme_override_constants/separation = 16
 
 [node name="Title" type="Label" parent="Margin/Layout"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
 text = "Players"
@@ -64,6 +65,7 @@ theme_type_variation = &"MutedLabel"
 text = "No controllers connected"
 
 [node name="Scroll" type="ScrollContainer" parent="Margin/Layout/Center/Card/Content"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 420)
 layout_mode = 2
 horizontal_scroll_mode = 0
@@ -92,21 +94,11 @@ layout_mode = 2
 alignment = 1
 theme_override_constants/separation = 16
 
-[node name="QuickGameButton" type="Button" parent="Margin/Layout/Footer"]
+[node name="BackButton" type="Button" parent="Margin/Layout/Footer"]
 unique_name_in_owner = true
-visible = false
 custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
-theme_type_variation = &"PrimaryButton"
-text = "Quick Game"
-
-[node name="PlayMatchButton" type="Button" parent="Margin/Layout/Footer"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(200, 0)
-layout_mode = 2
-theme_type_variation = &"PrimaryButton"
-text = "Play Match..."
+text = "Back"
 
 [node name="MatchSettingsButton" type="Button" parent="Margin/Layout/Footer"]
 unique_name_in_owner = true
@@ -114,9 +106,9 @@ custom_minimum_size = Vector2(240, 0)
 layout_mode = 2
 text = "Match Settings..."
 
-[node name="DoneButton" type="Button" parent="Margin/Layout/Footer"]
+[node name="ContinueButton" type="Button" parent="Margin/Layout/Footer"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(280, 0)
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
-text = "Done"
+text = "Continue"

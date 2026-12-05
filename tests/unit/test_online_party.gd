@@ -98,8 +98,8 @@ func test_players_screen_in_a_party() -> void:
 	assert_true(rows[2].find_children("*", "OptionButton", true, false).is_empty(), "the friend's player can't be edited here")
 	assert_false(rows[0].find_children("*", "OptionButton", true, false).is_empty(), "ours can")
 	assert_true(screen.get_node("%DevicesLabel").text.contains("hosting on port %d" % PORT), screen.get_node("%DevicesLabel").text)
-	assert_eq(screen.get_node("%DoneButton").text, "Close Party")
-	screen._on_done_pressed()
+	assert_eq(screen.get_node("%BackButton").text, "Close Party")
+	screen._on_back_pressed()
 	assert_not_null(screen.get_node_or_null("LeaveDialog"), "asks before closing the party")
 
 
@@ -109,3 +109,17 @@ func test_online_screen_checks_the_address() -> void:
 	screen._on_join_pressed()
 	assert_eq(Net.state, NetSession.State.OFFLINE, "didn't try")
 	assert_true(screen.get_node("%Status").text.begins_with("Enter the host's address"))
+
+
+func test_party_screen_fits_a_720_high_screen() -> void:
+	assert_true(await _host_with_friend())
+	var viewport: SubViewport = add_temp(SubViewport.new())
+	viewport.size = Vector2i(1280, 720)  # the game's base size
+	var screen: Control = LobbyScene.instantiate()
+	viewport.add_child(screen)
+	Lobby.set_device(0, Lobby.NO_DEVICE)  # a problem line shows too
+	for i in 3:
+		await get_tree().process_frame
+	var footer: Control = screen.get_node("Margin/Layout/Footer")
+	assert_true(screen.get_node("%ProblemLabel").visible)
+	assert_true(footer.get_global_rect().end.y <= 720.0, "buttons on screen: %s" % footer.get_global_rect())

@@ -173,7 +173,7 @@ func test_level_browser_tabs_switch_with_shoulder_buttons() -> void:
 	var browser: Control = add_temp(load("res://ui/level_browser/level_browser.tscn").instantiate())
 	var tabs: TabContainer = browser._tabs
 	var focused := browser.get_viewport().gui_get_focus_owner()
-	assert_eq(focused.text, "Play", "starts on the first level's Play button")
+	assert_eq(focused.text, "Copy", "starts on the first level's first button")
 	browser._unhandled_input(_press(&"ui_tab_next"))
 	assert_eq(tabs.current_tab, 1)
 	focused = browser.get_viewport().gui_get_focus_owner()

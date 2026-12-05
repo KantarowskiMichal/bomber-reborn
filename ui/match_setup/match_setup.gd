@@ -38,12 +38,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_go_back()
 
 
-## Back to the party screen when hosting online, else to the main menu.
+## Back to the players (or, hosting online, the party screen).
 func _go_back() -> void:
-	if Net.is_online():
-		SceneRouter.goto_lobby()
-	else:
-		SceneRouter.goto_main_menu()
+	Audio.play_ui(&"ui_back")
+	SceneRouter.goto_lobby()
 
 
 func _add_level_group(title: String, entries: Array) -> void:

@@ -1,7 +1,13 @@
 extends Node
 ## Who plays: one entry ("party slot") per player with the machine they play
-## on, their input device and player model. Set up on the Players screen,
-## remembered in user://lobby.cfg. Autoloaded as "Lobby".
+## on, their input device and player model. Set up on the Players screen.
+## Autoloaded as "Lobby".
+##
+## Two sets of players (see the main menu's Local Play / Online Play):
+## - local play (use_local_players): remembered in user://lobby.cfg, so
+##   they're ready next time,
+## - online play (use_online_players): this machine's players for a party,
+##   set up fresh each time (on the party screen) and never saved.
 ##
 ## Every player belongs to a machine (`peer`, see Net) - offline all to this
 ## one. Online, each machine brings its own couch players: devices are only
@@ -31,6 +37,8 @@ const NO_MODEL := -1
 
 ## [{ "peer": int, "device": String, "model": int, "name": String }]
 var players: Array[Dictionary] = []
+## Setting up (or playing with) this machine's players for an online party.
+var online_setup := false
 
 
 func _ready() -> void:
@@ -38,8 +46,23 @@ func _ready() -> void:
 	load_lobby()
 
 
-## Two keyboard players, like the original game.
+## Local play: the remembered players (two keyboard players if none yet).
+func use_local_players() -> void:
+	reset_to_default()
+	load_lobby()
+
+
+## Online play: one player, set up fresh (not saved).
+func use_online_players() -> void:
+	online_setup = true
+	players = []  # (devices are picked from those not taken)
+	players = [_slot(_first_free_device(), 0)]
+	changed.emit()
+
+
+## Two keyboard players, like the original game (local play).
 func reset_to_default() -> void:
+	online_setup = false
 	players = [
 		_slot("kb_arrows", 0),
 		_slot("kb_wasd", 1),
@@ -175,8 +198,11 @@ func can_start() -> bool:
 		and players_without_device().is_empty()
 
 
-## Saves this machine's players (other machines remember their own).
+## Saves this machine's players for local play (other machines remember
+## their own). Online players aren't saved.
 func save_lobby(path: String = SAVE_PATH) -> Error:
+	if online_setup:
+		return OK
 	var cfg := ConfigFile.new()
 	var local: Array[Dictionary] = []
 	for i in players.size():

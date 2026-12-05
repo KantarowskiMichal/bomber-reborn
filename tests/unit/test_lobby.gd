@@ -234,7 +234,7 @@ func test_screen_says_who_has_nothing_selected() -> void:
 func test_leaving_with_not_selected_asks_first() -> void:
 	Lobby.set_model(1, Lobby.NO_MODEL)
 	var screen := _open_screen()
-	screen._on_done_pressed()
+	screen._on_back_pressed()
 	var dialog: ConfirmationDialog = screen.get_node_or_null("LeaveDialog")
 	assert_not_null(dialog, "asks before leaving")
 	assert_true(dialog.dialog_text.contains("Player 2"))
@@ -282,3 +282,28 @@ func test_only_this_machines_players_are_saved() -> void:
 func test_remote_players_devices_are_not_checked_here() -> void:
 	Lobby.players.append({ "peer": 2, "device": "joy3", "model": 5, "name": "" })  # not plugged in here
 	assert_eq(Lobby.players_without_device(), [] as Array[int])
+
+
+# --- Local Play / Online Play ----------------------------------------------------------
+
+func test_online_players_are_set_up_fresh_and_not_saved() -> void:
+	Lobby.set_player_name(0, "Saved")
+	Lobby.save_lobby(TMP_PATH)
+	Lobby.use_online_players()
+	assert_eq(Lobby.player_count(), 1, "one player is enough online")
+	assert_ne(Lobby.players[0]["device"], Lobby.NO_DEVICE, "with controls")
+	Lobby.set_player_name(0, "Online")
+	Lobby.save_lobby(TMP_PATH)
+	Lobby.reset_to_default()
+	Lobby.load_lobby(TMP_PATH)
+	assert_eq(Lobby.players[0]["name"], "Saved", "the local players weren't overwritten")
+	assert_false(Lobby.online_setup)
+
+
+func test_local_play_needs_two_players() -> void:
+	Lobby.remove_player(1)
+	assert_false(Lobby.can_start())
+	var screen := _open_screen()
+	assert_true(screen.get_node("%ContinueButton").disabled)
+	assert_eq(screen.get_node("%ContinueButton").text, "Continue")
+	assert_true(screen.get_node("%MatchSettingsButton").visible)

@@ -49,7 +49,7 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
 theme_override_font_sizes/font_size = 18
-text = "Local multiplayer arena mayhem  ·  up to 8 players"
+text = "Arena mayhem for up to 8 players  ·  local or online"
 horizontal_alignment = 1
 
 [node name="Card" type="PanelContainer" parent="Center/Layout"]
@@ -62,32 +62,17 @@ theme_type_variation = &"Card"
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="PlayMatchButton" type="Button" parent="Center/Layout/Card/Buttons"]
+[node name="LocalPlayButton" type="Button" parent="Center/Layout/Card/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
-text = "Play Match"
+text = "Local Play"
 
-[node name="PlayRow" type="HBoxContainer" parent="Center/Layout/Card/Buttons"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="QuickGameButton" type="Button" parent="Center/Layout/Card/Buttons/PlayRow"]
+[node name="OnlinePlayButton" type="Button" parent="Center/Layout/Card/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-text = "Quick Game"
-
-[node name="PlayOnlineButton" type="Button" parent="Center/Layout/Card/Buttons/PlayRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Play Online"
-
-[node name="PlayersButton" type="Button" parent="Center/Layout/Card/Buttons"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Players"
+theme_type_variation = &"PrimaryButton"
+text = "Online Play"
 
 [node name="LevelsButton" type="Button" parent="Center/Layout/Card/Buttons"]
 unique_name_in_owner = true
@@ -109,24 +94,6 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"DangerButton"
 text = "Quit"
-
-[node name="LevelRow" type="HBoxContainer" parent="Center/Layout"]
-unique_name_in_owner = true
-layout_mode = 2
-alignment = 1
-theme_override_constants/separation = 12
-
-[node name="LevelLabel" type="Label" parent="Center/Layout/LevelRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"MutedLabel"
-text = "Quick Game level:  Classic"
-
-[node name="ClearLevelButton" type="Button" parent="Center/Layout/LevelRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "Use random arena"
 
 [node name="ControlsHint" type="Label" parent="."]
 layout_mode = 1

@@ -1,6 +1,6 @@
 extends Control
-## Online: host a party, or join one by address. Once in a party, the
-## Players screen (in party mode) is where everyone sets up their players.
+## Online Play: host a party, or join one by address. Then the Players
+## screen (in party mode) is where everyone sets up their players.
 ##
 ## Hosting needs the port (UDP) forwarded on the router, or a tunnel/VPN that
 ## carries UDP (playit.gg, Tailscale...). Joining takes "host", "host:port"
