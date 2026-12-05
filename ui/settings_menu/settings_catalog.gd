@@ -17,6 +17,8 @@ class_name SettingsCatalog
 ##   "key"                      the GameSettings property
 ##   "label"                    text shown
 ##   "options": [...]           -> dropdown (value = selected index)
+##   "options_from": "<name>"   -> dropdown whose options come from code
+##                                 (see choices_for)
 ##   "min"/"max"/"step"         -> slider (int if step >= 1)
 ##   neither                    -> on/off toggle
 ##   "advanced": true           only shown with "Show advanced" on
@@ -41,6 +43,11 @@ const MENUS := {
 			]},
 		]},
 		{ "tab": "Display", "sections": [
+			{ "title": "Graphics", "items": [
+				{ "key": "window_mode", "label": "Display mode", "options": ["Windowed", "Fullscreen"] },
+				{ "key": "window_resolution", "label": "Window resolution (windowed mode)", "options_from": "resolutions" },
+				{ "key": "aspect_ratio", "label": "Aspect ratio", "options_from": "aspect_ratios" },
+			]},
 			{ "title": "Player HUD", "items": [
 				{ "key": "show_player_hud", "label": "Show player HUD (bombs, reload, curses)" },
 				{ "key": "player_hud_position", "label": "Player HUD position",
@@ -126,6 +133,22 @@ const MENUS := {
 ## GameSettings values that are in neither menu: choices made elsewhere, or
 ## the menus' own state.
 const NOT_IN_MENUS: Array[String] = ["custom_level_path", "show_advanced_settings"]
+
+
+## A dropdown's choices as [[setting value, label], ...]: its "options"
+## (valued 0, 1, 2...), or the list named by "options_from" - worked out for
+## the screen the game is on.
+static func choices_for(item: Dictionary) -> Array[Array]:
+	match item.get("options_from", ""):
+		"resolutions":
+			return Graphics.resolution_choices()
+		"aspect_ratios":
+			return Graphics.aspect_choices()
+	var choices: Array[Array] = []
+	var options: Array = item.get("options", [])
+	for i in options.size():
+		choices.append([i, options[i]])
+	return choices
 
 
 static func title(menu: String) -> String:

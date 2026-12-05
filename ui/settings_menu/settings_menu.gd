@@ -4,10 +4,18 @@ extends Control
 ## Tabs at the top, sections within each tab, built from the catalog.
 ## Advanced options only show with "Show advanced" on.
 ##
+## Changing the display settings (mode, resolution, aspect ratio) asks
+## whether to keep them, and puts the old ones back after REVERT_SECONDS
+## unless "Keep" is pressed - in case the new ones leave the screen unusable.
+##
 ## Works with a controller: A changes the focused option, B goes back, LB/RB
 ## (Q/E on the keyboard) switch tabs. The row with the focused option is
 ## highlighted and the list scrolls to keep it in view. Moving onto the tab
 ## bar and left/right switches tabs too.
+
+## The display settings, which ask before being kept.
+const GRAPHICS_KEYS: Array[String] = ["window_mode", "window_resolution", "aspect_ratio"]
+const REVERT_SECONDS := 10
 
 const ROW_HIGHLIGHT := Color(1, 1, 1, 0.07)
 const ROW_ACCENT := Color(1, 0.69, 0.35, 1)
@@ -23,6 +31,9 @@ var _tab_buttons: Array[Button] = []
 var _return_to := ""
 ## Share sliders' value labels: group -> { setting key: Label }.
 var _share_labels: Dictionary = {}
+## Seconds before unconfirmed display settings are put back (a variable so
+## tests can shorten it).
+var revert_seconds := REVERT_SECONDS
 var _row_style := StyleBoxEmpty.new()
 var _row_focus_style := StyleBoxFlat.new()
 
@@ -158,13 +169,18 @@ func _make_row(item: Dictionary) -> Control:
 	var current: Variant = GameSettings.get(key)
 	var control: Control
 
-	if item.has("options"):
+	if item.has("options") or item.has("options_from"):
 		var dropdown := OptionButton.new()
-		for option: String in item["options"]:
-			dropdown.add_item(option)
-		dropdown.selected = int(current)
+		var choices := SettingsCatalog.choices_for(item)
+		for choice in choices:
+			dropdown.add_item(choice[1])
+		dropdown.selected = choices.map(func(choice: Array) -> Variant: return choice[0]).find(current)
 		dropdown.custom_minimum_size.x = 300
-		dropdown.item_selected.connect(func(index: int) -> void: GameSettings.set(key, index))
+		dropdown.item_selected.connect(func(index: int) -> void:
+			var before: Variant = GameSettings.get(key)
+			GameSettings.set(key, choices[index][0])
+			if key in GRAPHICS_KEYS and before != choices[index][0]:
+				_confirm_graphics({ key: before }))
 		control = dropdown
 		row.add_child(dropdown)
 	elif item.has("step"):
@@ -296,9 +312,67 @@ func _on_advanced_toggled(on: bool) -> void:
 
 ## Resets only this screen's settings.
 func _on_reset_pressed() -> void:
+	var before := _graphics_values()
 	GameSettings.reset_keys(SettingsCatalog.keys(menu))
 	GameSettings.save_settings()
 	_build_rows()
+	if _graphics_values() != before:
+		_confirm_graphics(before)
+
+
+func _graphics_values() -> Dictionary:
+	var values := {}
+	for key in GRAPHICS_KEYS:
+		values[key] = GameSettings.get(key)
+	return values
+
+
+## Asks whether to keep the new display settings; `previous` (setting ->
+## old value) is put back on "Revert", on closing the box, or after
+## revert_seconds with no answer.
+func _confirm_graphics(previous: Dictionary) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.name = "KeepGraphicsDialog"
+	dialog.title = "Display Settings"
+	dialog.ok_button_text = "Keep"
+	dialog.cancel_button_text = "Revert"
+	var seconds_left := [revert_seconds]
+	var update_text := func() -> void:
+		dialog.dialog_text = "Keep these display settings?\nGoing back to the old ones in %d second%s." % [
+			seconds_left[0], "" if seconds_left[0] == 1 else "s"]
+	update_text.call()
+
+	var decided := [false]
+	var revert := func() -> void:
+		if decided[0]:
+			return
+		decided[0] = true
+		for key: String in previous:
+			GameSettings.set(key, previous[key])
+		GameSettings.save_settings()
+		_build_rows()
+		dialog.hide()
+	dialog.confirmed.connect(func() -> void:
+		decided[0] = true
+		GameSettings.save_settings())
+	dialog.canceled.connect(revert)
+
+	var timer := Timer.new()
+	timer.wait_time = 1.0
+	timer.timeout.connect(func() -> void:
+		seconds_left[0] -= 1
+		if seconds_left[0] <= 0:
+			revert.call()
+		else:
+			update_text.call())
+	dialog.add_child(timer)
+	dialog.visibility_changed.connect(func() -> void:
+		if not dialog.visible:
+			dialog.queue_free())
+	add_child(dialog)
+	dialog.popup_centered()
+	timer.start()
+	dialog.get_ok_button().grab_focus()
 
 
 func _on_back_pressed() -> void:

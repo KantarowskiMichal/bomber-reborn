@@ -13,6 +13,8 @@ extends Node
 
 ## Emitted when master_volume, music_volume or sfx_volume changes.
 signal volume_changed
+## Emitted when window_mode, window_resolution or aspect_ratio changes.
+signal graphics_changed
 
 const SETTINGS_PATH := "user://settings.cfg"
 const SECTION := "settings"
@@ -85,6 +87,10 @@ const DEFAULTS := {
 	"sfx_volume": 80,
 	# The settings menus show advanced options
 	"show_advanced_settings": false,
+	# Graphics (see the Graphics autoload): windowed, the screen's size, fill the screen
+	"window_mode": 0,
+	"window_resolution": "native",
+	"aspect_ratio": "fill",
 }
 
 ## Kept by reset_to_defaults(): choices and personal preferences rather
@@ -173,6 +179,22 @@ var bodies_stay: bool = DEFAULTS.bodies_stay
 ## Gore bursts into rainbow goo, glitter and candy instead of blood and guts.
 var gore_family_friendly: bool = DEFAULTS.gore_family_friendly
 
+## Graphics, applied by the Graphics autoload: a Graphics.WindowMode; the
+## window size ("native" or "WIDTHxHEIGHT"); the aspect ratio ("fill",
+## "native" or a name from Graphics.ASPECT_RATIOS, e.g. "16:9").
+var window_mode: int = DEFAULTS.window_mode:
+	set(value):
+		window_mode = value
+		graphics_changed.emit()
+var window_resolution: String = DEFAULTS.window_resolution:
+	set(value):
+		window_resolution = value
+		graphics_changed.emit()
+var aspect_ratio: String = DEFAULTS.aspect_ratio:
+	set(value):
+		aspect_ratio = value
+		graphics_changed.emit()
+
 ## The settings menus show their advanced options too.
 var show_advanced_settings: bool = DEFAULTS.show_advanced_settings
 
@@ -211,7 +233,10 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 		return
 	for key: String in DEFAULTS:
 		if cfg.has_section_key(SECTION, key):
-			set(key, cfg.get_value(SECTION, key))
+			var value: Variant = _upgrade_value(key, cfg.get_value(SECTION, key))
+			if typeof(value) == typeof(DEFAULTS[key]) or (value is float and DEFAULTS[key] is int) \
+					or (value is int and DEFAULTS[key] is float):
+				set(key, value)
 		else:
 			_load_legacy_key(cfg, key)
 	_migrate_step_time(cfg)
@@ -223,6 +248,23 @@ func reset_to_defaults() -> void:
 	for key: String in DEFAULTS:
 		if key not in KEPT_ON_RESET:
 			set(key, DEFAULTS[key])
+
+
+## Older versions saved the window resolution and aspect ratio as positions
+## in a list; now they're saved as values ("1920x1080", "16:9").
+static func _upgrade_value(key: String, value: Variant) -> Variant:
+	if not value is int:
+		return value
+	match key:
+		"window_resolution":
+			var old_sizes := ["1024x768", "1280x720", "1280x800", "1366x768", "1440x900", "1600x900",
+				"1600x1200", "1680x1050", "1920x1080", "1920x1200", "2560x1080", "2560x1440",
+				"2560x1600", "3440x1440", "3840x2160"]
+			return old_sizes[value] if value >= 0 and value < old_sizes.size() else DEFAULTS[key]
+		"aspect_ratio":
+			var old_ratios := ["fill", "16:9", "16:10", "21:9", "4:3"]
+			return old_ratios[value] if value >= 0 and value < old_ratios.size() else DEFAULTS[key]
+	return value
 
 
 ## Restores just these settings (e.g. one settings menu's).
