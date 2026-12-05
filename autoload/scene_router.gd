@@ -13,6 +13,12 @@ const LEVEL_EDITOR := "res://ui/level_editor/level_editor.tscn"
 const GAME := "res://game/game.tscn"
 const TEST_GAME := "res://game/test_game.tscn"
 
+## Which settings screen to open next and where it goes back to (consumed
+## by the settings screen on load).
+var _settings_request := {}
+## The match setup screen as it was when leaving it for the match settings.
+var _match_setup_draft := {}
+
 ## Level the editor should open next (consumed by the editor on load).
 var _editor_level_path := ""
 ## When true the editor opens the level as a template: the name is left blank so
@@ -27,7 +33,45 @@ func goto_main_menu() -> void:
 	_change_scene(MAIN_MENU)
 
 
+## The player's own settings (from the main menu).
 func goto_settings() -> void:
+	_open_settings(SettingsCatalog.USER, MAIN_MENU)
+
+
+## The match rules, from the match setup or Players screen (`return_to`).
+## draft: that screen's state to restore when coming back.
+func goto_match_settings(return_to: String, draft: Dictionary = {}) -> void:
+	_match_setup_draft = draft
+	_open_settings(SettingsCatalog.MATCH, return_to)
+
+
+## Back from a settings screen.
+func return_from_settings(return_to: String) -> void:
+	if return_to == MAIN_MENU or return_to == "":
+		goto_main_menu()
+	else:
+		Audio.play_ui(&"ui_back")
+		_change_scene(return_to)
+
+
+## Returns { "menu", "return_to" } for the settings screen and clears it.
+## Defaults to the player's settings, back to the main menu.
+func take_settings_request() -> Dictionary:
+	var request := { "menu": SettingsCatalog.USER, "return_to": MAIN_MENU }
+	request.merge(_settings_request, true)
+	_settings_request = {}
+	return request
+
+
+## The match setup screen's saved state ({} if none), and clears it.
+func take_match_setup_draft() -> Dictionary:
+	var draft := _match_setup_draft
+	_match_setup_draft = {}
+	return draft
+
+
+func _open_settings(menu: String, return_to: String) -> void:
+	_settings_request = { "menu": menu, "return_to": return_to }
 	_change_scene(SETTINGS_MENU)
 
 
@@ -59,8 +103,13 @@ func start_match_round() -> void:
 	_change_scene(GAME)
 
 
+## The sandbox. Opens the Players screen instead if a player still has their
+## controls or color "not selected".
 func start_test_arena() -> void:
 	MatchState.end()
+	if not Lobby.unassigned_players().is_empty():
+		goto_lobby()
+		return
 	_change_scene(TEST_GAME)
 
 

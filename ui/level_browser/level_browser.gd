@@ -1,28 +1,47 @@
 extends Control
 ## Level browser: play or copy preset levels; play, edit, copy or delete your
 ## own levels; create new ones in the editor.
+##
+## With a controller: LB/RB (Q/E on the keyboard) switch between the Presets
+## and My Levels tabs and focus the tab's first button; A selects, B goes back.
 
 @onready var _preset_list: VBoxContainer = %PresetList
 @onready var _user_list: VBoxContainer = %UserList
 @onready var _new_level_button: Button = %NewLevelButton
 @onready var _back_button: Button = %BackButton
+@onready var _tabs: TabContainer = %Tabs
 
 
 func _ready() -> void:
 	_new_level_button.pressed.connect(_show_new_level_dialog)
 	_back_button.pressed.connect(SceneRouter.goto_main_menu)
 	_populate()
-	_back_button.grab_focus()
+	focus_first_button()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		SceneRouter.goto_main_menu()
+	elif event.is_action_pressed("ui_tab_previous") or event.is_action_pressed("ui_tab_next"):
+		get_viewport().set_input_as_handled()
+		var step := -1 if event.is_action_pressed("ui_tab_previous") else 1
+		_tabs.current_tab = wrapi(_tabs.current_tab + step, 0, _tabs.get_tab_count())
+		focus_first_button()
+
+
+## Focuses the first button in the open tab (the Back button if it has none).
+func focus_first_button() -> void:
+	for control in _tabs.get_current_tab_control().find_children("*", "Button", true, false):
+		if control.is_visible_in_tree() and not control.is_queued_for_deletion():
+			(control as Button).grab_focus()
+			return
+	_back_button.grab_focus()
 
 
 func _populate() -> void:
 	for list in [_preset_list, _user_list]:
 		for child in list.get_children():
+			list.remove_child(child)
 			child.queue_free()
 
 	for entry in LevelLibrary.PRESETS:
@@ -103,6 +122,7 @@ func _delete_level(path: String) -> void:
 		GameSettings.custom_level_path = ""
 		GameSettings.save_settings()
 	_populate()
+	focus_first_button()  # the focused Delete button is gone
 
 
 func _show_new_level_dialog() -> void:

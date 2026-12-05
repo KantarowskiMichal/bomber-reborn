@@ -12,6 +12,11 @@ extends Node
 ##
 ## Every device has the same five actions: up, down, left, right, bomb.
 ## Player code just asks for Controls.action(device, "up").
+##
+## Menus work with any controller too (set up in _add_menu_controls):
+##   ui_accept  A          ui_cancel   B          (plus the keyboard keys)
+##   pause      Start / Escape - pauses the game (B doesn't, mid-round)
+##   ui_tab_previous / ui_tab_next   LB / RB, or Q / E - switch menu tabs
 
 ## Emitted when a controller is plugged in or unplugged.
 signal devices_changed
@@ -38,8 +43,15 @@ const _JOY_DIRECTIONS := {
 const _JOY_BOMB_BUTTONS: Array[JoyButton] = [JOY_BUTTON_A, JOY_BUTTON_X]
 
 
+## Tests pretend which controllers are connected, so they don't depend on
+## what's plugged into the machine (see simulate_joypads).
+var _simulating := false
+var _simulated_joypads: Array[int] = []
+
+
 func _ready() -> void:
 	_create_joypad_actions()
+	_add_menu_controls()
 	Input.joy_connection_changed.connect(func(_device: int, _connected: bool) -> void:
 		devices_changed.emit())
 
@@ -70,11 +82,19 @@ func available_devices() -> Array[String]:
 ## Indices of connected controllers (only the first MAX_JOYPADS are usable).
 func connected_joypads() -> Array[int]:
 	var result: Array[int] = []
-	for index in Input.get_connected_joypads():
+	var connected: Array = _simulated_joypads if _simulating else Input.get_connected_joypads()
+	for index in connected:
 		if index < MAX_JOYPADS:
 			result.append(index)
 	result.sort()
 	return result
+
+
+## For tests: pretend exactly these controllers are connected. null goes
+## back to the real ones.
+func simulate_joypads(indices: Variant) -> void:
+	_simulating = indices != null
+	_simulated_joypads.assign(indices if indices != null else [])
 
 
 func is_available(device: String) -> bool:
@@ -110,6 +130,39 @@ func _create_joypad_actions() -> void:
 			bomb.button_index = button_index
 			bomb_events.append(bomb)
 		_add_action(action(device, "bomb"), index, bomb_events)
+
+
+## Controller buttons for the menus (any controller), and the pause and tab
+## actions.
+func _add_menu_controls() -> void:
+	_add_joy_button(&"ui_accept", JOY_BUTTON_A)
+	_add_joy_button(&"ui_cancel", JOY_BUTTON_B)
+	if not InputMap.has_action(&"pause"):
+		InputMap.add_action(&"pause")
+		var escape := InputEventKey.new()
+		escape.physical_keycode = KEY_ESCAPE
+		InputMap.action_add_event(&"pause", escape)
+		_add_joy_button(&"pause", JOY_BUTTON_START)
+	for tab_action: Array in [[&"ui_tab_previous", JOY_BUTTON_LEFT_SHOULDER, KEY_Q],
+			[&"ui_tab_next", JOY_BUTTON_RIGHT_SHOULDER, KEY_E]]:
+		if InputMap.has_action(tab_action[0]):
+			continue
+		InputMap.add_action(tab_action[0])
+		_add_joy_button(tab_action[0], tab_action[1])
+		var key := InputEventKey.new()
+		key.physical_keycode = tab_action[2]
+		InputMap.action_add_event(tab_action[0], key)
+
+
+## Adds a button of any controller to an action (if it isn't there yet).
+func _add_joy_button(action_name: StringName, button_index: JoyButton) -> void:
+	for event in InputMap.action_get_events(action_name):
+		if event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == button_index:
+			return
+	var button := InputEventJoypadButton.new()
+	button.button_index = button_index
+	button.device = -1  # any controller
+	InputMap.action_add_event(action_name, button)
 
 
 func _add_action(action_name: StringName, joypad: int, events: Array) -> void:

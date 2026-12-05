@@ -84,7 +84,8 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Only reached while the game is running - this node stops when paused.
-	if event.is_action_pressed("ui_cancel"):
+	# Escape or a controller's Start (not B: players press buttons mid-round).
+	if event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		_pause_menu.open()
 

@@ -73,4 +73,5 @@ func _reset_global_state() -> void:
 	GameSettings.reset_to_defaults()
 	GameSettings.custom_level_path = ""
 	MatchState.end()
+	Controls.simulate_joypads([])  # no controllers, whatever is plugged in
 	Lobby.reset_to_default()

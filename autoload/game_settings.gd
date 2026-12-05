@@ -7,7 +7,9 @@ extends Node
 ## To add a new setting:
 ##   1. add a var below,
 ##   2. add its default to DEFAULTS (this is what makes it saved/loaded/reset),
-##   3. optionally expose it in ui/settings_menu/settings_menu.gd.
+##   3. add it to one of the two settings menus in
+##      ui/settings_menu/settings_catalog.gd: the player's own settings
+##      (USER) or the match rules (MATCH).
 
 ## Emitted when master_volume, music_volume or sfx_volume changes.
 signal volume_changed
@@ -81,11 +83,14 @@ const DEFAULTS := {
 	"master_volume": 80,
 	"music_volume": 60,
 	"sfx_volume": 80,
+	# The settings menus show advanced options
+	"show_advanced_settings": false,
 }
 
 ## Kept by reset_to_defaults(): choices and personal preferences rather
 ## than gameplay tuning.
-const KEPT_ON_RESET: Array[String] = ["custom_level_path", "master_volume", "music_volume", "sfx_volume"]
+const KEPT_ON_RESET: Array[String] = ["custom_level_path", "master_volume", "music_volume", "sfx_volume",
+	"show_advanced_settings"]
 
 var movement_mode: MovementMode = DEFAULTS.movement_mode
 ## Diameter of the player's circular hitbox, in pixels.
@@ -168,6 +173,9 @@ var bodies_stay: bool = DEFAULTS.bodies_stay
 ## Gore bursts into rainbow goo, glitter and candy instead of blood and guts.
 var gore_family_friendly: bool = DEFAULTS.gore_family_friendly
 
+## The settings menus show their advanced options too.
+var show_advanced_settings: bool = DEFAULTS.show_advanced_settings
+
 ## Show a 3-2-1-GO countdown before each round; players wait for GO.
 var round_countdown: bool = DEFAULTS.round_countdown
 
@@ -215,6 +223,12 @@ func reset_to_defaults() -> void:
 	for key: String in DEFAULTS:
 		if key not in KEPT_ON_RESET:
 			set(key, DEFAULTS[key])
+
+
+## Restores just these settings (e.g. one settings menu's).
+func reset_keys(keys: Array[String]) -> void:
+	for key in keys:
+		set(key, DEFAULTS[key])
 
 
 ## Older versions stored the player's speed as seconds per tile

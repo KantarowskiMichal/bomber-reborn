@@ -126,6 +126,11 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Shuffle level order"
 
+[node name="MatchSettingsButton" type="Button" parent="Margin/Layout/Columns/OptionsCard/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Match Settings..."
+
 [node name="Hint" type="Label" parent="Margin/Layout/Columns/OptionsCard/Content"]
 custom_minimum_size = Vector2(300, 0)
 layout_mode = 2

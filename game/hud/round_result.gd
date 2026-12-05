@@ -2,8 +2,10 @@ class_name RoundResult
 extends CanvasLayer
 ## Overlay shown when a round ends.
 ##
-## - Match round over: winner or draw, scores, "Continue" with an
-##   auto-advance countdown.
+## - Match round over: winner or draw, scores, and "Press any button to
+##   continue" - any key, mouse button or controller button - with an
+##   auto-advance countdown. Input is ignored for CONTINUE_DELAY first, so
+##   players still mashing buttons as the round ends don't skip the results.
 ## - Match over: match winner(s), final scores, "Back to Menu".
 ## - Quick game over: winner or draw and a "press Space to play again" hint
 ##   (the Game handles the restart key).
@@ -11,26 +13,60 @@ extends CanvasLayer
 signal continue_requested
 signal menu_requested
 
+## Seconds after a match round's result shows before a button press continues.
+const CONTINUE_DELAY := 0.75
+## How fast the "press any button" prompt pulses (cycles per second).
+const PROMPT_PULSE_RATE := 1.2
+
 @onready var _heading: Label = %Heading
 @onready var _winner_label: Label = %WinnerLabel
 @onready var _scores_box: VBoxContainer = %Scores
 @onready var _scores_section: Control = %ScoresSection
-@onready var _continue_button: Button = %ContinueButton
 @onready var _menu_button: Button = %MenuButton
 @onready var _hint: Label = %Hint
 @onready var _countdown: Timer = %Countdown
 
+## Waiting for any button to continue to the next round.
+var _waiting_to_continue := false
+## When (Time.get_ticks_msec) a button press starts to count.
+var _continue_from_msec := 0
+
 
 func _ready() -> void:
 	hide()
-	_continue_button.pressed.connect(_on_continue_pressed)
 	_menu_button.pressed.connect(menu_requested.emit)
 	_countdown.timeout.connect(_on_continue_pressed)
 
 
 func _process(_delta: float) -> void:
-	if not _countdown.is_stopped():
-		_continue_button.text = "Continue  (%d)" % ceili(_countdown.time_left)
+	if not _waiting_to_continue:
+		return
+	var ready := is_accepting_continue()
+	_hint.visible = ready
+	if ready:
+		var seconds := "  (%d)" % ceili(_countdown.time_left) if not _countdown.is_stopped() else ""
+		_hint.text = "Press any button to continue%s" % seconds
+		var t := Time.get_ticks_msec() / 1000.0
+		_hint.modulate.a = 0.65 + 0.35 * sin(t * TAU * PROMPT_PULSE_RATE)
+
+
+func _input(event: InputEvent) -> void:
+	if is_accepting_continue() and _is_button_press(event):
+		get_viewport().set_input_as_handled()
+		_on_continue_pressed()
+
+
+## True once the next round can be started with a button press.
+func is_accepting_continue() -> bool:
+	return _waiting_to_continue and Time.get_ticks_msec() >= _continue_from_msec
+
+
+## A key, mouse button or controller button being pressed (not released,
+## not a key repeat, not stick or mouse movement).
+static func _is_button_press(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		return event.pressed and not event.echo
+	return (event is InputEventJoypadButton or event is InputEventMouseButton) and event.pressed
 
 
 ## Result of a match round. winners = round winner(s) (several = draw),
@@ -55,12 +91,17 @@ func show_match_result(winners: Array[Player], scorers: Array[Player],
 
 	_fill_scores(players)
 	_scores_section.show()
-	_continue_button.visible = not is_match_over
 	_menu_button.visible = is_match_over
 	_hint.hide()
-	if not is_match_over and auto_continue_seconds > 0.0:
-		_countdown.start(auto_continue_seconds)
+	_hint.modulate.a = 1.0
+	if not is_match_over:
+		_waiting_to_continue = true
+		_continue_from_msec = Time.get_ticks_msec() + int(CONTINUE_DELAY * 1000.0)
+		if auto_continue_seconds > 0.0:
+			_countdown.start(auto_continue_seconds)
 	show()
+	if is_match_over:
+		_menu_button.grab_focus()
 
 
 ## Result of a single Quick Game round (several winners = draw).
@@ -73,9 +114,9 @@ func show_quick_result(winners: Array[Player]) -> void:
 	else:
 		_set_winner_text("Draw: %s!" % _names(winners), Color.WHITE)
 	_scores_section.hide()
-	_continue_button.hide()
 	_menu_button.hide()
-	_hint.text = "Press Space to play again   ·   Esc for menu"
+	_hint.text = "Press Space or A to play again   ·   Esc or Start for menu"
+	_hint.modulate.a = 1.0
 	_hint.show()
 	show()
 
@@ -112,5 +153,9 @@ func _fill_scores(players: Array[Player]) -> void:
 
 
 func _on_continue_pressed() -> void:
+	if not _waiting_to_continue:
+		return
+	_waiting_to_continue = false
 	_countdown.stop()
+	Audio.play_ui(&"ui_confirm")
 	continue_requested.emit()

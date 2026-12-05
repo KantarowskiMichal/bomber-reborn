@@ -1,0 +1,158 @@
+class_name SettingsCatalog
+## What the two settings menus show, as data: tabs, sections in each tab,
+## and the settings in each section. Every GameSettings value is in exactly
+## one of the two menus:
+##
+## - USER: personal preferences - how the game sounds, looks and feels to
+##   you (volume, holding keys to move, the HUD, family-friendly gore). With
+##   online multiplayer each player would have their own. Only things that
+##   don't change what happens or what everyone sees belong here:
+##   family-friendly gore only swaps how the same bursts look.
+## - MATCH: the rules every player plays by (bombs, speeds, power-ups, the
+##   arena) and what everyone sees happen - which death animations play and
+##   whether bodies stay. Set when setting up a match or on the Players
+##   screen; online, the host's apply to everyone.
+##
+## Item keys (which kind of control is picked by which keys are present):
+##   "key"                      the GameSettings property
+##   "label"                    text shown
+##   "options": [...]           -> dropdown (value = selected index)
+##   "min"/"max"/"step"         -> slider (int if step >= 1)
+##   neither                    -> on/off toggle
+##   "advanced": true           only shown with "Show advanced" on
+##   "share": "<group>"         a chance weight: shows its share of the group's
+##                              total as a percentage instead of its value
+
+const USER := "user"
+const MATCH := "match"
+
+const MENUS := {
+	USER: [
+		{ "tab": "Audio", "sections": [
+			{ "title": "Volume", "items": [
+				{ "key": "master_volume", "label": "Master volume (%)", "min": 0, "max": 100, "step": 5 },
+				{ "key": "music_volume", "label": "Music volume (%)", "min": 0, "max": 100, "step": 5 },
+				{ "key": "sfx_volume", "label": "Sound effects volume (%)", "min": 0, "max": 100, "step": 5 },
+			]},
+		]},
+		{ "tab": "Controls", "sections": [
+			{ "title": "Movement", "items": [
+				{ "key": "hold_to_move", "label": "Hold a direction to keep moving (grid movement)" },
+			]},
+		]},
+		{ "tab": "Display", "sections": [
+			{ "title": "Player HUD", "items": [
+				{ "key": "show_player_hud", "label": "Show player HUD (bombs, reload, curses)" },
+				{ "key": "player_hud_position", "label": "Player HUD position",
+					"options": ["Above each player", "Screen corners"] },
+			]},
+			{ "title": "Bombs", "items": [
+				{ "key": "bomb_fuse_animation", "label": "Animate bomb fuses (faster as they burn down)", "advanced": true },
+			]},
+			{ "title": "Content", "items": [
+				{ "key": "gore_family_friendly", "label": "Family-friendly gore (rainbows, glitter and candy)" },
+			]},
+		]},
+	],
+	MATCH: [
+		{ "tab": "Rules", "sections": [
+			{ "title": "Round", "items": [
+				{ "key": "round_countdown", "label": "3-2-1-GO countdown before each round" },
+				{ "key": "draw_awards_points", "label": "Draws give every drawn player a point" },
+				{ "key": "draw_window", "label": "Draw window (s, 0 = random winner on ties)", "min": 0.0, "max": 3.0, "step": 0.1, "advanced": true },
+			]},
+			{ "title": "Starting stats", "items": [
+				{ "key": "starting_max_bombs", "label": "Bombs", "min": 1, "max": 10, "step": 1 },
+				{ "key": "starting_bomb_range", "label": "Fire range", "min": 1, "max": 10, "step": 1 },
+				{ "key": "starting_has_kick", "label": "Start with kick" },
+				{ "key": "starting_has_throw", "label": "Start with throw" },
+			]},
+		]},
+		{ "tab": "Players", "sections": [
+			{ "title": "Movement", "items": [
+				{ "key": "movement_mode", "label": "Movement mode",
+					"options": ["Snap (grid, instant)", "Smooth (grid, animated)", "Free (pixel movement)"] },
+				{ "key": "player_speed", "label": "Player speed (tiles/s)", "min": 1.0, "max": 20.0, "step": 0.1 },
+				{ "key": "player_hitbox_size", "label": "Player hitbox size (px)", "min": 10, "max": 62, "step": 2, "advanced": true },
+			]},
+			{ "title": "Bodies", "items": [
+				{ "key": "bodies_stay", "label": "Bodies stay until hit again (then an animation plays)" },
+			]},
+			{ "title": "Death animation chances", "items": [
+				{ "key": "death_weight_dust", "label": "Turn to dust and blow away", "min": 0, "max": 100, "step": 5, "share": "death", "advanced": true },
+				{ "key": "death_weight_ghost", "label": "Ghost rises out", "min": 0, "max": 100, "step": 5, "share": "death", "advanced": true },
+				{ "key": "death_weight_shatter", "label": "Shatter into pieces", "min": 0, "max": 100, "step": 5, "share": "death", "advanced": true },
+				{ "key": "death_weight_melt", "label": "Melt into a puddle", "min": 0, "max": 100, "step": 5, "share": "death", "advanced": true },
+				{ "key": "death_weight_blast_off", "label": "Blast off into the sky", "min": 0, "max": 100, "step": 5, "share": "death", "advanced": true },
+				{ "key": "death_weight_launch", "label": "Knocked off the screen", "min": 0, "max": 100, "step": 5, "share": "death", "advanced": true },
+				{ "key": "death_weight_gore", "label": "Gore: body stays, bursts when hit again", "min": 0, "max": 100, "step": 5, "share": "death", "advanced": true },
+			]},
+		]},
+		{ "tab": "Bombs", "sections": [
+			{ "title": "Timing", "items": [
+				{ "key": "bomb_fuse_time", "label": "Fuse time (s)", "min": 0.5, "max": 5.0, "step": 0.1 },
+				{ "key": "bomb_reload_time", "label": "Bomb reload time (s)", "min": 0.1, "max": 10.0, "step": 0.1 },
+				{ "key": "explosion_duration", "label": "Explosion duration (s)", "min": 0.1, "max": 3.0, "step": 0.1, "advanced": true },
+				{ "key": "blocks_break_when_fire_ends", "label": "Blocks break when the fire ends (off = instantly)", "advanced": true },
+			]},
+			{ "title": "Kicking & throwing", "items": [
+				{ "key": "bomb_throw_distance", "label": "Throw distance (tiles)", "min": 1, "max": 10, "step": 1 },
+				{ "key": "bomb_move_delay", "label": "Kicked bomb step time (s)", "min": 0.02, "max": 0.5, "step": 0.01, "advanced": true },
+				{ "key": "bomb_fly_delay", "label": "Thrown bomb step time (s)", "min": 0.02, "max": 0.5, "step": 0.01, "advanced": true },
+			]},
+		]},
+		{ "tab": "Power-ups", "sections": [
+			{ "title": "Power-ups", "items": [
+				{ "key": "powerup_drop_chance", "label": "Power-up drop chance", "min": 0.0, "max": 1.0, "step": 0.05 },
+				{ "key": "speed_powerup_bonus", "label": "Speed power-up bonus (tiles/s)", "min": 0.25, "max": 5.0, "step": 0.25, "advanced": true },
+			]},
+			{ "title": "Curses", "items": [
+				{ "key": "curse_duration", "label": "Curse duration (s)", "min": 2.0, "max": 30.0, "step": 1.0 },
+				{ "key": "curse_speed", "label": "Speed curse speed (tiles/s)", "min": 1.0, "max": 30.0, "step": 0.5, "advanced": true },
+			]},
+		]},
+		{ "tab": "Arena", "sections": [
+			{ "title": "Random arena", "items": [
+				{ "key": "soft_block_spawn_chance", "label": "Soft block density", "min": 0.0, "max": 1.0, "step": 0.05 },
+			]},
+			{ "title": "Conveyors", "items": [
+				{ "key": "conveyor_move_interval", "label": "Conveyor step time for bombs (s)", "min": 0.05, "max": 1.0, "step": 0.05, "advanced": true },
+				{ "key": "conveyor_player_push", "label": "Conveyor push on players and bodies (tiles/s)", "min": 0.0, "max": 5.0, "step": 0.25, "advanced": true },
+			]},
+		]},
+	],
+}
+
+## GameSettings values that are in neither menu: choices made elsewhere, or
+## the menus' own state.
+const NOT_IN_MENUS: Array[String] = ["custom_level_path", "show_advanced_settings"]
+
+
+static func title(menu: String) -> String:
+	return "Settings" if menu == USER else "Match Settings"
+
+
+static func tabs(menu: String) -> Array:
+	return MENUS[menu]
+
+
+## Every setting key in a menu.
+static func keys(menu: String) -> Array[String]:
+	var result: Array[String] = []
+	for tab: Dictionary in MENUS[menu]:
+		for section: Dictionary in tab["sections"]:
+			for item: Dictionary in section["items"]:
+				result.append(item["key"])
+	return result
+
+
+## The sections of a tab with only the items to show (advanced ones only if
+## `advanced`); sections left empty are dropped.
+static func visible_sections(tab: Dictionary, advanced: bool) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for section: Dictionary in tab["sections"]:
+		var items: Array = section["items"].filter(func(item: Dictionary) -> bool:
+			return advanced or not item.get("advanced", false))
+		if not items.is_empty():
+			result.append({ "title": section["title"], "items": items })
+	return result

@@ -1,7 +1,10 @@
 extends Control
 ## Players screen: who plays local games. One row per player with an optional
 ## name, their model (shape + color) and input device. Models and devices are exclusive - ones
-## taken by another player are greyed out in the dropdowns.
+## taken by another player are greyed out in the dropdowns. Both dropdowns
+## also have "Not selected", which any number of players can pick, so two
+## players can swap without shuffling everyone. Leaving the screen with
+## someone still "not selected" asks first, and removes them.
 ##
 ## The player list itself lives in the Lobby autoload; this screen only shows
 ## and edits it. Rows are rebuilt whenever the Lobby or the connected
@@ -12,6 +15,9 @@ extends Control
 @onready var _problem_label: Label = %ProblemLabel
 @onready var _add_button: Button = %AddButton
 @onready var _done_button: Button = %DoneButton
+@onready var _match_settings_button: Button = %MatchSettingsButton
+
+const NOT_SELECTED := "Not selected"
 
 var _rebuild_queued := false
 
@@ -21,6 +27,9 @@ func _ready() -> void:
 	Controls.devices_changed.connect(_queue_rebuild)
 	_add_button.pressed.connect(_on_add_pressed)
 	_done_button.pressed.connect(_on_done_pressed)
+	_match_settings_button.pressed.connect(func() -> void:
+		Lobby.save_lobby()
+		SceneRouter.goto_match_settings(SceneRouter.LOBBY))
 	_rebuild()
 	_done_button.grab_focus()
 
@@ -40,6 +49,10 @@ func _queue_rebuild() -> void:
 
 func _rebuild() -> void:
 	_rebuild_queued = false
+	# Leaving the screen can queue a rebuild (e.g. "Remove & Leave" removes
+	# players) that only runs once the screen is gone.
+	if not is_inside_tree():
+		return
 	var focus_key := _focused_key()
 
 	for child in _player_list.get_children():
@@ -88,9 +101,11 @@ func _build_name_edit(index: int, slot: Dictionary) -> LineEdit:
 	edit.custom_minimum_size.x = 150
 	edit.max_length = Lobby.MAX_NAME_LENGTH
 	edit.text = slot.get("name", "")
-	edit.placeholder_text = PlayerModels.get_model_name(slot["model"])
+	var model: int = slot["model"]
+	edit.placeholder_text = Lobby.display_name(index) if slot.get("name", "") == "" else ""
 	edit.tooltip_text = "Player %d's name (leave empty to use the color)" % (index + 1)
-	edit.add_theme_color_override("font_color", PlayerModels.get_color(slot["model"]).lightened(0.3))
+	if model != Lobby.NO_MODEL:
+		edit.add_theme_color_override("font_color", PlayerModels.get_color(model).lightened(0.3))
 	edit.text_changed.connect(func(text: String) -> void: Lobby.set_player_name(index, text))
 	edit.set_meta("focus_key", "name_%d" % index)
 	return edit
@@ -99,26 +114,34 @@ func _build_name_edit(index: int, slot: Dictionary) -> LineEdit:
 func _build_model_option(index: int, current: int) -> OptionButton:
 	var option := OptionButton.new()
 	option.custom_minimum_size.x = 200
+	# The model is kept in each item's metadata (an item id of -1 would mean
+	# "pick one automatically").
+	var models: Array[int] = [Lobby.NO_MODEL]
 	for model in PlayerModels.count():
-		option.add_item(PlayerModels.display_name(model), model)
-		option.set_item_disabled(model, Lobby.is_model_taken(model, index))
-	option.select(current)
+		models.append(model)
+	for i in models.size():
+		var model := models[i]
+		option.add_item(NOT_SELECTED if model == Lobby.NO_MODEL else PlayerModels.display_name(model))
+		option.set_item_metadata(i, model)
+		option.set_item_disabled(i, Lobby.is_model_taken(model, index))
+	option.select(models.find(current))
 	option.item_selected.connect(func(item: int) -> void:
-		Lobby.set_model(index, option.get_item_id(item)))
+		Lobby.set_model(index, option.get_item_metadata(item)))
 	option.set_meta("focus_key", "model_%d" % index)
 	return option
 
 
 func _build_device_option(index: int, current: String) -> OptionButton:
-	var devices := Controls.available_devices()
+	var devices: Array[String] = [Lobby.NO_DEVICE]
+	devices.append_array(Controls.available_devices())
 	if current not in devices:
 		devices.append(current)  # an unplugged controller - keep showing it
 	var option := OptionButton.new()
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for i in devices.size():
 		var device := devices[i]
-		var label := Controls.device_name(device)
-		if not Controls.is_available(device):
+		var label := NOT_SELECTED if device == Lobby.NO_DEVICE else Controls.device_name(device)
+		if device != Lobby.NO_DEVICE and not Controls.is_available(device):
 			label += "   (not connected)"
 		option.add_item(label)
 		option.set_item_metadata(i, device)
@@ -149,8 +172,11 @@ func _update_footer() -> void:
 		else "+  Add Player  (%d / %d)" % [Lobby.player_count(), Lobby.MAX_PLAYERS]
 
 	var missing := Lobby.players_without_device()
+	var unassigned := Lobby.unassigned_players()
 	if Lobby.player_count() < Lobby.MIN_PLAYERS:
 		_problem_label.text = "At least %d players are needed to play." % Lobby.MIN_PLAYERS
+	elif not unassigned.is_empty():
+		_problem_label.text = "%s selected - pick one, or remove the player." % _missing_choices(unassigned[0])
 	elif not missing.is_empty():
 		_problem_label.text = "Player %d's controller is not connected - plug it in or pick another device." % (missing[0] + 1)
 	else:
@@ -158,16 +184,58 @@ func _update_footer() -> void:
 	_problem_label.visible = _problem_label.text != ""
 
 
+## "Player 3 has no color", "... no controls", or "... no color or controls".
+func _missing_choices(index: int) -> String:
+	var slot: Dictionary = Lobby.players[index]
+	var missing: Array[String] = []
+	if slot["model"] == Lobby.NO_MODEL:
+		missing.append("color")
+	if slot["device"] == Lobby.NO_DEVICE:
+		missing.append("controls")
+	return "Player %d has no %s" % [index + 1, " or ".join(missing)]
+
+
 func _on_add_pressed() -> void:
 	if Lobby.add_player():
 		Audio.play_ui(&"ui_join")
 	else:
 		Audio.play_ui(&"ui_error")
-		_problem_label.text = "No free input device - plug in another controller."
-		_problem_label.show()
 
 
+## Leaves for the main menu - after asking, if someone is "not selected"
+## (they'll be removed).
 func _on_done_pressed() -> void:
+	var unassigned := Lobby.unassigned_players()
+	if unassigned.is_empty():
+		_leave()
+		return
+	if get_node_or_null("LeaveDialog"):
+		return
+	var names: Array[String] = []
+	for index in unassigned:
+		names.append("Player %d" % (index + 1))
+	var dialog := ConfirmationDialog.new()
+	dialog.name = "LeaveDialog"
+	dialog.title = "Leave Players"
+	dialog.dialog_text = "%s %s no color or controls selected and will be removed." % [
+		", ".join(names), "has" if names.size() == 1 else "have"]
+	if Lobby.player_count() - unassigned.size() < Lobby.MIN_PLAYERS:
+		dialog.dialog_text += "\nThat leaves fewer than %d players." % Lobby.MIN_PLAYERS
+	dialog.ok_button_text = "Remove & Leave"
+	dialog.cancel_button_text = "Stay"
+	dialog.confirmed.connect(func() -> void:
+		Lobby.remove_unassigned_players()
+		_leave())
+	dialog.visibility_changed.connect(func() -> void:
+		if not dialog.visible:
+			dialog.queue_free())
+	add_child(dialog)
+	dialog.popup_centered()
+	dialog.get_cancel_button().grab_focus()  # staying is the safe choice
+	Audio.play_ui(&"ui_error")
+
+
+func _leave() -> void:
 	Lobby.save_lobby()
 	SceneRouter.goto_main_menu()
 

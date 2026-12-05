@@ -66,12 +66,6 @@ layout_mode = 2
 [node name="Separator2" type="HSeparator" parent="Center/Card/Content/ScoresSection"]
 layout_mode = 2
 
-[node name="ContinueButton" type="Button" parent="Center/Card/Content"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PrimaryButton"
-text = "Continue"
-
 [node name="MenuButton" type="Button" parent="Center/Card/Content"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -82,7 +76,8 @@ text = "Back to Menu"
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Press Space to play again"
+theme_override_font_sizes/font_size = 22
+text = "Press any button to continue"
 horizontal_alignment = 1
 
 [node name="Countdown" type="Timer" parent="."]

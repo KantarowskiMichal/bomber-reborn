@@ -147,6 +147,7 @@ var _chain_last_msec := -1000000
 var _chain_level := 0
 var _chain_layer_queued := false
 
+var _quitting := false
 var _pending_ui := &""
 var _quiet_focus_until := 0
 
@@ -186,6 +187,8 @@ func _notification(what: int) -> void:
 ## still playing when the engine shuts down are reported as leaks, and the
 ## audio server only lets go of a stopped sound a moment later.
 func quit_game(exit_code := 0) -> void:
+	_quitting = true  # nothing new starts now (e.g. a menu sound still queued)
+	_pending_ui = &""
 	stop_all()
 	await get_tree().create_timer(0.1, true, false, true).timeout
 	get_tree().quit(exit_code)
@@ -209,6 +212,8 @@ func stop_all() -> void:
 ## skipped: unknown, already played this frame, or played less than its
 ## `gap` ago.
 func play(sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
+	if _quitting:
+		return false
 	if not _streams.has(sound):
 		push_warning("Audio: unknown sound '%s'" % sound)
 		return false
@@ -294,6 +299,8 @@ static func sound_paths(sound: StringName) -> Array[String]:
 func _flush_ui() -> void:
 	var sound := _pending_ui
 	_pending_ui = &""
+	if sound == &"":
+		return
 	if sound != &"ui_move":
 		_quiet_focus_until = Time.get_ticks_msec() + int(QUIET_FOCUS_AFTER * 1000.0)
 	play(sound)

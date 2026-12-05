@@ -316,3 +316,73 @@ func test_no_countdown_when_turned_off() -> void:
 func test_test_arena_starts_right_away() -> void:
 	var game := _start(TestGameScene)
 	assert_true(game.round_started)
+
+
+# --- Round result: press any button to continue -------------------------------------------
+
+func _end_match_round() -> RoundResult:
+	MatchState.start(["res://levels/classic.json"] as Array[String], 3, false)
+	GameSettings.draw_window = 0.0
+	GameSettings.round_countdown = false
+	var game := _start()
+	game.players[1].kill()
+	await get_tree().process_frame
+	return game.get_node("RoundResult")
+
+
+func _button(event: InputEvent) -> InputEvent:
+	event.set("pressed", true)
+	return event
+
+
+func test_round_result_continues_on_any_button_after_a_moment() -> void:
+	var result: RoundResult = await _end_match_round()
+	var continued := [0]
+	for connection in result.continue_requested.get_connections():
+		result.continue_requested.disconnect(connection["callable"])  # don't really change scene
+	result.continue_requested.connect(func() -> void: continued[0] += 1)
+
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_X
+	result._input(_button(pad))
+	assert_eq(continued[0], 0, "too soon: still mashing from the round")
+	assert_false(result.get_node("%Hint").visible, "no prompt yet")
+
+	result._continue_from_msec = 0  # the moment has passed
+	result._process(0.0)
+	assert_true(result.get_node("%Hint").visible)
+	assert_true(result.get_node("%Hint").text.begins_with("Press any button to continue"))
+	var motion := InputEventJoypadMotion.new()
+	motion.axis_value = 1.0
+	result._input(motion)
+	assert_eq(continued[0], 0, "moving a stick isn't a button")
+	result._input(_button(pad))
+	assert_eq(continued[0], 1, "a controller button continues")
+	result._input(_button(pad))
+	assert_eq(continued[0], 1, "only once")
+
+
+func test_any_key_or_mouse_button_continues() -> void:
+	for event: InputEvent in [InputEventKey.new(), InputEventMouseButton.new()]:
+		var result: RoundResult = await _end_match_round()
+		for connection in result.continue_requested.get_connections():
+			result.continue_requested.disconnect(connection["callable"])
+		var continued := [false]
+		result.continue_requested.connect(func() -> void: continued[0] = true)
+		result._continue_from_msec = 0
+		result._input(_button(event))
+		assert_true(continued[0], event.get_class())
+		get_tree().paused = false
+		MatchState.end()
+
+
+func test_match_over_keeps_its_menu_button() -> void:
+	MatchState.start(["res://levels/classic.json"] as Array[String], 1, false)
+	GameSettings.draw_window = 0.0
+	GameSettings.round_countdown = false
+	var game := _start()
+	game.players[1].kill()
+	await get_tree().process_frame
+	var result: RoundResult = game.get_node("RoundResult")
+	assert_true(result.get_node("%MenuButton").visible)
+	assert_false(result.is_accepting_continue(), "no 'any button' at the end of the match")

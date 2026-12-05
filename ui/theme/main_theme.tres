@@ -77,20 +77,36 @@ corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="Focus"]
-draw_center = false
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
+bg_color = Color(1, 0.69, 0.35, 0.1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
 border_color = Color(1, 0.69, 0.35, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-expand_margin_left = 2.0
-expand_margin_top = 2.0
-expand_margin_right = 2.0
-expand_margin_bottom = 2.0
+corner_radius_top_left = 11
+corner_radius_top_right = 11
+corner_radius_bottom_right = 11
+corner_radius_bottom_left = 11
+expand_margin_left = 3.0
+expand_margin_top = 3.0
+expand_margin_right = 3.0
+expand_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxFlat" id="Primary_focus"]
+bg_color = Color(1, 1, 1, 0.12)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.96, 0.88, 1)
+corner_radius_top_left = 13
+corner_radius_top_right = 13
+corner_radius_bottom_right = 13
+corner_radius_bottom_left = 13
+expand_margin_left = 3.0
+expand_margin_top = 3.0
+expand_margin_right = 3.0
+expand_margin_bottom = 3.0
 
 [sub_resource type="StyleBoxFlat" id="Primary_normal"]
 content_margin_left = 24.0
@@ -335,6 +351,22 @@ color = Color(0.204, 0.231, 0.341, 1)
 thickness = 1
 
 [sub_resource type="StyleBoxEmpty" id="Empty"]
+content_margin_left = 8.0
+content_margin_top = 5.0
+content_margin_right = 10.0
+content_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="CheckBox_focus"]
+bg_color = Color(1, 0.69, 0.35, 0.1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.69, 0.35, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
 
 [resource]
 default_font_size = 18
@@ -360,7 +392,7 @@ CheckButton/styles/focus = SubResource("Focus")
 CheckBox/colors/font_color = Color(0.914, 0.925, 0.961, 1)
 CheckBox/colors/font_hover_color = Color(1, 1, 1, 1)
 CheckBox/colors/font_pressed_color = Color(1, 0.69, 0.35, 1)
-CheckBox/styles/focus = SubResource("Focus")
+CheckBox/styles/focus = SubResource("CheckBox_focus")
 CheckBox/styles/hover = SubResource("Empty")
 CheckBox/styles/hover_pressed = SubResource("Empty")
 CheckBox/styles/normal = SubResource("Empty")
@@ -408,6 +440,7 @@ PrimaryButton/colors/font_pressed_color = Color(0.12, 0.07, 0.03, 1)
 PrimaryButton/font_sizes/font_size = 24
 PrimaryButton/fonts/font = SubResource("Font_bold")
 PrimaryButton/styles/disabled = SubResource("Primary_disabled")
+PrimaryButton/styles/focus = SubResource("Primary_focus")
 PrimaryButton/styles/hover = SubResource("Primary_hover")
 PrimaryButton/styles/normal = SubResource("Primary_normal")
 PrimaryButton/styles/pressed = SubResource("Primary_pressed")

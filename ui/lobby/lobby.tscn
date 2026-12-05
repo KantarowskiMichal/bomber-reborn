@@ -92,6 +92,12 @@ layout_mode = 2
 alignment = 1
 theme_override_constants/separation = 16
 
+[node name="MatchSettingsButton" type="Button" parent="Margin/Layout/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+text = "Match Settings..."
+
 [node name="DoneButton" type="Button" parent="Margin/Layout/Footer"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(280, 0)

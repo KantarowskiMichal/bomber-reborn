@@ -12,6 +12,7 @@ var _checks: Dictionary = {}
 @onready var _wins_spin: SpinBox = %WinsSpin
 @onready var _start_button: Button = %StartButton
 @onready var _back_button: Button = %BackButton
+@onready var _match_settings_button: Button = %MatchSettingsButton
 
 
 func _ready() -> void:
@@ -26,6 +27,8 @@ func _ready() -> void:
 	_select_none_button.pressed.connect(_set_all_checked.bind(false))
 	_start_button.pressed.connect(_on_start_pressed)
 	_back_button.pressed.connect(SceneRouter.goto_main_menu)
+	_match_settings_button.pressed.connect(_on_match_settings_pressed)
+	_restore_draft(SceneRouter.take_match_setup_draft())
 	_update_start_button()
 	_back_button.grab_focus()
 
@@ -68,6 +71,22 @@ func _update_start_button() -> void:
 	var count := get_selected_paths().size()
 	_start_button.disabled = count == 0
 	_start_button.text = "Select a level" if count == 0 else "Start Match  (%d level%s)" % [count, "" if count == 1 else "s"]
+
+
+## Opens the match rules; this screen is kept as it is for when we're back.
+func _on_match_settings_pressed() -> void:
+	SceneRouter.goto_match_settings(SceneRouter.MATCH_SETUP, {
+		"paths": get_selected_paths(), "wins": int(_wins_spin.value), "shuffle": _shuffle_check.button_pressed,
+	})
+
+
+func _restore_draft(draft: Dictionary) -> void:
+	if draft.is_empty():
+		return
+	_wins_spin.value = draft["wins"]
+	_shuffle_check.button_pressed = draft["shuffle"]
+	for path: String in _checks:
+		_checks[path].button_pressed = path in draft["paths"]
 
 
 func _on_start_pressed() -> void:
