@@ -34,7 +34,7 @@ enum HudPosition {
 ## Every persisted setting and its default value. Keys are property names.
 const DEFAULTS := {
 	# Movement & visuals
-	"movement_mode": MovementMode.SNAP,
+	"movement_mode": MovementMode.FREE,
 	"player_hitbox_size": 52.0,
 	"hold_to_move": false,
 	# Timing
@@ -68,6 +68,7 @@ const DEFAULTS := {
 	"gore_family_friendly": false,
 	# Round start
 	"round_countdown": true,
+	"finish_death_animations": true,
 	# Round end
 	"draw_window": 1.0,
 	"draw_awards_points": false,
@@ -205,6 +206,10 @@ var online_port: int = DEFAULTS.online_port
 
 ## The settings menus show their advanced options too.
 var show_advanced_settings: bool = DEFAULTS.show_advanced_settings
+
+## When the round is decided, let death animations play out (bodies still
+## lying there go off too) before the results show.
+var finish_death_animations: bool = DEFAULTS.finish_death_animations
 
 ## Show a 3-2-1-GO countdown before each round; players wait for GO.
 var round_countdown: bool = DEFAULTS.round_countdown

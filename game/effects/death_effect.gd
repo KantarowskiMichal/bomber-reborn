@@ -211,7 +211,8 @@ func is_scorched() -> bool:
 
 
 func _is_cell_burning() -> bool:
-	return is_instance_valid(_arena) and _arena.is_burning(_cell)
+	# Once the round is decided the fire is frozen: don't wait for it.
+	return is_instance_valid(_arena) and not _arena.finishing and _arena.is_burning(_cell)
 
 
 func _draw() -> void:

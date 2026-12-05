@@ -72,8 +72,9 @@ func _update_finale(t: float) -> void:
 		if _fall_time >= FALL_TIME:
 			queue_free()
 		return
-	# Online, on a client, the host says when it's hit (apply_hit).
-	if _is_cell_burning() and _arena.authority:
+	# Online, on a client, the host says when it's hit (apply_hit). Once the
+	# round is decided, bodies go off now (see Arena.finishing).
+	if (_is_cell_burning() or _arena.finishing) and _arena.authority:
 		_on_hit_again()
 		return
 	_ride_conveyor(delta)

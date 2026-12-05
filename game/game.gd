@@ -37,6 +37,10 @@ extends Node2D
 
 ## Seconds before a match automatically moves on to the next round.
 const AUTO_ADVANCE_DELAY := 4.0
+## Letting death animations finish (GameSettings.finish_death_animations):
+## the pause after everything has landed, and the longest it may all take.
+const AFTER_ANIMATIONS_DELAY := 0.5
+const MAX_ANIMATIONS_WAIT := 8.0
 const PlayerScene := preload("res://game/player/player.tscn")
 
 ## Play the Test Arena sandbox instead of a real level (set in test_game.tscn).
@@ -80,6 +84,9 @@ var _requested := false
 ## Players the game is paused for, and why (see wait_for_players).
 ## reason -> Array[Player]; a player can be waited for for several reasons.
 var _waiting: Dictionary = {}
+## The round is decided and the death animations are finishing (see
+## _finish_death_animations).
+var _finishing := false
 
 
 func _ready() -> void:
@@ -118,6 +125,10 @@ func _ready() -> void:
 	_check_devices.call_deferred()  # someone's controller may be unplugged already
 	_round_result.continue_requested.connect(_on_continue_requested)
 	_round_result.menu_requested.connect(_on_menu_requested)
+	_round_result.restart_requested.connect(_on_restart_requested)
+	_round_result.pause_requested.connect(func() -> void: _request_pause(""))
+	_round_result.quick_keys_allowed = func() -> bool:
+		return not _pause_menu.visible and not _disconnect_overlay.visible
 
 	if session.is_online() and not test_mode:
 		_sync = GameSync.new()
@@ -147,25 +158,32 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	# Quick Game: Space (ui_accept) restarts once the round is over.
-	if game_over and not MatchState.active and Input.is_action_just_pressed("ui_accept"):
-		if is_client():
-			if not _requested:
-				_requested = true
-				session.send_request("restart")
-		else:
-			_restart()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Only reached while the game is running - this node stops when paused.
 	# Escape or a controller's Start (not B: players press buttons mid-round).
-	if event.is_action_pressed("pause"):
+	if event.is_action_pressed("pause") and not game_over:  # the results handle their own keys
 		get_viewport().set_input_as_handled()
-		if _sync:
-			session.send_request("pause", _who_paused(event))  # the host pauses everyone
-		else:
-			_pause_menu.open(_who_paused(event))
+		_request_pause(_who_paused(event))
+
+
+func _request_pause(paused_by: String) -> void:
+	if _sync:
+		session.send_request("pause", paused_by)  # the host pauses everyone
+	else:
+		_pause_menu.open(paused_by)
+
+
+## Quick Game over: Space / A plays again (online, the host restarts it for
+## everyone).
+func _on_restart_requested() -> void:
+	if is_client():
+		if not _requested:
+			_requested = true
+			session.send_request("restart")
+	else:
+		_restart()
 
 
 # =============================================================================
@@ -334,6 +352,8 @@ func _start_round() -> void:
 ## Host: a machine asks for something (see GameSync). The host's own asks
 ## come through here too, so everyone sees the same.
 func handle_request(_peer: int, kind: String, data: Variant) -> void:
+	if _finishing:
+		return  # the death animations finish first (nothing to pause or continue yet)
 	match kind:
 		"pause":
 			if not _pause_menu.visible:
@@ -369,6 +389,8 @@ func apply_round_event(kind: String, data: Variant) -> void:
 				_pause_menu.close()
 		"round_over":
 			_show_host_round_over(data)
+		"freeze":
+			_arena.freeze_round()
 		"waiting":
 			if str(data) == "":
 				if _disconnect_overlay.visible:
@@ -392,6 +414,7 @@ func _send_round_over(scorers: Array[Player], match_winners: Array[Player]) -> v
 ## Client: shows the result the host decided.
 func _show_host_round_over(data: Dictionary) -> void:
 	game_over = true
+	_arena.freeze_round()
 	var by_ids := func(ids: Array) -> Array[Player]:
 		var group: Array[Player] = []
 		for id: int in ids:
@@ -403,7 +426,6 @@ func _show_host_round_over(data: Dictionary) -> void:
 	if MatchState.active:
 		MatchState.scores = data["scores"]
 		_score_hud.refresh(players)
-		get_tree().paused = true
 		_round_result.show_match_result(round_winners, by_ids.call(data["scorers"]),
 			by_ids.call(data["match_winners"]), players, AUTO_ADVANCE_DELAY)
 	else:
@@ -453,6 +475,7 @@ func back_to_party() -> void:
 
 ## Quick Game: play again (a new round - online, for everyone).
 func _restart() -> void:
+	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 
@@ -615,12 +638,32 @@ func _decide_round() -> void:
 		func(p: Player) -> String: return p.get_display_name())))
 
 	Audio.stop_music()
+	# Nobody else dies now: players and bombs freeze (the rest carries on).
+	_arena.freeze_round()
+	if _sync:
+		_sync.send("freeze")
+	if GameSettings.finish_death_animations and _arena.has_death_animations():
+		await _finish_death_animations()
 	if MatchState.active:
 		_end_match_round()
 	else:
 		Audio.play(&"round_win" if round_winners.size() == 1 else &"round_draw")
 		_round_result.show_quick_result(round_winners)
 		_send_round_over([] as Array[Player], [] as Array[Player])
+
+
+## The round is decided (players and bombs are frozen): the death
+## animations play out - bodies still lying there go off too (as their
+## death and the settings say: a gore burst, or a random animation). Once
+## it's all over and landed, and AFTER_ANIMATIONS_DELAY more, the results
+## can show. (Bodies' hits reach clients as usual.)
+func _finish_death_animations() -> void:
+	_finishing = true
+	var deadline := Time.get_ticks_msec() + int(MAX_ANIMATIONS_WAIT * 1000.0)
+	while _arena.has_death_animations() and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	await get_tree().create_timer(AFTER_ANIMATIONS_DELAY, false).timeout  # not while paused
+	_finishing = false
 
 
 func _alive_players() -> Array[Player]:
@@ -666,6 +709,5 @@ func _end_match_round() -> void:
 	else:
 		Audio.play(&"round_draw" if is_draw else &"round_win")
 
-	get_tree().paused = true
 	_round_result.show_match_result(round_winners, scorers, match_winners, players, AUTO_ADVANCE_DELAY)
 	_send_round_over(scorers, match_winners)

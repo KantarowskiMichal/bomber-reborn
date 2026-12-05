@@ -27,7 +27,7 @@ func test_default_rules_are_classic() -> void:
 	assert_eq(settings.starting_bomb_range, 1)
 	assert_false(settings.starting_has_kick)
 	assert_false(settings.starting_has_throw)
-	assert_eq(settings.movement_mode, GameSettingsScript.MovementMode.SNAP)
+	assert_eq(settings.movement_mode, GameSettingsScript.MovementMode.FREE)
 
 
 func test_reset_keeps_volumes_and_level() -> void:

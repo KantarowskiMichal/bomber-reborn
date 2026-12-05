@@ -75,6 +75,8 @@ var _tween: Tween = null
 var _move_time_left := 0.0
 var _color := Arena.DEFAULT_BOMB_COLOR
 var _fuse_timer: SceneTreeTimer = null
+## Fuse seconds left when frozen (the round is decided - see freeze); -1 = not.
+var _frozen_fuse := -1.0
 var _pulse_phase := 0.0
 ## How high above the ground the bomb is drawn (throw arc / bounce).
 var _height := 0.0
@@ -107,7 +109,20 @@ func _process(delta: float) -> void:
 
 ## Seconds until it goes off.
 func fuse_left() -> float:
+	if _frozen_fuse >= 0.0:
+		return _frozen_fuse
 	return _fuse_timer.time_left if _fuse_timer else fuse_time
+
+
+## The round is decided: it stops where it is, stops ticking and (out of
+## the physics world while disabled) can't be set off.
+func freeze() -> void:
+	if _frozen_fuse >= 0.0:
+		return
+	_frozen_fuse = fuse_left()
+	if _fuse_timer and _fuse_timer.timeout.is_connected(_on_fuse_expired):
+		_fuse_timer.timeout.disconnect(_on_fuse_expired)
+	process_mode = Node.PROCESS_MODE_DISABLED
 
 
 ## How high above the ground it's drawn (thrown bombs), for snapshots.
@@ -146,7 +161,7 @@ func get_color() -> Color:
 func get_fuse_progress() -> float:
 	if not _fuse_timer or fuse_time <= 0.0:
 		return 0.0
-	return clampf(1.0 - _fuse_timer.time_left / fuse_time, 0.0, 1.0)
+	return clampf(1.0 - fuse_left() / fuse_time, 0.0, 1.0)
 
 
 ## The bomb's solid area in arena coordinates - what free-moving players
@@ -164,6 +179,8 @@ func is_settled() -> bool:
 
 ## Explodes immediately (chain reaction).
 func trigger_explosion() -> void:
+	if _frozen_fuse >= 0.0:
+		return  # the round is decided (a chain reaction queued just before)
 	_explode()
 
 

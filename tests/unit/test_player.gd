@@ -42,6 +42,7 @@ func test_device_picks_input_actions() -> void:
 	assert_eq(player._action("bomb"), &"joy3_bomb", "changing device clears the cache")
 
 func test_moves_onto_empty_tile() -> void:
+	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	_setup(["#1.#"])
 	assert_true(player.try_move(Vector2i.RIGHT))
 	assert_eq(player.grid_pos, Vector2i(2, 0))

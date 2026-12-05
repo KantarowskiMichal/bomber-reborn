@@ -47,7 +47,8 @@ func test_quick_game_round_ends_when_a_player_dies() -> void:
 	await get_tree().process_frame
 	assert_true(game.game_over)
 	assert_true(game.get_node("RoundResult").visible)
-	assert_false(get_tree().paused, "quick game isn't paused, Space restarts")
+	assert_false(get_tree().paused, "belts and power-ups carry on behind the result")
+	assert_eq(game.players[1].process_mode, Node.PROCESS_MODE_DISABLED, "but the players are frozen")
 
 
 func test_match_round_awards_point_and_advances_level() -> void:
@@ -60,7 +61,7 @@ func test_match_round_awards_point_and_advances_level() -> void:
 	await get_tree().process_frame
 	assert_eq(MatchState.get_score(1), 1, "Player 1 survived and scores")
 	assert_eq(MatchState.current_index, 1, "next round uses the next level")
-	assert_true(get_tree().paused)
+	assert_eq(game.players[0].process_mode, Node.PROCESS_MODE_DISABLED, "the winner is frozen")
 	assert_true(game.get_node("RoundResult").visible)
 
 
@@ -386,3 +387,108 @@ func test_match_over_keeps_its_menu_button() -> void:
 	var result: RoundResult = game.get_node("RoundResult")
 	assert_true(result.get_node("%MenuButton").visible)
 	assert_false(result.is_accepting_continue(), "no 'any button' at the end of the match")
+
+
+# --- Round end: letting death animations finish -------------------------------------
+
+## Only `style` is picked for deaths; player 1 blows themselves up, and
+## player 2 has a bomb ticking (that should freeze).
+func _blow_up_player_one(style: DeathEffect.Style) -> Game:
+	GameSettings.draw_window = 0.0
+	GameSettings.bomb_fuse_time = 0.3
+	GameSettings.explosion_duration = 0.3
+	for key: String in DeathEffect.STYLE_SETTINGS.values():
+		GameSettings.set(key, 0)
+	GameSettings.set(DeathEffect.STYLE_SETTINGS[style], 1)
+	var game := _start()
+	game.players[0].use_bomb_action()
+	return game
+
+
+func _until_over(game: Game) -> bool:
+	var deadline := Time.get_ticks_msec() + 3000
+	while not game.game_over and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	return game.game_over
+
+
+func test_death_animation_finishes_before_the_results() -> void:
+	var game := _blow_up_player_one(DeathEffect.Style.GHOST)
+	var arena: Arena = game.get_node("Arena")
+	GameSettings.bomb_fuse_time = 5.0
+	game.players[1].use_bomb_action()
+	var ticking: Bomb = arena.bombs[game.players[1].grid_pos]
+	assert_true(await _until_over(game))
+	assert_true(arena.has_death_animations(), "the ghost is still rising")
+	assert_false(game.get_node("RoundResult").visible, "no results yet")
+	assert_false(get_tree().paused, "the rest of the arena carries on")
+	assert_eq(game.players[1].process_mode, Node.PROCESS_MODE_DISABLED, "the winner stands still")
+	var fuse := ticking.fuse_left()
+	await wait_seconds(0.3)
+	assert_almost_eq(ticking.fuse_left(), fuse, 0.001, "the other bomb doesn't tick")
+	var deadline := Time.get_ticks_msec() + int(Game.MAX_ANIMATIONS_WAIT * 1000.0) + 1000
+	while not game.get_node("RoundResult").visible and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	assert_true(game.get_node("RoundResult").visible, "then the results")
+	assert_false(arena.has_death_animations(), "after the animation is over")
+
+
+func test_bodies_lying_there_burst_when_the_round_is_decided() -> void:
+	GameSettings.bodies_stay = true
+	var game := _blow_up_player_one(DeathEffect.Style.GORE)
+	var arena: Arena = game.get_node("Arena")
+	assert_true(await _until_over(game))
+	assert_false(game.get_node("RoundResult").visible)
+	var deadline := Time.get_ticks_msec() + int(Game.MAX_ANIMATIONS_WAIT * 1000.0) + 1000
+	while not game.get_node("RoundResult").visible and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	assert_true(game.get_node("RoundResult").visible, "the body didn't wait for fire that never comes")
+	assert_false(arena.has_death_animations(), "it burst, and everything landed")
+	assert_false(arena.get_splatter()._floor.is_empty(), "leaving stains")
+
+
+func test_results_at_once_when_not_finishing_animations() -> void:
+	GameSettings.finish_death_animations = false
+	var game := _blow_up_player_one(DeathEffect.Style.GHOST)
+	assert_true(await _until_over(game))
+	assert_true(game.get_node("RoundResult").visible)
+	assert_true(game.get_node("Arena").has_death_animations(), "cut short, as before")
+
+
+func test_quick_game_result_keys_work_while_frozen() -> void:
+	GameSettings.draw_window = 0.0
+	var game := _start()
+	var result: RoundResult = game.get_node("RoundResult")
+	result.restart_requested.disconnect(game._on_restart_requested)  # don't reload the test scene
+	var restarts := []
+	var pauses := []
+	result.restart_requested.connect(func() -> void: restarts.append(true))
+	result.pause_requested.connect(func() -> void: pauses.append(true))
+	game.players[0].kill()
+	await get_tree().process_frame
+	var esc := InputEventAction.new()
+	esc.action = &"pause"
+	esc.pressed = true
+	result._unhandled_input(esc)
+	assert_eq(pauses.size(), 1, "Esc opens the menu")
+	var pause_menu: PauseMenu = game.get_node("PauseMenu")
+	assert_true(pause_menu.visible)
+	var accept := InputEventAction.new()
+	accept.action = &"ui_accept"
+	accept.pressed = true
+	result._unhandled_input(accept)
+	assert_true(restarts.is_empty(), "not while the menu is open")
+	pause_menu.close()
+	assert_eq(game.players[1].process_mode, Node.PROCESS_MODE_DISABLED, "closing the menu leaves the players frozen")
+	result._unhandled_input(accept)
+	assert_eq(restarts.size(), 1, "Space plays again")
+
+
+func test_fire_kills_nobody_once_the_winner_is_decided() -> void:
+	var game := _blow_up_player_one(DeathEffect.Style.GHOST)
+	var arena: Arena = game.get_node("Arena")
+	assert_true(await _until_over(game))
+	var winner := game.players[1]
+	arena._burning_cells[winner.grid_pos] = 1  # fire reaches the winner
+	await wait_seconds(0.1)
+	assert_true(winner.is_alive, "the winner survives fire that reaches them")

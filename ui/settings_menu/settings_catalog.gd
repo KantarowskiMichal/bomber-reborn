@@ -65,6 +65,7 @@ const MENUS := {
 		{ "tab": "Rules", "sections": [
 			{ "title": "Round", "items": [
 				{ "key": "round_countdown", "label": "3-2-1-GO countdown before each round" },
+				{ "key": "finish_death_animations", "label": "Let death animations finish before the results" },
 				{ "key": "draw_awards_points", "label": "Draws give every drawn player a point" },
 				{ "key": "draw_window", "label": "Draw window (s, 0 = random winner on ties)", "min": 0.0, "max": 3.0, "step": 0.1, "advanced": true },
 			]},

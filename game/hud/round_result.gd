@@ -7,11 +7,14 @@ extends CanvasLayer
 ##   auto-advance countdown. Input is ignored for CONTINUE_DELAY first, so
 ##   players still mashing buttons as the round ends don't skip the results.
 ## - Match over: match winner(s), final scores, "Back to Menu".
-## - Quick game over: winner or draw and a "press Space to play again" hint
-##   (the Game handles the restart key).
+## - Quick game over: winner or draw; Space / A plays again
+##   (restart_requested), Esc / Start opens the menu (pause_requested). The
+##   game stays frozen behind it, so these are handled here, not by the Game.
 
 signal continue_requested
 signal menu_requested
+signal restart_requested
+signal pause_requested
 
 ## Seconds after a match round's result shows before a button press continues.
 const CONTINUE_DELAY := 0.75
@@ -30,6 +33,11 @@ const PROMPT_PULSE_RATE := 1.2
 var _waiting_to_continue := false
 ## When (Time.get_ticks_msec) a button press starts to count.
 var _continue_from_msec := 0
+## Showing a Quick Game's result (Space plays again, Esc opens the menu).
+var _quick := false
+## Whether the quick result's keys count now (not while the pause menu or
+## another overlay is over it). Set by the Game.
+var quick_keys_allowed := func() -> bool: return true
 
 
 func _ready() -> void:
@@ -56,6 +64,18 @@ func _input(event: InputEvent) -> void:
 		_on_continue_pressed()
 
 
+# Unhandled: a pause menu button pressed with Space / A isn't a restart.
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not _quick or not quick_keys_allowed.call():
+		return
+	if event.is_action_pressed("ui_accept"):
+		get_viewport().set_input_as_handled()
+		restart_requested.emit()
+	elif event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		pause_requested.emit()
+
+
 ## True once the next round can be started with a button press.
 func is_accepting_continue() -> bool:
 	return _waiting_to_continue and Time.get_ticks_msec() >= _continue_from_msec
@@ -76,6 +96,7 @@ func show_match_result(winners: Array[Player], scorers: Array[Player],
 		match_winners: Array[Player], players: Array[Player],
 		auto_continue_seconds: float = 0.0) -> void:
 	var is_match_over := not match_winners.is_empty()
+	_quick = false
 	_heading.text = "MATCH OVER" if is_match_over else "ROUND OVER"
 	if is_match_over:
 		if match_winners.size() == 1:
@@ -106,6 +127,7 @@ func show_match_result(winners: Array[Player], scorers: Array[Player],
 
 ## Result of a single Quick Game round (several winners = draw).
 func show_quick_result(winners: Array[Player]) -> void:
+	_quick = true
 	_heading.text = "GAME OVER"
 	if winners.size() == 1:
 		_set_winner_text("%s wins!" % winners[0].get_display_name(), winners[0].player_color)

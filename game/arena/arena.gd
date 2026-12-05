@@ -73,6 +73,12 @@ var players: Array[Player] = []
 ## and where bombs are as snapshots (apply_bomb_snapshot).
 var authority := true
 
+## The round is decided (see freeze_round): players and bombs are frozen,
+## fire kills nobody and sets off nothing; belts, power-ups, fire fading
+## and death animations carry on. Bodies don't wait for fire to go out -
+## bodies lying there go off now.
+var finishing := false
+
 ## Something happened that other machines must know about (online, on the
 ## host; see GameSync): kind ("bomb", "explosion", "death", ...) and its
 ## details. Only emitted with authority.
@@ -125,7 +131,7 @@ var _replica_bombs: Dictionary = {}  # int -> Bomb
 # =============================================================================
 
 func _process(delta: float) -> void:
-	if not authority:
+	if not authority or finishing:
 		return
 	_process_conveyors()
 	_apply_cells_to_players()
@@ -716,6 +722,24 @@ func _apply_cells_to_players() -> void:
 ## are added last, so they draw over older ones that are still playing.
 func add_effect(effect: Node2D) -> void:
 	_effects.add_child(effect)
+
+
+## The round is decided: players and bombs stop where they are (bombs
+## stop ticking and, out of the physics world, can't be set off), so
+## nobody else dies. Everything else carries on (see finishing).
+func freeze_round() -> void:
+	finishing = true
+	for player in players:
+		if is_instance_valid(player):
+			player.process_mode = Node.PROCESS_MODE_DISABLED
+	for child in get_children():
+		if child is Bomb:
+			child.freeze()
+
+
+## True while a death or fall animation is playing (bodies lying there count).
+func has_death_animations() -> bool:
+	return _effects.get_children().any(func(effect: Node) -> bool: return not effect.is_queued_for_deletion())
 
 
 ## Number of death and fall animations still playing.
