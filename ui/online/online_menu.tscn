@@ -1,0 +1,134 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/online/online_menu.gd" id="1_script"]
+[ext_resource type="Script" path="res://ui/components/menu_background.gd" id="2_bg"]
+
+[node name="OnlineMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_bg")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Layout" type="VBoxContainer" parent="Center"]
+custom_minimum_size = Vector2(720, 0)
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="Center/Layout"]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+text = "Play Online"
+horizontal_alignment = 1
+
+[node name="Cards" type="HBoxContainer" parent="Center/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="HostCard" type="PanelContainer" parent="Center/Layout/Cards"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Card"
+
+[node name="Content" type="VBoxContainer" parent="Center/Layout/Cards/HostCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Heading" type="Label" parent="Center/Layout/Cards/HostCard/Content"]
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "HOST A PARTY"
+
+[node name="PortRow" type="HBoxContainer" parent="Center/Layout/Cards/HostCard/Content"]
+layout_mode = 2
+
+[node name="PortLabel" type="Label" parent="Center/Layout/Cards/HostCard/Content/PortRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Port (UDP)"
+
+[node name="PortSpin" type="SpinBox" parent="Center/Layout/Cards/HostCard/Content/PortRow"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 1024.0
+max_value = 65535.0
+value = 25565.0
+
+[node name="HostButton" type="Button" parent="Center/Layout/Cards/HostCard/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "Host Party"
+
+[node name="HostHint" type="Label" parent="Center/Layout/Cards/HostCard/Content"]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Friends join with your address. Forward this port (UDP) on your router, or use a tunnel that carries UDP."
+autowrap_mode = 3
+
+[node name="JoinCard" type="PanelContainer" parent="Center/Layout/Cards"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Card"
+
+[node name="Content" type="VBoxContainer" parent="Center/Layout/Cards/JoinCard"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Heading" type="Label" parent="Center/Layout/Cards/JoinCard/Content"]
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "JOIN A PARTY"
+
+[node name="AddressEdit" type="LineEdit" parent="Center/Layout/Cards/JoinCard/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "Host's address, e.g. 203.0.113.5:25565"
+
+[node name="JoinButton" type="Button" parent="Center/Layout/Cards/JoinCard/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "Join"
+
+[node name="JoinHint" type="Label" parent="Center/Layout/Cards/JoinCard/Content"]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "The port can be left out if it's 25565."
+autowrap_mode = 3
+
+[node name="Status" type="Label" parent="Center/Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="BackButton" type="Button" parent="Center/Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Back"

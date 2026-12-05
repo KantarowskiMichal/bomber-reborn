@@ -17,6 +17,9 @@ var grid_pos := Vector2i.ZERO
 ## Seconds the fire stays on screen (and dangerous). Read from the settings
 ## when the explosion appears.
 var duration: float = GameSettings.explosion_duration
+## Online, on a client, false: only shown - what it breaks and sets off is
+## decided on the host.
+var authority := true
 ## Soft blocks hit by this fire, broken when it goes out
 ## (GameSettings.blocks_break_when_fire_ends).
 var _blocks_to_break: Array[SoftBlock] = []
@@ -63,6 +66,8 @@ func _finish() -> void:
 ## new collision areas (explosions, power-ups) can't be added - so anything
 ## that may spawn them is deferred to the end of the frame.
 func _on_body_entered(body: Node2D) -> void:
+	if not authority:
+		return
 	if body is SoftBlock:
 		if GameSettings.blocks_break_when_fire_ends:
 			_blocks_to_break.append(body)
@@ -72,6 +77,8 @@ func _on_body_entered(body: Node2D) -> void:
 
 ## Areas: bombs (chain reaction, deferred - see above) and power-ups.
 func _on_area_entered(area: Area2D) -> void:
+	if not authority:
+		return
 	if area is Bomb:
 		area.trigger_explosion.call_deferred()
 	elif area is Powerup:

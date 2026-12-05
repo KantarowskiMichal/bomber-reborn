@@ -132,7 +132,7 @@ const MENUS := {
 
 ## GameSettings values that are in neither menu: choices made elsewhere, or
 ## the menus' own state.
-const NOT_IN_MENUS: Array[String] = ["custom_level_path", "show_advanced_settings"]
+const NOT_IN_MENUS: Array[String] = ["custom_level_path", "show_advanced_settings", "online_address", "online_port"]
 
 
 ## A dropdown's choices as [[setting value, label], ...]: its "options"

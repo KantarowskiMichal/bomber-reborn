@@ -92,6 +92,22 @@ layout_mode = 2
 alignment = 1
 theme_override_constants/separation = 16
 
+[node name="QuickGameButton" type="Button" parent="Margin/Layout/Footer"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "Quick Game"
+
+[node name="PlayMatchButton" type="Button" parent="Margin/Layout/Footer"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "Play Match..."
+
 [node name="MatchSettingsButton" type="Button" parent="Margin/Layout/Footer"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(240, 0)

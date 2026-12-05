@@ -45,6 +45,26 @@ const MAX_STEP := 8.0
 var model := 0
 ## Name chosen in the lobby; "" = use the color name.
 var custom_name := ""
+## The machine this player plays on (see Net, Lobby). Only that machine
+## reads their input.
+var peer := Net.HOST_PEER
+## The network session the game runs in (Net, or a test's own).
+var session: NetSession = null
+## Online, on a client: the host runs this player - we only show where it
+## says they are (see GameSync), gliding there smoothly.
+var replicated := false
+## Online, on the host: another machine's inputs for this player (GameSync
+## fills them in): held direction, last pressed direction, bomb pressed.
+var remote_held := Vector2.ZERO
+var remote_pressed := Vector2i.ZERO
+var remote_bomb := false
+## Replicated: where the host says the player is.
+var target_position := Vector2.ZERO
+## Replicated: how quickly the shown position catches up (per second), and
+## the distance beyond which it jumps instead (e.g. a respawn).
+const CATCH_UP_RATE := 18.0
+const SNAP_DISTANCE := 96.0
+
 ## Input device id, e.g. "kb_wasd" or "joy0" (see Controls).
 var device := "kb_arrows":
 	set(value):
@@ -130,12 +150,16 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not is_alive:
 		return
+	if replicated:
+		_follow_host(delta)
+		return
 
 	_move_timer = maxf(0.0, _move_timer - delta)
 	_tick_bomb_reloads(delta)
 	_tick_curse(delta)
 
 	if controls_enabled:
+		# Our own controls, or (online, on the host) another machine's inputs.
 		if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
 			_handle_free_movement(delta)
 		else:
@@ -157,6 +181,22 @@ func _process(delta: float) -> void:
 # =============================================================================
 # PUBLIC API
 # =============================================================================
+
+## True if this machine reads the player's input (always, offline).
+func is_local() -> bool:
+	return peer == (session.local_peer_id() if session else Net.local_peer_id())
+
+
+## Replicated: glide to where the host says, and keep the visuals current.
+func _follow_host(delta: float) -> void:
+	if position.distance_to(target_position) > SNAP_DISTANCE:
+		position = target_position
+	else:
+		position = position.lerp(target_position, 1.0 - exp(-CATCH_UP_RATE * delta))
+	_sprite.look(facing_direction)
+	_sprite.set_curse(active_curse)
+	_cell_marker.show_cell(grid_pos)
+
 
 ## 1-based id (Player 1 = 1). Used for scores, spawn order and logs.
 func get_player_id() -> int:
@@ -236,6 +276,19 @@ func get_curse_time_left() -> float:
 ## For the HUD: fraction of the current step cooldown still to wait (0 = can move).
 func get_move_cooldown_left() -> float:
 	return _move_timer / _last_move_cooldown if _last_move_cooldown > 0.0 else 0.0
+
+
+## Out of the round without dying - no animation or sound (their controller
+## or machine is gone, and the others chose to continue without them).
+func leave_round() -> void:
+	if not is_alive:
+		return
+	is_alive = false
+	visible = false
+	Log.info(_tag(), "Left the round")
+	if arena:
+		arena.report("death", { "player": get_player_id(), "kind": "left" })
+	died.emit(self)
 
 
 ## Out of the round. by_falling: fell into a hole (a different sound).
@@ -387,17 +440,38 @@ func _action(action_name: String) -> StringName:
 ## Held movement keys as a vector (diagonals allowed, length <= 1), with the
 ## invert curse applied. Opposite keys cancel out.
 func _read_input_vector() -> Vector2:
-	var input := Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down"))
+	var input := Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down")) \
+		if is_local() else remote_held
 	return apply_curse_to_direction(input)
 
 
 func _is_bomb_just_pressed() -> bool:
+	if not is_local():
+		var pressed := remote_bomb
+		remote_bomb = false
+		return pressed
 	return Input.is_action_just_pressed(_action("bomb"))
+
+
+## This machine's raw controls for the player (no curse applied): held
+## direction, direction pressed this frame, bomb pressed this frame - what a
+## client sends the host.
+func read_raw_input() -> Array:
+	var pressed := Vector2.ZERO
+	for action_name: String in _ACTION_DIRECTIONS:
+		if Input.is_action_just_pressed(_action(action_name)):
+			pressed += Vector2(_ACTION_DIRECTIONS[action_name])
+	return [Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down")),
+		to_cardinal(pressed), Input.is_action_just_pressed(_action("bomb"))]
 
 
 ## Direction key pressed this frame (not just held), as one grid direction,
 ## with the invert curse applied. ZERO if none.
 func _read_pressed_direction() -> Vector2i:
+	if not is_local():
+		var remote := remote_pressed
+		remote_pressed = Vector2i.ZERO
+		return to_cardinal(apply_curse_to_direction(Vector2(remote)))
 	var pressed := Vector2.ZERO
 	for action_name: String in _ACTION_DIRECTIONS:
 		if Input.is_action_just_pressed(_action(action_name)):
@@ -484,6 +558,7 @@ func _check_hole() -> bool:
 	Log.info(_tag(), "Fell into hole at %s" % grid_pos)
 	kill(true)  # out of the game right away; the fall is only an animation
 	arena.add_effect(FallEffect.for_player(self, grid_pos))
+	arena.report("death", { "player": get_player_id(), "kind": "hole", "cell": grid_pos })
 	return true
 
 

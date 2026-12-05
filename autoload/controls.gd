@@ -95,6 +95,7 @@ func connected_joypads() -> Array[int]:
 func simulate_joypads(indices: Variant) -> void:
 	_simulating = indices != null
 	_simulated_joypads.assign(indices if indices != null else [])
+	devices_changed.emit()
 
 
 func is_available(device: String) -> bool:

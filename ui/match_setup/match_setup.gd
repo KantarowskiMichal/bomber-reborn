@@ -26,7 +26,7 @@ func _ready() -> void:
 	_select_all_button.pressed.connect(_set_all_checked.bind(true))
 	_select_none_button.pressed.connect(_set_all_checked.bind(false))
 	_start_button.pressed.connect(_on_start_pressed)
-	_back_button.pressed.connect(SceneRouter.goto_main_menu)
+	_back_button.pressed.connect(_go_back)
 	_match_settings_button.pressed.connect(_on_match_settings_pressed)
 	_restore_draft(SceneRouter.take_match_setup_draft())
 	_update_start_button()
@@ -35,6 +35,14 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		_go_back()
+
+
+## Back to the party screen when hosting online, else to the main menu.
+func _go_back() -> void:
+	if Net.is_online():
+		SceneRouter.goto_lobby()
+	else:
 		SceneRouter.goto_main_menu()
 
 

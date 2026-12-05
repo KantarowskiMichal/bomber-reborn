@@ -10,11 +10,27 @@ extends Node2D
 ## in the Test Arena); players can't move or drop bombs until GO, and the
 ## battle music starts with it.
 ##
+## Pausing is for everyone: Escape or a controller's Start opens the pause
+## menu, which says whose controller paused.
+##
+## Waiting for players (wait_for_players): the game pauses for everyone with a
+## DisconnectOverlay until they're back, or until someone chooses to continue
+## without them. Online that's for a machine whose connection dropped (they
+## reconnect); in local play also for an unplugged controller - online, an
+## unplugged controller doesn't stop everyone.
+##
 ## Ending a round: once at most one player is alive, the game waits
 ## GameSettings.draw_window seconds. If the last players all die within that
 ## window of each other, it's a draw between them; otherwise the survivor wins.
 ##
+## Online (see GameSync): the host runs the round as above and tells the
+## clients about it; a client's Game (round_data set) shows the round the
+## host sent - the same level, seed and players - and decides nothing: deaths,
+## round ends, pausing and moving on all come from the host. Pausing,
+## continuing etc. are requests to the host, which does them for everyone.
+##
 ## Which level is played:
+##   round_data         -> the level the host sent (online, on a client)
 ##   test_mode          -> the Test Arena sandbox (TestLevel)
 ##   MatchState.active  -> the match's current level
 ##   otherwise          -> GameSettings.custom_level_path ("" = random arena)
@@ -27,6 +43,14 @@ const PlayerScene := preload("res://game/player/player.tscn")
 @export var test_mode := false
 
 var players: Array[Player] = []
+## The network session the game runs in (Net unless a test gives its own).
+var session: NetSession = null
+## Online, on a client: the round as the host sent it (see
+## _round_data_for_clients). Empty when this machine runs the round.
+var round_data: Dictionary = {}
+## The round's random seed: the random arena, power-up drops, tie-breaks and
+## death effects all come from it (see Arena.rng). Online, the host picks it.
+var round_seed := 0
 ## False during the countdown: players are waiting for GO.
 var round_started := false
 var game_over := false
@@ -46,16 +70,39 @@ var _decision_scheduled := false
 @onready var _player_panels: PlayerPanels = $PlayerPanels
 @onready var _pause_menu: PauseMenu = $PauseMenu
 @onready var _round_result: RoundResult = $RoundResult
+@onready var _disconnect_overlay: DisconnectOverlay = _create_disconnect_overlay()
+
+var _sync: GameSync = null
+var _level: LevelData
+## Client: already asked the host to play again / move on.
+var _requested := false
+
+## Players the game is paused for, and why (see wait_for_players).
+## reason -> Array[Player]; a player can be waited for for several reasons.
+var _waiting: Dictionary = {}
 
 
 func _ready() -> void:
-	_arena.build(_create_level())
+	if session == null:
+		session = Net
+	if round_data.is_empty() and session == Net and Net.has_pending_round():
+		round_data = Net.take_pending_round()
+	if is_client():
+		round_seed = round_data["seed"]
+		_apply_host_match_state(round_data["match"])
+	elif round_seed == 0:
+		round_seed = randi()
+	_arena.seed_random(round_seed)
+	_arena.authority = not is_client()
+	var party: Array = _party()
+	_level = LevelData.from_dict(round_data["level"]) if is_client() else _create_level(party.size())
+	_arena.build(_level)
 	if test_mode:
 		TestLevel.spawn_powerups(_arena)
 
-	var spawn_cells := _arena.get_spawn_cells(Lobby.players.size())
-	for i in Lobby.players.size():
-		_spawn_player(i, Lobby.players[i], spawn_cells[i])
+	var spawn_cells := _arena.get_spawn_cells(party.size())
+	for i in party.size():
+		_spawn_player(i, party[i], spawn_cells[i])
 
 	_fit_camera()
 
@@ -64,13 +111,36 @@ func _ready() -> void:
 	if MatchState.active:
 		_score_hud.refresh(players)
 
-	_pause_menu.quit_requested.connect(SceneRouter.goto_main_menu)
-	_round_result.continue_requested.connect(SceneRouter.start_match_round)
-	_round_result.menu_requested.connect(SceneRouter.goto_main_menu)
+	_pause_menu.quit_requested.connect(_on_quit_requested)
+	_pause_menu.closed.connect(_keep_paused_while_waiting)
+	_disconnect_overlay.continue_without_requested.connect(_continue_without_missing)
+	Controls.devices_changed.connect(_check_devices)
+	_check_devices.call_deferred()  # someone's controller may be unplugged already
+	_round_result.continue_requested.connect(_on_continue_requested)
+	_round_result.menu_requested.connect(_on_menu_requested)
+
+	if session.is_online() and not test_mode:
+		_sync = GameSync.new()
+		_sync.name = "GameSync"
+		_sync.setup(self, _arena, session, is_client())
+		add_child(_sync)
+		_pause_menu.request_resume = true
+		_pause_menu.resume_requested.connect(session.send_request.bind("resume", null))
+		_pause_menu.set_menu_button_text("Leave Party" if is_client() else "End Match")
+		if not is_client():
+			session.send_event("round", _round_data_for_clients(party))
+		else:
+			session.state_changed.connect(_on_session_state_changed)
 
 	Audio.stop_music()
-	if test_mode or not GameSettings.round_countdown:
-		_start_round()
+	var rejoin_state: Dictionary = round_data.get("state", {})
+	if not rejoin_state.is_empty():
+		_apply_rejoin_state(rejoin_state)
+	if rejoin_state.get("started", false):
+		_start_round()  # reconnected mid-round: it's already going
+	elif test_mode or not GameSettings.round_countdown:
+		if not is_client():
+			_start_round()
 	else:
 		_start_countdown()
 
@@ -79,7 +149,12 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	# Quick Game: Space (ui_accept) restarts once the round is over.
 	if game_over and not MatchState.active and Input.is_action_just_pressed("ui_accept"):
-		get_tree().reload_current_scene()
+		if is_client():
+			if not _requested:
+				_requested = true
+				session.send_request("restart")
+		else:
+			_restart()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -87,14 +162,100 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Escape or a controller's Start (not B: players press buttons mid-round).
 	if event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
-		_pause_menu.open()
+		if _sync:
+			session.send_request("pause", _who_paused(event))  # the host pauses everyone
+		else:
+			_pause_menu.open(_who_paused(event))
 
 
 # =============================================================================
 # SETUP
 # =============================================================================
 
-func _create_level() -> LevelData:
+## True for a client's Game (online): it only shows the host's round.
+func is_client() -> bool:
+	return not round_data.is_empty()
+
+
+## Who plays: the party online (everyone's players), the Lobby offline.
+func _party() -> Array:
+	if is_client():
+		return round_data["party"]
+	return session.party if session.is_online() else Lobby.players
+
+
+## What a client needs to show this round: the level itself (custom levels
+## are only on the host), the seed, the players, the match rules and score.
+func _round_data_for_clients(party: Array) -> Dictionary:
+	var settings := {}
+	for key in SettingsCatalog.keys(SettingsCatalog.MATCH):
+		settings[key] = GameSettings.get(key)
+	return {
+		"seed": round_seed,
+		"level": _level.to_dict(),
+		"party": party,
+		"settings": settings,
+		"match": {
+			"active": MatchState.active, "levels": MatchState.levels, "index": MatchState.current_index,
+			"scores": MatchState.scores, "wins_needed": MatchState.wins_needed,
+		},
+	}
+
+
+## Host: the round as it is now, for a machine that reconnected: the
+## level with its broken blocks, power-ups on the ground, bombs, who's out.
+func round_data_for_rejoin() -> Dictionary:
+	var data := _round_data_for_clients(_party())
+	var level := LevelData.from_dict(_level.to_dict())
+	for x in level.width:
+		for y in level.height:
+			var cell := Vector2i(x, y)
+			if level.get_tile(cell) == LevelData.Tile.SOFT_BLOCK and _arena.get_cell_type(cell) != Arena.CellType.SOFT_BLOCK:
+				level.set_tile(cell, LevelData.Tile.EMPTY)
+	data["level"] = level.to_dict()
+	var bombs: Array = []
+	for child in _arena.get_children():
+		if child is Bomb and not child.is_queued_for_deletion():
+			bombs.append({ "id": child.net_id, "cell": child.grid_pos, "range": child.explosion_range,
+				"color": child.get_color(), "fuse": child.fuse_left() })
+	data["state"] = {
+		"started": round_started,
+		"out": players.filter(func(p: Player) -> bool: return not p.is_alive).map(func(p: Player) -> int: return p.get_player_id()),
+		"powerups": _arena.powerups.keys().map(func(cell: Vector2i) -> Array: return [cell, _arena.powerups[cell].type]),
+		"bombs": bombs,
+	}
+	return data
+
+
+## Client (reconnected): catches up with the round as the host has it now.
+func _apply_rejoin_state(state: Dictionary) -> void:
+	for player_id: int in state["out"]:
+		var player := _arena.get_player_by_id(player_id)
+		if player:
+			player.leave_round()
+	for entry: Array in state["powerups"]:
+		_arena.spawn_powerup(entry[0], entry[1])
+	for bomb: Dictionary in state["bombs"]:
+		_arena.apply_event("bomb", bomb)
+
+
+## Client: the connection to the host dropped - we're trying to get back in.
+func _on_session_state_changed() -> void:
+	if session.state == NetSession.State.RECONNECTING:
+		_disconnect_overlay.set_button_text("Leave Party")
+		_disconnect_overlay.open("Lost connection to the host - reconnecting...")
+
+
+## Client: the match as the host has it (for the score bar and results).
+static func _apply_host_match_state(data: Dictionary) -> void:
+	MatchState.active = data["active"]
+	MatchState.levels.assign(data["levels"])
+	MatchState.current_index = data["index"]
+	MatchState.scores = data["scores"]
+	MatchState.wins_needed = data["wins_needed"]
+
+
+func _create_level(player_count: int = Lobby.players.size()) -> LevelData:
 	if test_mode:
 		return TestLevel.create()
 
@@ -107,7 +268,7 @@ func _create_level() -> LevelData:
 
 	return ArenaGenerator.generate(
 		LevelData.DEFAULT_WIDTH, LevelData.DEFAULT_HEIGHT, GameSettings.soft_block_spawn_chance,
-		null, Lobby.players.size())
+		_arena.rng, player_count)
 
 
 ## slot is a Lobby entry: { "device": String, "model": int, "name": String }.
@@ -115,6 +276,9 @@ func _spawn_player(index: int, slot: Dictionary, cell: Vector2i) -> void:
 	var player: Player = PlayerScene.instantiate()
 	player.player_id = index + 1
 	player.device = slot["device"]
+	player.peer = slot.get("peer", Net.HOST_PEER)
+	player.session = session
+	player.replicated = is_client()
 	player.custom_name = slot.get("name", "")
 	player.name = "Player%d" % (index + 1)
 	player.arena = _arena
@@ -147,15 +311,260 @@ func _start_countdown() -> void:
 	var countdown := RoundCountdown.new()
 	countdown.name = "RoundCountdown"
 	add_child(countdown)
-	countdown.finished.connect(_start_round)
+	if not is_client():  # a client starts when the host says "go"
+		countdown.finished.connect(_start_round)
 	countdown.start()
 
 
 func _start_round() -> void:
+	if round_started:
+		return
 	round_started = true
 	for player in players:
 		player.controls_enabled = true
 	Audio.play_battle_music()
+	if _sync:
+		_sync.send("go")
+
+
+# =============================================================================
+# ONLINE ROUND FLOW
+# =============================================================================
+
+## Host: a machine asks for something (see GameSync). The host's own asks
+## come through here too, so everyone sees the same.
+func handle_request(_peer: int, kind: String, data: Variant) -> void:
+	match kind:
+		"pause":
+			if not _pause_menu.visible:
+				_pause_menu.open(str(data) if data != null else "")
+				_sync.send("pause", data)
+		"resume":
+			if _pause_menu.visible:
+				_pause_menu.close()
+				_sync.send("resume")
+		"continue":
+			if game_over and MatchState.active:
+				_round_result.continue_now()
+		"restart":
+			if game_over and not MatchState.active:
+				_restart()
+		"party":
+			if game_over or _pause_menu.visible:
+				back_to_party()
+		"continue_without":
+			if not _waiting.is_empty():
+				_continue_without_missing()
+
+
+## Client: the host's round flow (see GameSync.send).
+func apply_round_event(kind: String, data: Variant) -> void:
+	match kind:
+		"go":
+			_start_round()
+		"pause":
+			_pause_menu.open(str(data) if data != null else "")
+		"resume":
+			if _pause_menu.visible:
+				_pause_menu.close()
+		"round_over":
+			_show_host_round_over(data)
+		"waiting":
+			if str(data) == "":
+				if _disconnect_overlay.visible:
+					_close_disconnect_overlay()
+			else:
+				_disconnect_overlay.set_button_text("Continue without them")
+				_disconnect_overlay.open(str(data))
+
+
+## Host: the round's result, for clients to show.
+func _send_round_over(scorers: Array[Player], match_winners: Array[Player]) -> void:
+	if not _sync:
+		return
+	var ids := func(group: Array[Player]) -> Array: return group.map(func(p: Player) -> int: return p.get_player_id())
+	_sync.send("round_over", {
+		"winners": ids.call(round_winners), "scorers": ids.call(scorers),
+		"match_winners": ids.call(match_winners), "scores": MatchState.scores,
+	})
+
+
+## Client: shows the result the host decided.
+func _show_host_round_over(data: Dictionary) -> void:
+	game_over = true
+	var by_ids := func(ids: Array) -> Array[Player]:
+		var group: Array[Player] = []
+		for id: int in ids:
+			var player := _arena.get_player_by_id(id)
+			if player:
+				group.append(player)
+		return group
+	round_winners = by_ids.call(data["winners"])
+	if MatchState.active:
+		MatchState.scores = data["scores"]
+		_score_hud.refresh(players)
+		get_tree().paused = true
+		_round_result.show_match_result(round_winners, by_ids.call(data["scorers"]),
+			by_ids.call(data["match_winners"]), players, AUTO_ADVANCE_DELAY)
+	else:
+		_round_result.show_quick_result(round_winners)
+
+
+## Moving on after a match round: the host does it, a client asks.
+func _on_continue_requested() -> void:
+	if is_client():
+		session.send_request("continue")
+	else:
+		SceneRouter.start_match_round()
+
+
+## "Back to Menu" at the end of a match: online, everyone goes back to the
+## party screen (the host does it, a client asks).
+func _on_menu_requested() -> void:
+	if not _sync:
+		SceneRouter.goto_main_menu()
+	elif is_client():
+		session.send_request("party")
+	else:
+		back_to_party()
+
+
+## The pause menu's "Back to Main Menu" / "End Match" / "Leave Party".
+func _on_quit_requested() -> void:
+	if not _sync:
+		SceneRouter.goto_main_menu()
+	elif is_client():
+		get_tree().paused = false
+		session.leave()
+		SceneRouter.goto_main_menu()
+	else:
+		back_to_party()
+
+
+## Host: everyone back to the party screen. Machines still away are let go.
+func back_to_party() -> void:
+	for peer in session.away_machines():
+		session.forget_machine(peer)
+	session.send_event("party_screen")
+	MatchState.end()
+	get_tree().paused = false
+	SceneRouter.goto_lobby()
+
+
+## Quick Game: play again (a new round - online, for everyone).
+func _restart() -> void:
+	get_tree().reload_current_scene()
+
+
+# =============================================================================
+# PAUSING AND MISSING PLAYERS
+# =============================================================================
+
+## The name of the player whose controller pressed pause ("" for a keyboard,
+## which several players may share).
+func _who_paused(event: InputEvent) -> String:
+	if event is InputEventJoypadButton:
+		var device := Controls.joypad_device(event.device)
+		for player in players:
+			if player.device == device and player.is_local():
+				return player.get_display_name()
+	return ""
+
+
+## Pauses the game for everyone until `waiting` (players) are back - call
+## again with an empty list once they are. `reason` keeps different causes
+## apart (an unplugged controller, a dropped connection); `message` says
+## what's wrong, e.g. "Blue lost connection".
+func wait_for_players(reason: String, waiting: Array[Player], message: String) -> void:
+	if waiting.is_empty():
+		_waiting.erase(reason)
+	else:
+		_waiting[reason] = { "players": waiting, "message": message }
+	if game_over or not is_inside_tree():
+		return
+	if _waiting.is_empty():
+		if _disconnect_overlay.visible:
+			_close_disconnect_overlay()
+		if _sync:
+			_sync.send("waiting", "")
+		return
+	var messages: Array[String] = []
+	for entry: Dictionary in _waiting.values():
+		messages.append(entry["message"])
+	_disconnect_overlay.open("\n".join(messages))
+	if _sync:
+		_sync.send("waiting", "\n".join(messages))  # everyone waits
+
+
+## Players the game is waiting for, for any reason.
+func waiting_for() -> Array[Player]:
+	var result: Array[Player] = []
+	for entry: Dictionary in _waiting.values():
+		for player: Player in entry["players"]:
+			if player not in result:
+				result.append(player)
+	return result
+
+
+## Local play: wait while a player in the round has their controller
+## unplugged. (Online, a machine's own controller trouble is its own business.)
+func _check_devices() -> void:
+	if session.is_online():
+		return
+	var unplugged: Array[Player] = []
+	var names: Array[String] = []
+	for player in players:
+		if player.is_alive and player.is_local() and Controls.is_joypad(player.device) \
+				and not Controls.is_available(player.device):
+			unplugged.append(player)
+			names.append(player.get_display_name())
+	var message := ""
+	if names.size() == 1:
+		message = "%s's controller is disconnected - plug it back in to carry on." % names[0]
+	elif names.size() > 1:
+		message = "The controllers of %s are disconnected - plug them back in to carry on." % ", ".join(names)
+	wait_for_players("controllers", unplugged, message)
+
+
+## "Continue without them": those players are out of this round - online, a
+## dropped machine is let go for good (if it comes back, it joins anew).
+func _continue_without_missing() -> void:
+	if is_client():
+		if session.state == NetSession.State.RECONNECTING:
+			session.leave()  # this button says "Leave Party" while we reconnect
+			SceneRouter.goto_main_menu()
+		else:
+			session.send_request("continue_without")
+		return
+	var leaving := waiting_for()
+	var reasons := _waiting.keys()
+	_waiting.clear()
+	_close_disconnect_overlay()
+	if _sync:
+		_sync.send("waiting", "")
+	for reason: String in reasons:
+		if reason.begins_with("connection_"):
+			session.forget_machine(reason.trim_prefix("connection_").to_int())
+	for player in leaving:
+		player.leave_round()
+
+
+func _close_disconnect_overlay() -> void:
+	_disconnect_overlay.hide()
+	get_tree().paused = _pause_menu.visible
+
+
+## The pause menu closed while still waiting for a player: stay paused.
+func _keep_paused_while_waiting() -> void:
+	if _disconnect_overlay.visible:
+		get_tree().paused = true
+
+
+func _create_disconnect_overlay() -> DisconnectOverlay:
+	var overlay := DisconnectOverlay.new()
+	overlay.name = "DisconnectOverlay"
+	add_child(overlay)
+	return overlay
 
 
 # =============================================================================
@@ -169,7 +578,7 @@ func _on_player_bomb_placed(grid_pos: Vector2i, player: Player) -> void:
 
 
 func _on_player_died(dead_player: Player) -> void:
-	if game_over:
+	if game_over or is_client():  # the host decides how the round ends
 		return
 	_death_times[dead_player] = _elapsed
 	var alive := _alive_players()
@@ -200,7 +609,7 @@ func _decide_round() -> void:
 	else:
 		round_winners = _last_to_die()
 		if GameSettings.draw_window <= 0.0 and round_winners.size() > 1:
-			var lucky: Player = round_winners.pick_random()
+			var lucky: Player = round_winners[_arena.rng.randi_range(0, round_winners.size() - 1)]
 			round_winners = [lucky]
 	Log.info("Game", "Round over - winners: %s" % ", ".join(round_winners.map(
 		func(p: Player) -> String: return p.get_display_name())))
@@ -211,6 +620,7 @@ func _decide_round() -> void:
 	else:
 		Audio.play(&"round_win" if round_winners.size() == 1 else &"round_draw")
 		_round_result.show_quick_result(round_winners)
+		_send_round_over([] as Array[Player], [] as Array[Player])
 
 
 func _alive_players() -> Array[Player]:
@@ -258,3 +668,4 @@ func _end_match_round() -> void:
 
 	get_tree().paused = true
 	_round_result.show_match_result(round_winners, scorers, match_winners, players, AUTO_ADVANCE_DELAY)
+	_send_round_over(scorers, match_winners)

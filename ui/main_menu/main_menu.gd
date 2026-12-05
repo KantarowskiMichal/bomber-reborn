@@ -4,6 +4,7 @@ extends Control
 
 @onready var _play_match_button: Button = %PlayMatchButton
 @onready var _quick_game_button: Button = %QuickGameButton
+@onready var _play_online_button: Button = %PlayOnlineButton
 @onready var _players_button: Button = %PlayersButton
 @onready var _levels_button: Button = %LevelsButton
 @onready var _settings_button: Button = %SettingsButton
@@ -17,6 +18,7 @@ extends Control
 func _ready() -> void:
 	_play_match_button.pressed.connect(SceneRouter.goto_match_setup)
 	_quick_game_button.pressed.connect(SceneRouter.start_quick_game)
+	_play_online_button.pressed.connect(SceneRouter.goto_online.bind(""))
 	_players_button.pressed.connect(SceneRouter.goto_lobby)
 	_levels_button.pressed.connect(SceneRouter.goto_level_browser)
 	_settings_button.pressed.connect(SceneRouter.goto_settings)

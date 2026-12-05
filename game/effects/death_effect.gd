@@ -26,6 +26,8 @@ extends Node2D
 ## the settings menu.
 
 enum Style { DUST, GHOST, SHATTER, MELT, BLAST_OFF, LAUNCH, GORE }
+## Not a Style: "bodies stay" - the body waits and picks one when hit again.
+const BODY_STAYS := -1
 
 ## The GameSettings weight for each style.
 const STYLE_SETTINGS := {
@@ -54,9 +56,16 @@ const EMBER_COLOR := Color(1.0, 0.55, 0.2)
 const PUPIL_COLOR := Color(0.05, 0.06, 0.1)
 const Z_INDEX := 4
 
-## Picks styles. Separate from the game's random numbers, so a death doesn't
-## change e.g. which power-ups drop.
+## Picks styles when no arena is given (tests). In a game the arena's
+## effects_rng is used instead: separate from the round's own random numbers,
+## so a death never changes e.g. which power-ups drop.
 static var _style_rng := RandomNumberGenerator.new()
+
+## Which animation this is (BODY_STAYS: a body waiting to be hit, picking
+## its animation then), and the seed its details come from - all another
+## machine needs to show the same one (create_for).
+var style := -1
+var effect_seed := 0
 
 var _arena: Arena
 ## The dead player (hidden, still in the tree until the round ends).
@@ -86,16 +95,27 @@ static func _static_init() -> void:
 ## picks its animation when it's hit again.
 static func for_player(player: Player, arena: Arena, cell: Vector2i, wind: Vector2) -> DeathEffect:
 	if GameSettings.bodies_stay:
+		return create_for(BODY_STAYS, player, arena, cell, wind)
+	return create(pick_style(arena.effects_rng.randf()), player, arena, cell, wind)
+
+
+## The effect for `style` (or BODY_STAYS) with its details from `seed_value`
+## (-1: the arena's next) - e.g. to show exactly the death the host picked.
+static func create_for(style_value: int, player: Player, arena: Arena, cell: Vector2i, wind: Vector2,
+		seed_value := -1) -> DeathEffect:
+	if style_value == BODY_STAYS:
 		var body := CorpseEffect.new()
-		body.burst_style = -1
-		body._setup(player, arena, cell, wind)
+		body.burst_style = BODY_STAYS
+		body._setup(player, arena, cell, wind, seed_value)
+		body.style = BODY_STAYS
 		return body
-	return create(pick_style(), player, arena, cell, wind)
+	return create(style_value as Style, player, arena, cell, wind, seed_value)
 
 
-static func create(style: Style, player: Player, arena: Arena, cell: Vector2i, wind: Vector2) -> DeathEffect:
+static func create(style_value: Style, player: Player, arena: Arena, cell: Vector2i, wind: Vector2,
+		seed_value := -1) -> DeathEffect:
 	var effect: DeathEffect
-	match style:
+	match style_value:
 		Style.GHOST:
 			effect = GhostEffect.new()
 		Style.SHATTER:
@@ -112,7 +132,8 @@ static func create(style: Style, player: Player, arena: Arena, cell: Vector2i, w
 			effect = body
 		_:
 			effect = DustEffect.new()
-	effect._setup(player, arena, cell, wind)
+	effect._setup(player, arena, cell, wind, seed_value)
+	effect.style = style_value
 	return effect
 
 
@@ -144,7 +165,7 @@ static func style_weight(style: Style) -> float:
 	return maxf(0.0, float(GameSettings.get(STYLE_SETTINGS[style])))
 
 
-func _setup(player: Player, arena: Arena, cell: Vector2i, wind: Vector2) -> void:
+func _setup(player: Player, arena: Arena, cell: Vector2i, wind: Vector2, seed_value := -1) -> void:
 	position = player.position
 	_player = player
 	_arena = arena
@@ -152,7 +173,11 @@ func _setup(player: Player, arena: Arena, cell: Vector2i, wind: Vector2) -> void
 	_radius = PlayerSprite.body_radius(GameSettings.player_hitbox_size * 0.5)
 	_color = player.player_color
 	_outline = PlayerShapes.by_name(PlayerModels.get_shape(player.model), _radius)
-	_rng.seed = hash([player.get_player_id(), cell])
+	# Its details (grains, shards, sprays) from the arena's effects stream.
+	if seed_value < 0:
+		seed_value = arena.effects_rng.randi() if is_instance_valid(arena) else hash([player.get_player_id(), cell])
+	effect_seed = seed_value
+	_rng.seed = seed_value
 	_wind = wind.normalized() if wind != Vector2.ZERO else Vector2.RIGHT.rotated(_rng.randf() * TAU)
 	_prepare()
 

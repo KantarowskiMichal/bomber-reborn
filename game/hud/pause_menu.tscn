@@ -37,6 +37,14 @@ theme_type_variation = &"HeaderLabel"
 text = "Paused"
 horizontal_alignment = 1
 
+[node name="PausedBy" type="Label" parent="Center/Card/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "by Blue"
+horizontal_alignment = 1
+
 [node name="Spacer" type="Control" parent="Center/Card/Content"]
 custom_minimum_size = Vector2(0, 6)
 layout_mode = 2
@@ -55,5 +63,5 @@ text = "Back to Main Menu"
 [node name="Hint" type="Label" parent="Center/Card/Content"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Esc to resume"
+text = "Esc / Start to resume"
 horizontal_alignment = 1

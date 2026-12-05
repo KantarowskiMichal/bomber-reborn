@@ -10,14 +10,14 @@ func after_each() -> void:
 
 func test_default_is_two_keyboard_players() -> void:
 	assert_eq(Lobby.player_count(), 2)
-	assert_eq(Lobby.players[0], { "device": "kb_arrows", "model": 0, "name": "" })
-	assert_eq(Lobby.players[1], { "device": "kb_wasd", "model": 1, "name": "" })
+	assert_eq(Lobby.players[0], { "peer": 1, "device": "kb_arrows", "model": 0, "name": "" })
+	assert_eq(Lobby.players[1], { "peer": 1, "device": "kb_wasd", "model": 1, "name": "" })
 	assert_true(Lobby.can_start())
 
 
 func test_add_player_takes_free_device_and_model() -> void:
 	assert_true(Lobby.add_player())
-	assert_eq(Lobby.players[2], { "device": "kb_ijkl", "model": 2, "name": "" })
+	assert_eq(Lobby.players[2], { "peer": 1, "device": "kb_ijkl", "model": 2, "name": "" })
 
 
 func test_adding_with_no_free_device_leaves_it_not_selected() -> void:
@@ -60,7 +60,7 @@ func test_save_and_load() -> void:
 	Lobby.reset_to_default()
 	Lobby.load_lobby(TMP_PATH)
 	assert_eq(Lobby.player_count(), 3)
-	assert_eq(Lobby.players[2], { "device": "kb_ijkl", "model": 7, "name": "" })
+	assert_eq(Lobby.players[2], { "peer": 1, "device": "kb_ijkl", "model": 7, "name": "" })
 
 
 func test_load_drops_invalid_and_duplicate_entries() -> void:
@@ -76,8 +76,8 @@ func test_load_drops_invalid_and_duplicate_entries() -> void:
 	cfg.save(TMP_PATH)
 	Lobby.load_lobby(TMP_PATH)
 	assert_eq(Lobby.players, [
-		{ "device": "kb_wasd", "model": 3, "name": "" },
-		{ "device": "joy1", "model": 6, "name": "Bombastic Ma" },  # trimmed, cut to 12
+		{ "peer": 1, "device": "kb_wasd", "model": 3, "name": "" },
+		{ "peer": 1, "device": "joy1", "model": 6, "name": "Bombastic Ma" },  # trimmed, cut to 12
 	])
 
 
@@ -254,3 +254,31 @@ func test_leaving_while_a_rebuild_is_queued_is_safe() -> void:
 	await get_tree().process_frame
 	assert_false(screen.is_inside_tree())
 	add_child(screen)  # back in the tree, so it's freed after the test
+
+
+# --- Party slots (players on several machines) ---------------------------------------
+
+func test_players_belong_to_this_machine_offline() -> void:
+	for i in Lobby.player_count():
+		assert_eq(Lobby.players[i]["peer"], Net.HOST_PEER)
+		assert_true(Lobby.is_local(i))
+
+
+func test_devices_are_only_exclusive_on_the_same_machine() -> void:
+	Lobby.players.append({ "peer": 2, "device": "kb_wasd", "model": 5, "name": "" })  # a friend's keyboard
+	assert_false(Lobby.is_device_taken("kb_wasd", 2), "their WASD isn't ours")
+	assert_true(Lobby.is_device_taken("kb_wasd", 0), "but ours is still taken here")
+	assert_true(Lobby.is_model_taken(5, 0), "models are unique across the party")
+
+
+func test_only_this_machines_players_are_saved() -> void:
+	Lobby.players.append({ "peer": 2, "device": "kb_ijkl", "model": 5, "name": "Remote" })
+	Lobby.save_lobby(TMP_PATH)
+	Lobby.reset_to_default()
+	Lobby.load_lobby(TMP_PATH)
+	assert_eq(Lobby.player_count(), 2, "the remote player isn't remembered here")
+
+
+func test_remote_players_devices_are_not_checked_here() -> void:
+	Lobby.players.append({ "peer": 2, "device": "joy3", "model": 5, "name": "" })  # not plugged in here
+	assert_eq(Lobby.players_without_device(), [] as Array[int])

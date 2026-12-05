@@ -8,10 +8,14 @@ const MAIN_MENU := "res://ui/main_menu/main_menu.tscn"
 const SETTINGS_MENU := "res://ui/settings_menu/settings_menu.tscn"
 const MATCH_SETUP := "res://ui/match_setup/match_setup.tscn"
 const LOBBY := "res://ui/lobby/lobby.tscn"
+const ONLINE := "res://ui/online/online_menu.tscn"
 const LEVEL_BROWSER := "res://ui/level_browser/level_browser.tscn"
 const LEVEL_EDITOR := "res://ui/level_editor/level_editor.tscn"
 const GAME := "res://game/game.tscn"
 const TEST_GAME := "res://game/test_game.tscn"
+
+## A problem to show on the Online screen when it opens (e.g. a lost connection).
+var _online_message := ""
 
 ## Which settings screen to open next and where it goes back to (consumed
 ## by the settings screen on load).
@@ -79,12 +83,32 @@ func goto_match_setup() -> void:
 	_change_scene(MATCH_SETUP)
 
 
+## Host or join an online party. message: a problem to show (e.g. why the
+## connection was lost).
+func goto_online(message := "") -> void:
+	_online_message = message
+	_change_scene(ONLINE)
+
+
+## The Online screen's message ("" if none), and clears it.
+func take_online_message() -> String:
+	var message := _online_message
+	_online_message = ""
+	return message
+
+
 func goto_lobby() -> void:
 	_change_scene(LOBBY)
 
 
 func goto_level_browser() -> void:
 	_change_scene(LEVEL_BROWSER)
+
+
+## Online, on a client: the round the host started (Net holds it).
+func goto_online_round() -> void:
+	get_tree().paused = false
+	_change_scene(GAME)
 
 
 ## Plays a single round on GameSettings.custom_level_path (no match scoring).

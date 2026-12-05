@@ -1,0 +1,200 @@
+class_name GameSync
+extends Node
+## Keeps an online round in step between machines (see NetSession). Added
+## by the Game when it's online.
+##
+## On the host (which runs the game):
+## - everything the arena reports (Arena.happened: bombs, explosions,
+##   blocks, power-ups, deaths) goes to every client as an event,
+## - a snapshot of where everyone and every bomb is, SNAPSHOT_RATE times a
+##   second,
+## - clients' inputs drive their players (Player.remote_*),
+## - clients' requests (pause, resume, continue, ...) are handled by the Game,
+## - a machine whose connection drops: its players are waited for (the Game
+##   pauses for everyone); when it reconnects it gets them back and the
+##   round as it is now; "continue without them" lets it go.
+##
+## On a client (which only shows the game):
+## - events are shown (Arena.apply_event, or the Game for round flow),
+## - snapshots move players and bombs (they glide there),
+## - our own players' controls go to the host every frame: held directions
+##   unreliably, frames with a button press reliably.
+
+const SNAPSHOT_RATE := 30.0
+
+var game: Game
+var session: NetSession
+var is_client := false
+
+var _arena: Arena
+var _snapshot_timer := 0.0
+
+
+func setup(owner_game: Game, arena: Arena, owner_session: NetSession, client: bool) -> void:
+	game = owner_game
+	_arena = arena
+	session = owner_session
+	is_client = client
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS  # requests (resume) come in while paused
+	if is_client:
+		session.game_listener = self
+	else:
+		_arena.happened.connect(_on_arena_happened)
+		session.input_received.connect(_on_input_received)
+		session.request_received.connect(_on_request_received)
+		session.machine_left.connect(_on_machine_left)
+		session.machine_lost.connect(_wait_for_machine)
+		session.machine_returned.connect(_on_machine_returned)
+		session.in_game = true
+		for peer in session.away_machines():  # still away from an earlier round
+			_wait_for_machine(peer)
+
+
+func _exit_tree() -> void:
+	if session and session.game_listener == self:
+		session.game_listener = null
+	if session and not is_client:
+		session.in_game = false
+
+
+func _process(delta: float) -> void:
+	if is_client:
+		if not get_tree().paused:
+			_send_inputs()
+		return
+	_snapshot_timer -= delta
+	if _snapshot_timer <= 0.0:
+		_snapshot_timer = 1.0 / SNAPSHOT_RATE
+		session.send_snapshot(make_snapshot())
+
+
+## Host: tells clients about round flow (see Game): "go", "pause", ...
+func send(kind: String, data: Variant = null) -> void:
+	if not is_client:
+		session.send_event(kind, data)
+
+
+# =============================================================================
+# HOST
+# =============================================================================
+
+func _on_arena_happened(kind: String, data: Dictionary) -> void:
+	session.send_event(kind, data)
+
+
+## Where every player and bomb is, and what the HUD shows about players.
+func make_snapshot() -> Dictionary:
+	var players := {}
+	for player in game.players:
+		players[player.get_player_id()] = [
+			player.position, player.grid_pos, player.facing_direction, player.active_curse,
+			player.max_bombs, player.bomb_range, player._bomb_reloads, player._curse_timer,
+			player._move_timer, player._last_move_cooldown, player.has_kick, player.has_throw,
+		]
+	return { "players": players, "bombs": _arena.bomb_snapshot() }
+
+
+## A client's controls for its players: {player id: [held, pressed, bomb]}.
+func _on_input_received(peer: int, data: Dictionary) -> void:
+	for player_id: Variant in data:
+		var player := _arena.get_player_by_id(int(player_id))
+		if not player or player.peer != peer:
+			continue  # only its own players
+		var input: Array = data[player_id]
+		player.remote_held = (input[0] as Vector2).limit_length(1.0)
+		if input[1] != Vector2i.ZERO:
+			player.remote_pressed = input[1]
+		if input[2]:
+			player.remote_bomb = true
+
+
+func _on_request_received(peer: int, kind: String, data: Variant) -> void:
+	game.handle_request(peer, kind, data)
+
+
+## A machine left (or the others went on without it): its players are out.
+func _on_machine_left(peer: int) -> void:
+	game.wait_for_players(_reason(peer), [] as Array[Player], "")
+	for player in game.players:
+		if player.peer == peer and player.is_alive:
+			player.leave_round()
+
+
+## A machine's connection dropped: everyone waits while its players are in
+## the round.
+func _wait_for_machine(peer: int) -> void:
+	var waiting: Array[Player] = []
+	var names: Array[String] = []
+	for player in game.players:
+		if player.peer == peer and player.is_alive:
+			waiting.append(player)
+			names.append(player.get_display_name())
+	if waiting.is_empty():
+		return
+	game.wait_for_players(_reason(peer), waiting,
+		"%s lost connection - waiting for them to reconnect." % ", ".join(names))
+
+
+## A dropped machine is back: its players again, and the round as it is now.
+func _on_machine_returned(old_peer: int, new_peer: int) -> void:
+	for player in game.players:
+		if player.peer == old_peer:
+			player.peer = new_peer
+			player.remote_held = Vector2.ZERO
+	game.wait_for_players(_reason(old_peer), [] as Array[Player], "")
+	session.send_event_to(new_peer, "round", game.round_data_for_rejoin())
+
+
+static func _reason(peer: int) -> String:
+	return "connection_%d" % peer
+
+
+# =============================================================================
+# CLIENT
+# =============================================================================
+
+## An event from the host (see NetSession.game_listener).
+func on_event(kind: String, data: Variant) -> void:
+	match kind:
+		"bomb", "explosion", "bomb_fell", "block", "powerup", "powerup_gone", "death", "corpse_hit":
+			_arena.apply_event(kind, data)
+		_:
+			game.apply_round_event(kind, data)
+
+
+func on_snapshot(data: Dictionary) -> void:
+	var players: Dictionary = data.get("players", {})
+	for player_id: Variant in players:
+		var player := _arena.get_player_by_id(int(player_id))
+		if not player or not player.is_alive:
+			continue
+		var state: Array = players[player_id]
+		player.target_position = state[0]
+		player.grid_pos = state[1]
+		player.facing_direction = state[2]
+		player.active_curse = state[3]
+		player.max_bombs = state[4]
+		player.bomb_range = state[5]
+		player._bomb_reloads.assign(state[6])
+		player._curse_timer = state[7]
+		player._move_timer = state[8]
+		player._last_move_cooldown = state[9]
+		player.has_kick = state[10]
+		player.has_throw = state[11]
+	_arena.apply_bomb_snapshot(data.get("bombs", {}))
+
+
+## Our players' controls to the host.
+func _send_inputs() -> void:
+	var data := {}
+	var pressed_something := false
+	for player in game.players:
+		if player.is_local() and player.is_alive:
+			var input := player.read_raw_input()
+			data[player.get_player_id()] = input
+			pressed_something = pressed_something or input[1] != Vector2i.ZERO or input[2]
+	if not data.is_empty():
+		session.send_input(data, pressed_something)

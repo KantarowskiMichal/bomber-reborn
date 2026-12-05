@@ -1,0 +1,158 @@
+extends NetSession
+## The game's network session (see NetSession). Autoloaded as "Net".
+##
+## Game code asks Net instead of assuming the game is local:
+##   Net.is_host()        - should this machine decide this?
+##   Net.local_peer_id()  - which machine is this? (players belong to one,
+##                          see Lobby party slots and Player.peer)
+##   Net.is_online()      - hosting or in a party?
+##
+## Keeps the Lobby in step with the party: this machine's players (edited on
+## the Players screen) are shared with the party, and online Lobby.players is
+## the whole party - everyone's players. Leaving goes back to just ours.
+
+## Set while copying the party into the Lobby, so that doesn't count as an edit.
+var _applying_party := false
+## Client: the round the host started, until the Game takes it.
+var _pending_round: Dictionary = {}
+## Client: our own match rules, while the host's are in use.
+var _own_match_settings: Dictionary = {}
+
+
+func _ready() -> void:
+	super._ready()
+	party_changed.connect(_on_party_changed)
+	state_changed.connect(_on_state_changed)
+	connection_ended.connect(_on_connection_ended)
+	round_received.connect(_on_round_received)
+	party_screen_requested.connect(_on_party_screen_requested)
+	sound_received.connect(func(sound: StringName, extra_db: float, pitch: float) -> void:
+		Audio.play_from_host(sound, extra_db, pitch))
+	# The Lobby autoload comes after this one.
+	_watch_lobby.call_deferred()
+
+
+## Hosting or joining shares our players as they are now.
+func host(port: int = DEFAULT_PORT) -> Error:
+	_watch_lobby()
+	return super.host(port)
+
+
+func join(address: String) -> Error:
+	_watch_lobby()
+	return super.join(address)
+
+
+## Starts following the Lobby (once), and takes its players now.
+func _watch_lobby() -> void:
+	if not Lobby.changed.is_connected(_on_lobby_changed):
+		Lobby.changed.connect(_on_lobby_changed)
+		Lobby.names_changed.connect(_on_lobby_changed)
+	_on_lobby_changed()
+
+
+## Our players changed on the Players screen: share them.
+func _on_lobby_changed() -> void:
+	if _applying_party or state == State.CONNECTING:
+		return
+	var mine: Array[Dictionary] = []
+	for i in Lobby.players.size():
+		if Lobby.is_local(i):
+			mine.append(Lobby.players[i])
+	set_local_slots(mine)
+
+
+## Online, the Lobby shows the whole party.
+func _on_party_changed() -> void:
+	if not is_online():
+		return
+	_copy_party_to_lobby()
+
+
+## Lost the connection (or was turned away) while in the party or a game:
+## back to the Online screen, which says why.
+func _on_connection_ended(reason: String) -> void:
+	var scene := get_tree().current_scene
+	if scene and scene.scene_file_path != SceneRouter.ONLINE:
+		SceneRouter.goto_online(reason)
+
+
+## Left the party: back to just our players (and our own match rules).
+func _on_state_changed() -> void:
+	if state == State.OFFLINE or state == State.JOINED:
+		_copy_party_to_lobby()
+	if state == State.OFFLINE:
+		_restore_own_match_settings()
+
+
+# =============================================================================
+# ROUNDS (client)
+# =============================================================================
+
+## The host started a round: play by its rules, and load it.
+func _on_round_received(data: Dictionary) -> void:
+	if _own_match_settings.is_empty():
+		for key in SettingsCatalog.keys(SettingsCatalog.MATCH):
+			_own_match_settings[key] = GameSettings.get(key)
+	for key: String in data.get("settings", {}):
+		if GameSettings.DEFAULTS.has(key):
+			GameSettings.set(key, data["settings"][key])
+	_pending_round = data
+	SceneRouter.goto_online_round()
+
+
+func has_pending_round() -> bool:
+	return not _pending_round.is_empty()
+
+
+## The round to show (the Game takes it when it loads).
+func take_pending_round() -> Dictionary:
+	var data := _pending_round
+	_pending_round = {}
+	return data
+
+
+func _on_party_screen_requested() -> void:
+	MatchState.end()
+	SceneRouter.goto_lobby()
+
+
+func _restore_own_match_settings() -> void:
+	for key: String in _own_match_settings:
+		GameSettings.set(key, _own_match_settings[key])
+	_own_match_settings.clear()
+
+
+## The Lobby becomes the party: other machines' players as the host sent
+## them, and ours as we have them (so an echo of an older edit - a name
+## half typed - never overwrites a newer one), where the host put them. One
+## of our colors taken by another machine shows as "not selected", as the
+## host decided. Only redraws if something changed.
+func _copy_party_to_lobby() -> void:
+	var me := local_peer_id()
+	var mine: Array[Dictionary] = []
+	for slot in _local_slots:
+		var entry := slot.duplicate()
+		entry["peer"] = me
+		mine.append(entry)
+	var result: Array[Dictionary] = []
+	var placed := false
+	for slot in party:
+		if slot["peer"] != me:
+			result.append(slot.duplicate())
+		elif not placed:
+			result.append_array(mine)
+			placed = true
+	if not placed:
+		result.append_array(mine)
+	for entry in mine:
+		var model: int = entry["model"]
+		if model != Lobby.NO_MODEL and result.any(func(other: Dictionary) -> bool:
+				return other["peer"] != me and other["model"] == model):
+			entry["model"] = Lobby.NO_MODEL
+	if result == Lobby.players:
+		return
+	_applying_party = true
+	Lobby.players = result
+	Lobby.changed.emit()
+	_applying_party = false

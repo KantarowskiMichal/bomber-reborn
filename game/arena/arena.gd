@@ -67,6 +67,25 @@ var powerups: Dictionary = {}  # Vector2i -> Powerup
 ## Registered players for collision queries.
 var players: Array[Player] = []
 
+## Online, on a client, false: the host decides everything (see GameSync) -
+## no fuses go off here, explosions break and kill nothing, no power-ups
+## drop, no conveyor pushes. What happens comes in as events (apply_event)
+## and where bombs are as snapshots (apply_bomb_snapshot).
+var authority := true
+
+## Something happened that other machines must know about (online, on the
+## host; see GameSync): kind ("bomb", "explosion", "death", ...) and its
+## details. Only emitted with authority.
+signal happened(kind: String, data: Dictionary)
+
+## Random numbers for what happens in the round (power-up drops). Seeded by
+## the Game, so a round can be repeated exactly from its seed - online, the
+## host picks the seed and decides with these.
+var rng := RandomNumberGenerator.new()
+## Random numbers for looks only (which death animation, its details). A
+## separate stream, so a death never changes e.g. which power-ups drop.
+var effects_rng := RandomNumberGenerator.new()
+
 
 ## Conveyor directions by position (persists even when a bomb is on the conveyor).
 var _conveyor_directions: Dictionary = {}  # Vector2i -> Vector2i
@@ -88,6 +107,12 @@ var _blast_centers: Dictionary = {}  # Vector2i -> Vector2i
 
 ## Spawn points defined by the level (player_index -> Vector2i). Empty = corners.
 var _spawn_overrides: Dictionary = {}  # int -> Vector2i
+## Soft blocks by cell (to break the right one when told to).
+var _soft_blocks: Dictionary = {}  # Vector2i -> SoftBlock
+## Every bomb gets an id, so machines can talk about the same one.
+var _next_bomb_id := 1
+## Client: the bombs the host told us about, by id.
+var _replica_bombs: Dictionary = {}  # int -> Bomb
 
 @onready var _floor: ArenaFloor = $Floor
 ## Fall animations (FallEffect). Same z as the hole tiles, but moved after them
@@ -100,6 +125,8 @@ var _spawn_overrides: Dictionary = {}  # int -> Vector2i
 # =============================================================================
 
 func _process(delta: float) -> void:
+	if not authority:
+		return
 	_process_conveyors()
 	_apply_cells_to_players()
 
@@ -326,11 +353,15 @@ func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB
 	var bomb: Bomb = BombScene.instantiate()
 	bomb.setup(pos, explosion_range)
 	bomb.set_color(color)
+	bomb.net_id = _next_bomb_id
+	_next_bomb_id += 1
 	bomb.exploded.connect(_on_bomb_exploded.bind(bomb))
 	add_child(bomb)
 	bombs[pos] = bomb
 	grid[pos.x][pos.y] = CellType.BOMB
 	Audio.play(&"bomb_place")
+	report("bomb", { "id": bomb.net_id, "cell": pos, "range": explosion_range, "color": color,
+		"fuse": bomb.fuse_time })
 	Log.info(LOG_TAG, "Bomb placed at %s (range: %d)" % [pos, explosion_range])
 	return bomb
 
@@ -409,6 +440,7 @@ func spawn_powerup(pos: Vector2i, type: Powerup.Type) -> Powerup:
 	add_child(powerup)
 	powerups[pos] = powerup
 	grid[pos.x][pos.y] = CellType.POWERUP
+	report("powerup", { "cell": pos, "type": type })
 	Log.info(LOG_TAG, "Spawned %s power-up at %s" % [powerup.get_type_name(), pos])
 	return powerup
 
@@ -449,6 +481,7 @@ func _place_hard_block(pos: Vector2i) -> void:
 func _place_soft_block(pos: Vector2i) -> void:
 	var block: SoftBlock = _add_tile_node(SoftBlockScene, pos)
 	block.destroyed.connect(_on_soft_block_destroyed)
+	_soft_blocks[pos] = block
 	grid[pos.x][pos.y] = CellType.SOFT_BLOCK
 
 
@@ -522,15 +555,18 @@ func _is_conveyor(cell: int) -> bool:
 ## A soft block was destroyed: clear the cell and maybe drop a power-up.
 func _on_soft_block_destroyed(pos: Vector2i) -> void:
 	grid[pos.x][pos.y] = CellType.EMPTY
+	_soft_blocks.erase(pos)
 	_splatter.clear_cell(pos)  # stains on the crate go with it
 	Audio.play(&"block_break")
-	if randf() < GameSettings.powerup_drop_chance:
-		spawn_powerup(pos, Powerup.roll_type(randf()))
+	report("block", { "cell": pos })
+	if authority and rng.randf() < GameSettings.powerup_drop_chance:
+		spawn_powerup(pos, Powerup.roll_type(rng.randf()))
 
 
 ## A power-up was collected or destroyed: clean up tracking.
 func _on_powerup_removed(pos: Vector2i) -> void:
 	powerups.erase(pos)
+	report("powerup_gone", { "cell": pos })
 	if is_in_bounds(pos) and grid[pos.x][pos.y] == CellType.POWERUP:
 		grid[pos.x][pos.y] = CellType.EMPTY
 
@@ -538,6 +574,7 @@ func _on_powerup_removed(pos: Vector2i) -> void:
 func _on_bomb_exploded(pos: Vector2i, explosion_range: int, bomb: Bomb) -> void:
 	Log.info(LOG_TAG, "Bomb exploded at %s (range: %d)" % [pos, explosion_range])
 	Audio.play_explosion()  # a chain reaction builds into one bigger blast
+	report("explosion", { "id": bomb.net_id, "center": pos, "range": explosion_range })
 	# Only clear the cell if it's this bomb's: an airborne bomb (or one stacked
 	# under another) must not wipe out the bomb that is registered there.
 	if bombs.get(pos) == bomb:
@@ -607,6 +644,7 @@ func _create_explosion(center: Vector2i, explosion_range: int) -> void:
 func _spawn_explosion_tile(pos: Vector2i, center: Vector2i) -> void:
 	_blast_centers[pos] = center
 	var explosion: Explosion = ExplosionScene.instantiate()
+	explosion.authority = authority  # on a client it's only shown
 	explosion.setup(pos)
 	# "finished", not tree_exiting: the cell must stop burning before a block
 	# it was holding back breaks and becomes walkable.
@@ -625,6 +663,12 @@ func _on_explosion_finished(pos: Vector2i) -> void:
 ## The cell of the bomb whose fire is burning in `pos` (pos itself if none).
 func get_blast_center(pos: Vector2i) -> Vector2i:
 	return _blast_centers.get(pos, pos)
+
+
+## Seeds both random streams from one round seed.
+func seed_random(round_seed: int) -> void:
+	rng.seed = round_seed
+	effects_rng.seed = hash([round_seed, "effects"])
 
 
 ## Blood, guts and glitter stains (see GoreBurst).
@@ -659,7 +703,11 @@ func _apply_cells_to_players() -> void:
 			Log.info(LOG_TAG, "Explosion hit Player %d at %s" % [player.get_player_id(), player.grid_pos])
 			player.kill()
 			# The body stays until the fire is out, then a random death animation plays.
-			add_effect(DeathEffect.for_player(player, self, player.grid_pos, get_blast_direction(player.grid_pos)))
+			var wind := get_blast_direction(player.grid_pos)
+			var effect := DeathEffect.for_player(player, self, player.grid_pos, wind)
+			add_effect(effect)
+			report("death", { "player": player.get_player_id(), "kind": "fire", "cell": player.grid_pos,
+				"wind": wind, "style": effect.style, "seed": effect.effect_seed })
 		elif powerups.has(player.grid_pos):
 			powerups[player.grid_pos].try_collect(player)
 
@@ -678,6 +726,7 @@ func get_effect_count() -> int:
 ## The bomb is gone from the game right away; a look-alike falls in.
 func _drop_bomb_into_hole(bomb: Bomb, hole: Vector2i) -> void:
 	Audio.play(&"bomb_fall")
+	report("bomb_fell", { "id": bomb.net_id, "cell": hole })
 	add_effect(FallEffect.for_bomb(bomb, hole, bomb.get_color()))
 	bomb.queue_free()
 
@@ -746,3 +795,105 @@ func _create_splatter() -> SplatterLayer:
 	layer.arena = self
 	add_child(layer)
 	return layer
+
+
+# =============================================================================
+# ONLINE - see GameSync
+# =============================================================================
+
+## Tells other machines (online, on the host) that something happened.
+func report(kind: String, data: Dictionary) -> void:
+	if authority:
+		happened.emit(kind, data)
+
+
+func get_player_by_id(player_id: int) -> Player:
+	for player in players:
+		if is_instance_valid(player) and player.get_player_id() == player_id:
+			return player
+	return null
+
+
+## Client: shows something that happened on the host (see report).
+func apply_event(kind: String, data: Dictionary) -> void:
+	match kind:
+		"bomb":
+			var bomb: Bomb = BombScene.instantiate()
+			bomb.authority = false
+			bomb.fuse_time = data["fuse"]
+			bomb.setup(data["cell"], data["range"])
+			bomb.set_color(data["color"])
+			bomb.net_id = data["id"]
+			bomb.replica_target = bomb.position
+			add_child(bomb)
+			_replica_bombs[bomb.net_id] = bomb
+		"explosion":
+			_remove_replica_bomb(data["id"])
+			_create_explosion(data["center"], data["range"])
+		"bomb_fell":
+			var bomb: Bomb = _replica_bombs.get(data["id"])
+			if is_instance_valid(bomb):
+				add_effect(FallEffect.for_bomb(bomb, data["cell"], bomb.get_color()))
+			_remove_replica_bomb(data["id"])
+		"block":
+			var block: SoftBlock = _soft_blocks.get(data["cell"])
+			if is_instance_valid(block):
+				block.destroy()
+		"powerup":
+			spawn_powerup(data["cell"], data["type"])
+		"powerup_gone":
+			var powerup: Powerup = powerups.get(data["cell"])
+			if is_instance_valid(powerup):
+				powerup.queue_free()
+			_on_powerup_removed(data["cell"])
+		"death":
+			_apply_death(data)
+		"corpse_hit":
+			for effect in _effects.get_children():
+				if effect is CorpseEffect and is_instance_valid(effect._player) \
+						and effect._player.get_player_id() == data["player"]:
+					(effect as CorpseEffect).apply_hit(data["style"], data["seed"])
+					break
+
+
+## Host: where every bomb is ({id: [position, height above ground, flying]}).
+func bomb_snapshot() -> Dictionary:
+	var result := {}
+	for child in get_children():
+		if child is Bomb and not child.is_queued_for_deletion() and child.net_id > 0:
+			var bomb := child as Bomb
+			result[bomb.net_id] = [bomb.position, bomb.get_height(), bomb.is_flying]
+	return result
+
+
+## Client: moves the bombs to where the host says.
+func apply_bomb_snapshot(data: Dictionary) -> void:
+	for id: int in data:
+		var bomb: Bomb = _replica_bombs.get(id)
+		if is_instance_valid(bomb):
+			bomb.replica_target = data[id][0]
+			bomb.set_height(data[id][1])
+			bomb.is_flying = data[id][2]
+
+
+func _remove_replica_bomb(id: int) -> void:
+	var bomb: Bomb = _replica_bombs.get(id)
+	_replica_bombs.erase(id)
+	if is_instance_valid(bomb):
+		bomb.queue_free()
+
+
+func _apply_death(data: Dictionary) -> void:
+	var player := get_player_by_id(data["player"])
+	if not player:
+		return
+	match data["kind"]:
+		"fire":
+			player.kill()
+			add_effect(DeathEffect.create_for(data["style"], player, self, data["cell"], data["wind"], data["seed"]))
+		"hole":
+			player.kill(true)
+			add_effect(FallEffect.for_player(player, data["cell"]))
+		"left":
+			player.leave_round()
+

@@ -1,7 +1,12 @@
 extends Node
-## Who plays in local games: one entry per player with their input device
-## and player model. Set up on the Players screen, remembered in
-## user://lobby.cfg. Autoloaded as "Lobby".
+## Who plays: one entry ("party slot") per player with the machine they play
+## on, their input device and player model. Set up on the Players screen,
+## remembered in user://lobby.cfg. Autoloaded as "Lobby".
+##
+## Every player belongs to a machine (`peer`, see Net) - offline all to this
+## one. Online, each machine brings its own couch players: devices are only
+## exclusive per machine (two machines both have a keyboard), models across
+## the whole party.
 ##
 ## Devices and models are exclusive: no two players share either - except
 ## "not selected" (NO_DEVICE / NO_MODEL), which any number of players can
@@ -12,6 +17,9 @@ extends Node
 
 ## Emitted whenever the player list changes.
 signal changed
+## Emitted when a player's name changes (not `changed`: the Players screen
+## mustn't rebuild the text field being typed in).
+signal names_changed
 
 const MAX_PLAYERS := 8
 const MIN_PLAYERS := 2
@@ -21,7 +29,7 @@ const MAX_NAME_LENGTH := 12
 const NO_DEVICE := ""
 const NO_MODEL := -1
 
-## [{ "device": String, "model": int, "name": String }]
+## [{ "peer": int, "device": String, "model": int, "name": String }]
 var players: Array[Dictionary] = []
 
 
@@ -33,8 +41,8 @@ func _ready() -> void:
 ## Two keyboard players, like the original game.
 func reset_to_default() -> void:
 	players = [
-		{ "device": "kb_arrows", "model": 0, "name": "" },
-		{ "device": "kb_wasd", "model": 1, "name": "" },
+		_slot("kb_arrows", 0),
+		_slot("kb_wasd", 1),
 	]
 	changed.emit()
 
@@ -48,8 +56,7 @@ func player_count() -> int:
 func add_player() -> bool:
 	if players.size() >= MAX_PLAYERS:
 		return false
-	var device := _first_free_device()
-	players.append({ "device": device, "model": _first_free_model(), "name": "" })
+	players.append(_slot(_first_free_device(), _first_free_model()))
 	changed.emit()
 	return true
 
@@ -85,6 +92,7 @@ func set_model(index: int, model: int) -> bool:
 ## the Players screen must not rebuild the text field while it's being typed in.
 func set_player_name(index: int, player_name: String) -> void:
 	players[index]["name"] = clean_name(player_name)
+	names_changed.emit()
 
 
 ## The name to show for a player: their custom name, or their color
@@ -101,13 +109,16 @@ static func clean_name(player_name: String) -> String:
 	return player_name.strip_edges().left(MAX_NAME_LENGTH)
 
 
-## True if a player other than except_index uses the device ("not selected"
-## is never taken).
-func is_device_taken(device: String, except_index: int = -1) -> bool:
+## True if a player other than except_index on the same machine uses the
+## device ("not selected" is never taken). `peer`: the machine (default:
+## the one of except_index, or this one).
+func is_device_taken(device: String, except_index: int = -1, peer: int = -1) -> bool:
 	if device == NO_DEVICE:
 		return false
+	if peer < 0:
+		peer = players[except_index]["peer"] if except_index >= 0 else Net.local_peer_id()
 	for i in players.size():
-		if i != except_index and players[i]["device"] == device:
+		if i != except_index and players[i]["peer"] == peer and players[i]["device"] == device:
 			return true
 	return false
 
@@ -121,14 +132,20 @@ func is_model_taken(model: int, except_index: int = -1) -> bool:
 	return false
 
 
-## Indices of players whose device is missing (an unplugged controller).
+## Indices of this machine's players whose device is missing (an unplugged
+## controller). Other machines check their own.
 func players_without_device() -> Array[int]:
 	var missing: Array[int] = []
 	for i in players.size():
 		var device: String = players[i]["device"]
-		if device != NO_DEVICE and not Controls.is_available(device):
+		if is_local(i) and device != NO_DEVICE and not Controls.is_available(device):
 			missing.append(i)
 	return missing
+
+
+## True if the player plays on this machine.
+func is_local(index: int) -> bool:
+	return players[index]["peer"] == Net.local_peer_id()
 
 
 ## Indices of players with their device or model "not selected".
@@ -158,9 +175,16 @@ func can_start() -> bool:
 		and players_without_device().is_empty()
 
 
+## Saves this machine's players (other machines remember their own).
 func save_lobby(path: String = SAVE_PATH) -> Error:
 	var cfg := ConfigFile.new()
-	cfg.set_value("lobby", "players", players)
+	var local: Array[Dictionary] = []
+	for i in players.size():
+		if is_local(i):
+			var slot: Dictionary = players[i].duplicate()
+			slot.erase("peer")  # whichever machine id this one has next time
+			local.append(slot)
+	cfg.set_value("lobby", "players", local)
 	return cfg.save(path)
 
 
@@ -182,10 +206,17 @@ func load_lobby(path: String = SAVE_PATH) -> void:
 		var player_name: Variant = entry.get("name", "")
 		player_name = clean_name(player_name) if player_name is String else ""
 		if valid_device and model >= NO_MODEL and model < PlayerModels.count() and not duplicate:
-			loaded.append({ "device": device, "model": model, "name": player_name })
+			var slot := _slot(device, model)
+			slot["name"] = player_name
+			loaded.append(slot)
 	if not loaded.is_empty():
 		players = loaded
 		changed.emit()
+
+
+## A new party slot on this machine.
+static func _slot(device: String, model: int) -> Dictionary:
+	return { "peer": Net.local_peer_id(), "device": device, "model": model, "name": "" }
 
 
 func _first_free_device() -> String:

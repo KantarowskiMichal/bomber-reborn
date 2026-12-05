@@ -1,0 +1,672 @@
+class_name NetSession
+extends Node
+## A network session: hosting a party, or joining one by IP. The `Net`
+## autoload is the game's session; tests make their own to put a host and a
+## client in one process.
+##
+## Every message between machines goes through here - the rest of the game
+## doesn't send any itself. A session is the root of its own multiplayer
+## branch (see _enter_tree), so a host and a client session see each other
+## at the same path whatever their place in the scene tree.
+##
+## The party: every machine has its own players ("local slots": device,
+## model, name). A client sends its list to the host whenever it changes;
+## the host merges them (one machine's players stay together, colors stay
+## unique across the party - a clash leaves the newcomer "not selected")
+## and sends the whole party to everyone. Party slots carry the machine
+## ("peer") they belong to, as in the Lobby.
+##
+## Joining: the client says hello with its protocol and game version (both
+## must match the host's), its token (to recognize it when it reconnects)
+## and its players; the host welcomes it - or turns it away with a reason
+## (wrong version, party full).
+##
+## Connecting is plain UDP (ENet): the host forwards the port on their
+## router, or uses a tunnel/VPN that carries UDP (playit.gg, Tailscale...).
+##
+## Playing (see GameSync): the host runs the game. Four channels carry it:
+## - events, host -> everyone, reliable: a round starts, a bomb is placed,
+##   someone dies... A client loading the round meanwhile gets them once its
+##   game is listening (game_listener), in order.
+## - snapshots, host -> everyone, unreliable: where everything is now, many
+##   times a second; a lost one is simply replaced by the next.
+## - requests, client -> host, reliable: pause, continue, ...
+## - inputs, client -> host: held directions often (unreliable), presses
+##   reliably so none is lost.
+##
+## Dropped connections, mid-game (in_game, set by the host's GameSync): the
+## host keeps the machine's players (machine_lost) and the game waits; the
+## client tries to reconnect on its own (RECONNECTING) for RECONNECT_TIME.
+## The host knows it again by its token, gives it its players back
+## (machine_returned) and the game carries on. If the others choose to go
+## on without it, forget_machine() lets it go for good. Outside a game a
+## machine that leaves is simply gone. A connection is given up on after
+## DROP_TIMEOUT_MS without an answer; shorter hiccups don't disconnect.
+
+## Bumped whenever what machines send each other changes.
+const PROTOCOL_VERSION := 1
+const DEFAULT_PORT := 25565
+## The host's machine id (and every player's in an offline game).
+const HOST_PEER := 1
+## Machines in a party, host included.
+const MAX_MACHINES := 8
+## Seconds a turned-away client gets to read why before being disconnected.
+const KICK_DELAY := 0.3
+## A connection counts as dropped after this long without an answer (ms).
+const DROP_TIMEOUT_MS := 4000
+## How long a client keeps trying to reconnect (s), and how often.
+const RECONNECT_TIME := 60.0
+const RECONNECT_INTERVAL := 1.5
+
+## Hosting, connecting, joined; or offline.
+signal state_changed
+## The party (players of every machine) changed.
+signal party_changed
+## Joining failed, or the connection was lost: why, for the player.
+signal connection_ended(reason: String)
+## Client: the host started a round (see Game.round_data).
+signal round_received(data: Dictionary)
+## Client: the host sent everyone back to the party screen.
+signal party_screen_requested
+## Client: a gameplay sound the host played.
+signal sound_received(sound: StringName, extra_db: float, pitch: float)
+## Host: a client asks for something (kind: "pause", "continue", ...).
+signal request_received(peer: int, kind: String, data: Variant)
+## Host: a client's players' inputs.
+signal input_received(peer: int, data: Dictionary)
+## Host: a machine left - its players are gone.
+signal machine_left(peer: int)
+## Host, mid-game: a machine's connection dropped - its players are kept,
+## waiting for it to reconnect.
+signal machine_lost(peer: int)
+## Host: a dropped machine is back, as new_peer (its players move over).
+signal machine_returned(old_peer: int, new_peer: int)
+
+enum State { OFFLINE, HOSTING, CONNECTING, JOINED, RECONNECTING }
+
+var state := State.OFFLINE
+## Every player in the party: [{ "peer", "device", "model", "name" }].
+var party: Array[Dictionary] = []
+## Identifies this machine to a host it reconnects to.
+var token := ""
+## The port we host on / the address we joined (while online).
+var hosted_port := 0
+var joined_address := ""
+## For tests: pretend to be another game version.
+var version_override := ""
+
+## This machine's players: [{ "device", "model", "name" }].
+var _local_slots: Array[Dictionary] = []
+var _api: SceneMultiplayer
+## Host: each client's token.
+var _peer_tokens: Dictionary = {}  # peer id -> String
+## Host: a game is being played (dropped machines are waited for).
+var in_game := false
+## Host: dropped machines, by token -> their old machine id.
+var _away: Dictionary = {}
+## Client: our machine id (kept while reconnecting), and until when to try.
+var _my_id := 0
+var _reconnect_until := 0.0
+
+## The game that handles events and snapshots now (a GameSync), if any.
+var game_listener: Object = null:
+	set(value):
+		game_listener = value
+		_deliver_queued_events()
+## Events that arrived while no game was listening: [kind, data].
+var _queued_events: Array[Array] = []
+
+
+func _enter_tree() -> void:
+	_api = SceneMultiplayer.new()
+	get_tree().set_multiplayer(_api, get_path())
+
+
+func _ready() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	token = "%08x%08x" % [rng.randi(), rng.randi()]
+	_api.peer_connected.connect(_on_peer_connected)
+	_api.peer_disconnected.connect(_on_peer_disconnected)
+	_api.connected_to_server.connect(_on_connected_to_server)
+	_api.connection_failed.connect(_on_connection_failed)
+	_api.server_disconnected.connect(_on_server_disconnected)
+
+
+func _exit_tree() -> void:
+	leave()
+
+
+# =============================================================================
+# STATE
+# =============================================================================
+
+func game_version() -> String:
+	return version_override if version_override != "" \
+		else ProjectSettings.get_setting("application/config/version", "0")
+
+
+## Whether a machine can play with this one: same protocol and game version.
+func is_compatible(remote_protocol: int, remote_version: String) -> bool:
+	return remote_protocol == PROTOCOL_VERSION and remote_version == game_version()
+
+
+## True while hosting or in a party.
+func is_online() -> bool:
+	return state == State.HOSTING or state == State.JOINED
+
+
+## True if this machine decides what happens: offline, or hosting.
+func is_host() -> bool:
+	return state == State.OFFLINE or state == State.HOSTING
+
+
+## This machine's id: HOST_PEER offline or when hosting.
+func local_peer_id() -> int:
+	match state:
+		State.JOINED, State.CONNECTING:
+			return _api.get_unique_id() if _api.has_multiplayer_peer() else _my_id
+		State.RECONNECTING:
+			return _my_id
+	return HOST_PEER
+
+
+## Host: machines whose connection dropped mid-game (old ids), still waited for.
+func away_machines() -> Array[int]:
+	var peers: Array[int] = []
+	peers.assign(_away.values())
+	return peers
+
+
+## Host: goes on without a dropped machine - its players leave the party; if
+## it comes back, it joins anew.
+func forget_machine(peer: int) -> void:
+	for client_token: String in _away.keys():
+		if _away[client_token] == peer:
+			_away.erase(client_token)
+	machine_left.emit(peer)
+	_merge(peer, [] as Array[Dictionary])
+	_send_party()
+
+
+## Machine ids in the party, host first.
+func machines() -> Array[int]:
+	var ids: Array[int] = []
+	for slot in party:
+		if slot["peer"] not in ids:
+			ids.append(slot["peer"])
+	ids.sort()
+	return ids
+
+
+# =============================================================================
+# HOSTING AND JOINING
+# =============================================================================
+
+## Starts hosting a party on `port` (UDP). The party starts with this
+## machine's players.
+func host(port: int = DEFAULT_PORT) -> Error:
+	leave()
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(port, MAX_MACHINES - 1)
+	if err != OK:
+		return err
+	_api.multiplayer_peer = peer
+	hosted_port = port
+	_set_state(State.HOSTING)
+	party.clear()
+	_merge(HOST_PEER, _local_slots)
+	_send_party()
+	return OK
+
+
+## Joins the party at `address` ("host", "host:port", "[ipv6]:port").
+## Connecting happens in the background: state goes to JOINED once the host
+## welcomes us, or connection_ended says why not.
+func join(address: String) -> Error:
+	leave()
+	var target := parse_address(address)
+	if target.is_empty():
+		return ERR_INVALID_PARAMETER
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(target["host"], target["port"])
+	if err != OK:
+		return err
+	_api.multiplayer_peer = peer
+	joined_address = address.strip_edges()
+	_set_state(State.CONNECTING)
+	return OK
+
+
+## Leaves the party (or stops hosting). Back to just this machine's players.
+func leave() -> void:
+	if state == State.OFFLINE:
+		return
+	var connection := _api.multiplayer_peer if _api else null
+	if state == State.JOINED and connection \
+			and connection.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and is_inside_tree():
+		# Leaving on purpose: say so, so the host doesn't wait for us - and
+		# give it a moment to arrive before hanging up (the host would
+		# otherwise see the hang-up first).
+		_goodbye.rpc_id(HOST_PEER)
+		get_tree().create_timer(KICK_DELAY, true, false, true).timeout.connect(func() -> void:
+			if _api.multiplayer_peer == connection:  # not replaced by a new connection meanwhile
+				connection.close()
+				_api.multiplayer_peer = null)
+	elif _api and _api.multiplayer_peer:
+		_api.multiplayer_peer.close()
+		_api.multiplayer_peer = null
+	_peer_tokens.clear()
+	_queued_events.clear()
+	_away.clear()
+	in_game = false
+	# Offline first (quietly), then our own players, then say so: listeners
+	# see neither an online state without a connection nor the old party.
+	state = State.OFFLINE
+	_reset_party()
+	state_changed.emit()
+
+
+## {"host", "port"} from "host", "host:port" or "[ipv6]:port"; {} if invalid.
+static func parse_address(text: String) -> Dictionary:
+	text = text.strip_edges()
+	if text == "":
+		return {}
+	var host_part := text
+	var port := DEFAULT_PORT
+	if text.begins_with("["):  # [ipv6] or [ipv6]:port
+		var close := text.find("]")
+		if close < 0:
+			return {}
+		host_part = text.substr(1, close - 1)
+		var rest := text.substr(close + 1)
+		if rest.begins_with(":"):
+			if not rest.substr(1).is_valid_int():
+				return {}
+			port = rest.substr(1).to_int()
+	elif text.count(":") == 1:
+		var parts := text.split(":")
+		if not parts[1].is_valid_int():
+			return {}
+		host_part = parts[0]
+		port = parts[1].to_int()
+	elif text.count(":") > 1 and not text.is_valid_ip_address():
+		return {}  # several colons: only a bare IPv6 address
+	if host_part == "" or " " in host_part or port <= 0 or port > 65535:
+		return {}
+	return { "host": host_part, "port": port }
+
+
+# =============================================================================
+# THE PARTY
+# =============================================================================
+
+## Sets this machine's players ([{ "device", "model", "name" }]) and shares
+## them with the party.
+func set_local_slots(slots: Array[Dictionary]) -> void:
+	_local_slots.clear()
+	for slot in slots:
+		_local_slots.append({ "device": slot["device"], "model": slot["model"], "name": slot.get("name", "") })
+	match state:
+		State.HOSTING:
+			_merge(HOST_PEER, _local_slots)
+			_send_party()
+		State.JOINED:
+			_slots.rpc_id(HOST_PEER, _local_slots)
+		State.OFFLINE:
+			_reset_party()
+
+
+## This machine's players with their place in the party.
+func local_party_slots() -> Array[Dictionary]:
+	var mine: Array[Dictionary] = []
+	for slot in party:
+		if slot["peer"] == local_peer_id():
+			mine.append(slot)
+	return mine
+
+
+## Host: replaces `peer`'s players with `slots`, where theirs were. Keeps
+## the party to Lobby.MAX_PLAYERS and colors unique (a taken one becomes
+## "not selected").
+func _merge(peer: int, slots: Array[Dictionary]) -> void:
+	var at := party.size()
+	for i in range(party.size() - 1, -1, -1):
+		if party[i]["peer"] == peer:
+			at = i
+			party.remove_at(i)
+	var room := Lobby.MAX_PLAYERS - party.size()
+	var added: Array[Dictionary] = []
+	for slot in slots.slice(0, maxi(room, 0)):
+		var model: int = slot.get("model", Lobby.NO_MODEL)
+		var taken := party.any(func(other: Dictionary) -> bool: return other["model"] == model) \
+			or added.any(func(other: Dictionary) -> bool: return other["model"] == model)
+		if model != Lobby.NO_MODEL and (taken or model < 0 or model >= PlayerModels.count()):
+			model = Lobby.NO_MODEL
+		var device: Variant = slot.get("device", Lobby.NO_DEVICE)
+		var player_name: Variant = slot.get("name", "")
+		added.append({
+			"peer": peer, "model": model,
+			"device": device if device is String else Lobby.NO_DEVICE,
+			"name": Lobby.clean_name(player_name) if player_name is String else "",
+		})
+	for i in added.size():
+		party.insert(mini(at, party.size()) + i, added[i])
+
+
+## Host: tells everyone the party (and this machine).
+func _send_party() -> void:
+	party_changed.emit()
+	if state == State.HOSTING:
+		for peer: int in _peer_tokens:
+			_party.rpc_id(peer, party)
+
+
+## Offline: the party is just this machine's players.
+func _reset_party() -> void:
+	party.clear()
+	for slot in _local_slots:
+		var entry := slot.duplicate()
+		entry["peer"] = HOST_PEER
+		party.append(entry)
+	party_changed.emit()
+
+
+func _set_state(new_state: State) -> void:
+	if state != new_state:
+		state = new_state
+		state_changed.emit()
+
+
+func _end(reason: String) -> void:
+	var was_online := state != State.OFFLINE
+	leave()
+	if was_online:
+		connection_ended.emit(reason)
+
+
+# =============================================================================
+# PLAYING - see GameSync
+# =============================================================================
+
+## Host: tells every client something happened (reliable, in order).
+func send_event(kind: String, data: Variant = null) -> void:
+	if state == State.HOSTING:
+		for peer: int in _peer_tokens:  # only machines in the party (not stale connections)
+			_event.rpc_id(peer, kind, data)
+
+
+## Host: tells one client something (e.g. the round, after it reconnects).
+func send_event_to(peer: int, kind: String, data: Variant = null) -> void:
+	if state == State.HOSTING:
+		_event.rpc_id(peer, kind, data)
+
+
+## Host: where everything is now (unreliable: only the newest matters).
+func send_snapshot(data: Dictionary) -> void:
+	if state == State.HOSTING:
+		for peer: int in _peer_tokens:
+			_snapshot.rpc_id(peer, data)
+
+
+## Asks the host for something. On the host itself it's handled right away.
+func send_request(kind: String, data: Variant = null) -> void:
+	match state:
+		State.HOSTING:
+			request_received.emit(HOST_PEER, kind, data)
+		State.JOINED:
+			_request.rpc_id(HOST_PEER, kind, data)
+
+
+## Client: our players' inputs. reliable: it has a button press in it.
+func send_input(data: Dictionary, reliable: bool) -> void:
+	if state != State.JOINED:
+		return
+	if reliable:
+		_client_input_reliable.rpc_id(HOST_PEER, data)
+	else:
+		_client_input.rpc_id(HOST_PEER, data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _event(kind: String, data: Variant) -> void:
+	if state != State.JOINED:
+		return  # e.g. just left, while saying goodbye
+	match kind:
+		"round":
+			_queued_events.clear()  # a new round: anything older is stale
+			round_received.emit(data)
+		"party_screen":
+			_queued_events.clear()
+			party_screen_requested.emit()
+		"sound":
+			sound_received.emit(StringName(data[0]), data[1], data[2])
+		_:
+			_queued_events.append([kind, data])
+			_deliver_queued_events()
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 1)
+func _snapshot(data: Dictionary) -> void:
+	if state != State.JOINED:
+		return
+	if game_listener:
+		game_listener.on_snapshot(data)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request(kind: String, data: Variant) -> void:
+	if state == State.HOSTING and _peer_tokens.has(_api.get_remote_sender_id()):
+		request_received.emit(_api.get_remote_sender_id(), kind, data)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
+func _client_input(data: Dictionary) -> void:
+	if state == State.HOSTING and _peer_tokens.has(_api.get_remote_sender_id()):
+		input_received.emit(_api.get_remote_sender_id(), data)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _client_input_reliable(data: Dictionary) -> void:
+	_client_input(data)
+
+
+func _deliver_queued_events() -> void:
+	while game_listener and not _queued_events.is_empty():
+		var entry: Array = _queued_events.pop_front()
+		game_listener.on_event(entry[0], entry[1])
+
+
+# =============================================================================
+# MESSAGES
+# =============================================================================
+
+func _on_connected_to_server() -> void:
+	_set_drop_timeout(HOST_PEER)
+	_hello.rpc_id(HOST_PEER, PROTOCOL_VERSION, game_version(), token, _local_slots)
+
+
+func _on_peer_connected(peer: int) -> void:
+	if state == State.HOSTING:
+		_set_drop_timeout(peer)
+
+
+## Notice a dead connection within DROP_TIMEOUT_MS (ENet waits up to 30 s).
+func _set_drop_timeout(peer: int) -> void:
+	var enet := _api.multiplayer_peer as ENetMultiplayerPeer
+	if enet and enet.get_peer(peer):
+		enet.get_peer(peer).set_timeout(32, DROP_TIMEOUT_MS / 2, DROP_TIMEOUT_MS)
+
+
+func _on_connection_failed() -> void:
+	if state == State.RECONNECTING:
+		_retry_reconnect()
+	else:
+		_end("Could not reach the host - check the address, and that the host's port is open.")
+
+
+## Client: lost the host. Mid-game, try to get back in; otherwise it's over.
+func _on_server_disconnected() -> void:
+	if state == State.JOINED and game_listener != null:
+		_start_reconnecting()
+	elif state == State.RECONNECTING:
+		_retry_reconnect()
+	else:
+		_end("Lost connection to the host.")
+
+
+## Client: the connection dropped mid-game - keep trying to reconnect.
+func _start_reconnecting() -> void:
+	_my_id = local_peer_id()
+	_drop_connection()
+	_reconnect_until = Time.get_ticks_msec() / 1000.0 + RECONNECT_TIME
+	_set_state(State.RECONNECTING)
+	_reconnect()
+
+
+func _reconnect() -> void:
+	if state != State.RECONNECTING:
+		return
+	_drop_connection()
+	var target := parse_address(joined_address)
+	var peer := ENetMultiplayerPeer.new()
+	if target.is_empty() or peer.create_client(target["host"], target["port"]) != OK:
+		_retry_reconnect()
+		return
+	_api.multiplayer_peer = peer
+
+
+func _retry_reconnect() -> void:
+	_drop_connection()
+	if Time.get_ticks_msec() / 1000.0 > _reconnect_until:
+		_end("Lost connection to the host.")
+		return
+	get_tree().create_timer(RECONNECT_INTERVAL, true, false, true).timeout.connect(_reconnect)
+
+
+## For tests: the connection to the host drops (as if the network went).
+func simulate_connection_drop() -> void:
+	if state == State.JOINED:
+		_drop_connection()
+		_on_server_disconnected()
+
+
+## Closes and lets go of a connection that's gone (a closed one left in
+## place would still be polled).
+func _drop_connection() -> void:
+	if _api.multiplayer_peer:
+		_api.multiplayer_peer.close()
+		_api.multiplayer_peer = null
+
+
+## Client -> host: wants to join.
+@rpc("any_peer", "reliable")
+func _hello(protocol: int, version: String, client_token: String, slots: Array) -> void:
+	if state != State.HOSTING:
+		return
+	var sender := _api.get_remote_sender_id()
+	if not is_compatible(protocol, version):
+		_turn_away(sender, "The host has game version %s, you have %s - you need the same version." % [
+			game_version(), version])
+		return
+	var stale_peer: int = _peer_tokens.find_key(client_token) if _peer_tokens.values().has(client_token) else 0
+	if stale_peer != 0 and stale_peer != sender:
+		# It's back before we even noticed it had dropped: the old connection
+		# is dead - let it go (its late hang-up is then ignored) and treat
+		# this as the machine coming back.
+		_peer_tokens.erase(stale_peer)
+		_away[client_token] = stale_peer
+		_api.multiplayer_peer.disconnect_peer(stale_peer)
+	if _away.has(client_token):
+		# A dropped machine is back: it gets its players again.
+		var old_peer: int = _away[client_token]
+		_away.erase(client_token)
+		_peer_tokens[sender] = client_token
+		for slot in party:
+			if slot["peer"] == old_peer:
+				slot["peer"] = sender
+		_welcome.rpc_id(sender)
+		_send_party()
+		machine_returned.emit(old_peer, sender)
+		return
+	if party.size() >= Lobby.MAX_PLAYERS:
+		_turn_away(sender, "The party is full (%d players)." % Lobby.MAX_PLAYERS)
+		return
+	_peer_tokens[sender] = client_token
+	var typed: Array[Dictionary] = []
+	typed.assign(slots.filter(func(slot: Variant) -> bool: return slot is Dictionary))
+	_merge(sender, typed)
+	_welcome.rpc_id(sender)
+	_send_party()
+
+
+## Client -> host: leaving on purpose (not a dropped connection).
+@rpc("any_peer", "reliable")
+func _goodbye() -> void:
+	var sender := _api.get_remote_sender_id()
+	if state != State.HOSTING or not _peer_tokens.has(sender):
+		return
+	_peer_tokens.erase(sender)
+	machine_left.emit(sender)
+	_merge(sender, [] as Array[Dictionary])
+	_send_party()
+
+
+## Host -> client: you're in.
+@rpc("authority", "reliable")
+func _welcome() -> void:
+	if state != State.CONNECTING and state != State.RECONNECTING:
+		return
+	_my_id = _api.get_unique_id()
+	_set_state(State.JOINED)
+
+
+## Host -> client: you can't join, and why.
+@rpc("authority", "reliable")
+func _turned_away(reason: String) -> void:
+	if state == State.OFFLINE:
+		return
+	_end(reason)
+
+
+## Client -> host: my players changed.
+@rpc("any_peer", "reliable")
+func _slots(slots: Array) -> void:
+	var sender := _api.get_remote_sender_id()
+	if state != State.HOSTING or not _peer_tokens.has(sender):
+		return
+	var typed: Array[Dictionary] = []
+	typed.assign(slots.filter(func(slot: Variant) -> bool: return slot is Dictionary))
+	_merge(sender, typed)
+	_send_party()
+
+
+## Host -> everyone: the party.
+@rpc("authority", "reliable")
+func _party(players: Array) -> void:
+	if state != State.JOINED and state != State.CONNECTING and state != State.RECONNECTING:
+		return
+	party.assign(players)
+	party_changed.emit()
+
+
+func _turn_away(peer: int, reason: String) -> void:
+	_turned_away.rpc_id(peer, reason)
+	get_tree().create_timer(KICK_DELAY, true, false, true).timeout.connect(func() -> void:
+		if state == State.HOSTING and _api.multiplayer_peer:
+			_api.multiplayer_peer.disconnect_peer(peer))
+
+
+## Host: a machine left - its players go too.
+func _on_peer_disconnected(peer: int) -> void:
+	if state != State.HOSTING or not _peer_tokens.has(peer):
+		return
+	var client_token: String = _peer_tokens[peer]
+	_peer_tokens.erase(peer)
+	if in_game:
+		_away[client_token] = peer  # mid-game: keep its players, it may come back
+		machine_lost.emit(peer)
+		return
+	machine_left.emit(peer)
+	_merge(peer, [] as Array[Dictionary])
+	_send_party()

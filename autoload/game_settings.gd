@@ -87,6 +87,9 @@ const DEFAULTS := {
 	"sfx_volume": 80,
 	# The settings menus show advanced options
 	"show_advanced_settings": false,
+	# Online: the address last joined, and the port last hosted on
+	"online_address": "",
+	"online_port": 25565,
 	# Graphics (see the Graphics autoload): windowed, the screen's size, fill the screen
 	"window_mode": 0,
 	"window_resolution": "native",
@@ -96,7 +99,7 @@ const DEFAULTS := {
 ## Kept by reset_to_defaults(): choices and personal preferences rather
 ## than gameplay tuning.
 const KEPT_ON_RESET: Array[String] = ["custom_level_path", "master_volume", "music_volume", "sfx_volume",
-	"show_advanced_settings"]
+	"show_advanced_settings", "online_address", "online_port"]
 
 var movement_mode: MovementMode = DEFAULTS.movement_mode
 ## Diameter of the player's circular hitbox, in pixels.
@@ -194,6 +197,11 @@ var aspect_ratio: String = DEFAULTS.aspect_ratio:
 	set(value):
 		aspect_ratio = value
 		graphics_changed.emit()
+
+## Online: the address last joined (remembered for next time), and the
+## port last hosted on.
+var online_address: String = DEFAULTS.online_address
+var online_port: int = DEFAULTS.online_port
 
 ## The settings menus show their advanced options too.
 var show_advanced_settings: bool = DEFAULTS.show_advanced_settings

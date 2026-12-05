@@ -152,6 +152,11 @@ func _fill_scores(players: Array[Player]) -> void:
 		_scores_box.add_child(row)
 
 
+## Moves on now (online: another machine pressed a button).
+func continue_now() -> void:
+	_on_continue_pressed()
+
+
 func _on_continue_pressed() -> void:
 	if not _waiting_to_continue:
 		return

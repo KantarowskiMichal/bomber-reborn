@@ -6,6 +6,11 @@ extends Control
 ## players can swap without shuffling everyone. Leaving the screen with
 ## someone still "not selected" asks first, and removes them.
 ##
+## In an online party it shows everyone's players: this machine's can be
+## edited as usual, other machines' are shown (labelled with their machine).
+## Only the host sets the match rules; leaving asks first - and the host
+## leaving ends the party for everyone.
+##
 ## The player list itself lives in the Lobby autoload; this screen only shows
 ## and edits it. Rows are rebuilt whenever the Lobby or the connected
 ## controllers change.
@@ -16,6 +21,8 @@ extends Control
 @onready var _add_button: Button = %AddButton
 @onready var _done_button: Button = %DoneButton
 @onready var _match_settings_button: Button = %MatchSettingsButton
+@onready var _quick_game_button: Button = %QuickGameButton
+@onready var _play_match_button: Button = %PlayMatchButton
 
 const NOT_SELECTED := "Not selected"
 
@@ -24,9 +31,17 @@ var _rebuild_queued := false
 
 func _ready() -> void:
 	Lobby.changed.connect(_queue_rebuild)
+	Net.state_changed.connect(_queue_rebuild)
 	Controls.devices_changed.connect(_queue_rebuild)
 	_add_button.pressed.connect(_on_add_pressed)
 	_done_button.pressed.connect(_on_done_pressed)
+	# Hosting: start a game for the whole party from here.
+	_quick_game_button.pressed.connect(func() -> void:
+		Lobby.save_lobby()
+		SceneRouter.start_quick_game())
+	_play_match_button.pressed.connect(func() -> void:
+		Lobby.save_lobby()
+		SceneRouter.goto_match_setup())
 	_match_settings_button.pressed.connect(func() -> void:
 		Lobby.save_lobby()
 		SceneRouter.goto_match_settings(SceneRouter.LOBBY))
@@ -59,7 +74,7 @@ func _rebuild() -> void:
 		_player_list.remove_child(child)
 		child.queue_free()
 	for index in Lobby.players.size():
-		_player_list.add_child(_build_row(index))
+		_player_list.add_child(_build_row(index) if Lobby.is_local(index) else _build_remote_row(index))
 
 	_update_devices_label()
 	_update_footer()
@@ -93,6 +108,49 @@ func _build_row(index: int) -> Control:
 	remove_button.set_meta("focus_key", "remove_%d" % index)
 	row.add_child(remove_button)
 	return panel
+
+
+## Another machine's player: shown, not edited here.
+func _build_remote_row(index: int) -> Control:
+	var slot: Dictionary = Lobby.players[index]
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = &"RowPanel"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.custom_minimum_size.y = 44
+	panel.add_child(row)
+
+	var preview := ModelPreview.new()
+	preview.model = slot["model"]
+	row.add_child(preview)
+
+	var name_label := Label.new()
+	name_label.text = Lobby.display_name(index)
+	name_label.custom_minimum_size.x = 150
+	var model: int = slot["model"]
+	if model != Lobby.NO_MODEL:
+		name_label.add_theme_color_override("font_color", PlayerModels.get_color(model).lightened(0.3))
+	row.add_child(name_label)
+
+	var model_label := Label.new()
+	model_label.text = PlayerModels.display_name(model) if model != Lobby.NO_MODEL else NOT_SELECTED
+	model_label.custom_minimum_size.x = 200
+	row.add_child(model_label)
+
+	var machine := Label.new()
+	machine.theme_type_variation = &"MutedLabel"
+	machine.text = _machine_name(slot["peer"])
+	machine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(machine)
+	return panel
+
+
+## "Host" or "Friend 2" - machines numbered in the order they joined.
+static func _machine_name(peer: int) -> String:
+	if peer == NetSession.HOST_PEER:
+		return "On the host's machine"
+	var index := Net.machines().find(peer)
+	return "On friend %d's machine" % maxi(index, 1)
 
 
 ## Optional name. The placeholder shows the color name used when it's empty.
@@ -154,6 +212,10 @@ func _build_device_option(index: int, current: String) -> OptionButton:
 
 
 func _update_devices_label() -> void:
+	var party := _party_status()
+	if party != "":
+		_devices_label.text = party
+		return
 	var joypads := Controls.connected_joypads()
 	if joypads.is_empty():
 		_devices_label.text = "No controllers connected  -  plug one in to add a controller player."
@@ -165,7 +227,28 @@ func _update_devices_label() -> void:
 		joypads.size(), "" if joypads.size() == 1 else "s", ",  ".join(names)]
 
 
+## Online: "Hosting on port 25565 - 2 machines" or "In the party at ...".
+func _party_status() -> String:
+	var machines := Net.machines().size()
+	var count := "%d machine%s" % [machines, "" if machines == 1 else "s"]
+	match Net.state:
+		NetSession.State.HOSTING:
+			return "Online party  -  hosting on port %d (UDP)  -  %s" % [Net.hosted_port, count]
+		NetSession.State.JOINED:
+			return "Online party  -  joined %s  -  %s  -  waiting for the host to start" % [Net.joined_address, count]
+	return ""
+
+
 func _update_footer() -> void:
+	_done_button.text = "Close Party" if Net.state == NetSession.State.HOSTING \
+		else "Leave Party" if Net.state == NetSession.State.JOINED else "Done"
+	var hosting := Net.state == NetSession.State.HOSTING
+	_quick_game_button.visible = hosting
+	_play_match_button.visible = hosting
+	_quick_game_button.disabled = not Lobby.can_start()
+	_play_match_button.disabled = not Lobby.can_start()
+	_match_settings_button.disabled = not Net.is_host()
+	_match_settings_button.tooltip_text = "" if Net.is_host() else "Only the host sets the match rules."
 	var full := Lobby.player_count() >= Lobby.MAX_PLAYERS
 	_add_button.disabled = full
 	_add_button.text = "Lobby full  (%d players)" % Lobby.MAX_PLAYERS if full \
@@ -203,8 +286,11 @@ func _on_add_pressed() -> void:
 
 
 ## Leaves for the main menu - after asking, if someone is "not selected"
-## (they'll be removed).
+## (they'll be removed). In an online party: asks, then leaves the party.
 func _on_done_pressed() -> void:
+	if Net.is_online():
+		_confirm_leave_party()
+		return
 	var unassigned := Lobby.unassigned_players()
 	if unassigned.is_empty():
 		_leave()
@@ -238,6 +324,29 @@ func _on_done_pressed() -> void:
 func _leave() -> void:
 	Lobby.save_lobby()
 	SceneRouter.goto_main_menu()
+
+
+func _confirm_leave_party() -> void:
+	if get_node_or_null("LeaveDialog"):
+		return
+	var hosting := Net.state == NetSession.State.HOSTING
+	var dialog := ConfirmationDialog.new()
+	dialog.name = "LeaveDialog"
+	dialog.title = "Close Party" if hosting else "Leave Party"
+	dialog.dialog_text = "Close the party? Everyone else will be disconnected." if hosting \
+		else "Leave the party?"
+	dialog.ok_button_text = "Close Party" if hosting else "Leave"
+	dialog.cancel_button_text = "Stay"
+	dialog.confirmed.connect(func() -> void:
+		Lobby.save_lobby()
+		Net.leave()
+		SceneRouter.goto_main_menu())
+	dialog.visibility_changed.connect(func() -> void:
+		if not dialog.visible:
+			dialog.queue_free())
+	add_child(dialog)
+	dialog.popup_centered()
+	dialog.get_cancel_button().grab_focus()
 
 
 func _focused_key() -> String:

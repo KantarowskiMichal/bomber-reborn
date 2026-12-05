@@ -72,7 +72,8 @@ func _update_finale(t: float) -> void:
 		if _fall_time >= FALL_TIME:
 			queue_free()
 		return
-	if _is_cell_burning():
+	# Online, on a client, the host says when it's hit (apply_hit).
+	if _is_cell_burning() and _arena.authority:
 		_on_hit_again()
 		return
 	_ride_conveyor(delta)
@@ -131,13 +132,23 @@ func is_waiting() -> bool:
 
 
 func _on_hit_again() -> void:
-	var style: Style = burst_style as Style if burst_style >= 0 else DeathEffect.pick_style()
-	if style == Style.GORE:
+	var hit_style: Style = burst_style as Style if burst_style >= 0 else DeathEffect.pick_style(_arena.effects_rng.randf())
+	var hit_seed := _rng.randi() if hit_style == Style.GORE else _arena.effects_rng.randi()
+	_arena.report("corpse_hit", { "player": _player.get_player_id(), "style": hit_style, "seed": hit_seed })
+	apply_hit(hit_style, hit_seed)
+
+
+## Hit again: bursts (gore) or plays `hit_style` - with its details from
+## `hit_seed`, so every machine shows the same.
+func apply_hit(hit_style: int, hit_seed: int) -> void:
+	if is_queued_for_deletion():
+		return
+	if hit_style == Style.GORE:
 		var family: bool = GameSettings.gore_family_friendly
 		Audio.play(&"gore_family" if family else &"gore_burst")
-		_arena.add_effect(GoreBurst.create(_arena, position, _cell, _arena.get_blast_center(_cell), family, _rng.randi()))
+		_arena.add_effect(GoreBurst.create(_arena, position, _cell, _arena.get_blast_center(_cell), family, hit_seed))
 	else:
-		var effect := DeathEffect.create(style, _player, _arena, _cell, _arena.get_blast_direction(_cell))
+		var effect := DeathEffect.create(hit_style as Style, _player, _arena, _cell, _arena.get_blast_direction(_cell), hit_seed)
 		effect.position = position
 		_arena.add_effect(effect)
 	queue_free()

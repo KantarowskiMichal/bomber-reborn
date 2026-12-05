@@ -183,14 +183,18 @@ func _notification(what: int) -> void:
 		quit_game()
 
 
-## Quits the game, silently. Use this instead of get_tree().quit(): sounds
+## Quits the game, silently - and leaves an online party properly. Use this
+## instead of get_tree().quit(): sounds
 ## still playing when the engine shuts down are reported as leaks, and the
 ## audio server only lets go of a stopped sound a moment later.
 func quit_game(exit_code := 0) -> void:
 	_quitting = true  # nothing new starts now (e.g. a menu sound still queued)
 	_pending_ui = &""
 	stop_all()
-	await get_tree().create_timer(0.1, true, false, true).timeout
+	# Quitting is leaving on purpose: the others shouldn't wait for us. (The
+	# wait below lets the goodbye go out too.)
+	Net.leave()
+	await get_tree().create_timer(0.15, true, false, true).timeout
 	get_tree().quit(exit_code)
 
 
@@ -212,6 +216,32 @@ func stop_all() -> void:
 ## skipped: unknown, already played this frame, or played less than its
 ## `gap` ago.
 func play(sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
+	if _quitting:
+		return false
+	# Online, gameplay sounds come from the host: it sends them to everyone,
+	# clients only play the ones it sends (play_from_host).
+	if is_gameplay_sound(sound) and Net.is_online():
+		if not Net.is_host():
+			return false
+		Net.send_event("sound", [String(sound), extra_db, pitch])
+	return _play(sound, extra_db, pitch)
+
+
+## A gameplay sound the host played.
+func play_from_host(sound: StringName, extra_db: float, pitch: float) -> void:
+	_play(sound, extra_db, pitch)
+
+
+## Sounds of what happens in a round (not menus, pausing or the countdown,
+## which every machine plays itself).
+static func is_gameplay_sound(sound: StringName) -> bool:
+	for prefix in ["ui_", "pause_", "editor_", "countdown_"]:
+		if String(sound).begins_with(prefix):
+			return false
+	return true
+
+
+func _play(sound: StringName, extra_db: float, pitch: float) -> bool:
 	if _quitting:
 		return false
 	if not _streams.has(sound):

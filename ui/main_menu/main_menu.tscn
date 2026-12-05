@@ -68,10 +68,21 @@ layout_mode = 2
 theme_type_variation = &"PrimaryButton"
 text = "Play Match"
 
-[node name="QuickGameButton" type="Button" parent="Center/Layout/Card/Buttons"]
+[node name="PlayRow" type="HBoxContainer" parent="Center/Layout/Card/Buttons"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="QuickGameButton" type="Button" parent="Center/Layout/Card/Buttons/PlayRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Quick Game"
+
+[node name="PlayOnlineButton" type="Button" parent="Center/Layout/Card/Buttons/PlayRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Play Online"
 
 [node name="PlayersButton" type="Button" parent="Center/Layout/Card/Buttons"]
 unique_name_in_owner = true

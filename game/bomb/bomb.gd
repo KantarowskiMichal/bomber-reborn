@@ -46,6 +46,12 @@ var fuse_time: float = GameSettings.bomb_fuse_time
 ## How many tiles the explosion spreads in each direction.
 var explosion_range := 2
 var grid_pos := Vector2i.ZERO
+## Its id within the round, so machines can talk about the same bomb.
+var net_id := 0
+## Online, on a client, false: the host decides when it goes off and where
+## it moves - this one only shows it (gliding to replica_target).
+var authority := true
+var replica_target := Vector2.ZERO
 
 ## True while sliding after a kick.
 var is_moving := false
@@ -94,7 +100,23 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_move_time_left = maxf(0.0, _move_time_left - delta)
+	if not authority:
+		position = position.lerp(replica_target, 1.0 - exp(-Player.CATCH_UP_RATE * delta))
 	_animate(delta)
+
+
+## Seconds until it goes off.
+func fuse_left() -> float:
+	return _fuse_timer.time_left if _fuse_timer else fuse_time
+
+
+## How high above the ground it's drawn (thrown bombs), for snapshots.
+func get_height() -> float:
+	return _height
+
+
+func set_height(height: float) -> void:
+	_height = height
 
 
 # =============================================================================
@@ -368,6 +390,8 @@ func _after(seconds: float, callback: Callable) -> void:
 
 
 func _on_fuse_expired() -> void:
+	if not authority:
+		return  # the host says when it goes off
 	if is_flying:
 		_explode_on_landing = true
 	else:
