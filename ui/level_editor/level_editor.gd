@@ -1,8 +1,12 @@
 extends Control
 ## In-game level editor. The level being edited is a LevelData; LevelCanvas
 ## draws it and reports clicks. Levels are saved as JSON in user://levels.
+## Levels can be up to MAX_SIZE tiles each way; the canvas zooms out to show
+## the whole level (and the game zooms its camera out the same way).
 
 const DEFAULT_TILE := LevelData.Tile.HARD_BLOCK
+## Biggest level width and height, in tiles.
+const MAX_SIZE := 99
 
 var _level := LevelData.new()
 var _selected_tile: int = DEFAULT_TILE
@@ -15,11 +19,16 @@ var _palette_buttons: Dictionary = {}
 @onready var _height_spin: SpinBox = %HeightSpin
 @onready var _name_edit: LineEdit = %NameEdit
 @onready var _status: Label = %Status
+@onready var _canvas_scroll: ScrollContainer = %Scroll
 
 
 func _ready() -> void:
 	_build_palette()
+	_width_spin.max_value = MAX_SIZE
+	_height_spin.max_value = MAX_SIZE
 	_canvas.cell_painted.connect(_on_cell_painted)
+	# Zoom the canvas to fit whenever the space for it changes.
+	_canvas_scroll.resized.connect(_fit_canvas)
 	%ApplySizeButton.pressed.connect(_on_apply_size)
 	%ClearButton.pressed.connect(_on_clear)
 	%SaveButton.pressed.connect(_on_save)
@@ -42,6 +51,7 @@ func _ready() -> void:
 func _set_level(level: LevelData) -> void:
 	_level = level
 	_canvas.level = level
+	_fit_canvas()
 	_width_spin.value = level.width
 	_height_spin.value = level.height
 
@@ -63,6 +73,11 @@ func _open_level(path: String, as_copy: bool) -> void:
 	else:
 		_name_edit.text = source_name
 		_set_status("Editing \"%s\"" % source_name)
+
+
+## Fits the canvas into the space it has (see LevelCanvas.fit_size).
+func _fit_canvas() -> void:
+	_canvas.fit_size = _canvas_scroll.size
 
 
 func _on_cell_painted(cell: Vector2i, erase: bool, is_drag: bool) -> void:

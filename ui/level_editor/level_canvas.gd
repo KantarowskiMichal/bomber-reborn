@@ -3,11 +3,19 @@ extends Control
 ## Draws a LevelData as a grid of colored cells and turns mouse input into
 ## paint requests. It doesn't change the level itself - the editor listens to
 ## `cell_painted` and decides what to do.
+##
+## Zooms to fit: cells shrink (down to MIN_CELL_SIZE) so the whole level fits
+## in `fit_size` - the space the editor has for it. Only a level too big even
+## then needs scrolling.
 
 ## Left button paints the selected tile, right button erases.
 signal cell_painted(cell: Vector2i, erase: bool, is_drag: bool)
 
-const CELL_SIZE := 40
+## Biggest and smallest cells, in pixels.
+const MAX_CELL_SIZE := 40
+const MIN_CELL_SIZE := 6
+## Arrows and spawn numbers are hidden on cells smaller than this.
+const MIN_GLYPH_CELL := 14
 const GRID_LINE_COLOR := Color(0.45, 0.48, 0.6, 0.35)
 
 ## Editor color and label for every tile type.
@@ -37,6 +45,16 @@ var level: LevelData:
 		_update_size()
 		queue_redraw()
 
+## The space to fit the level into (set by the editor when its size changes).
+var fit_size := Vector2.ZERO:
+	set(value):
+		fit_size = value
+		_update_size()
+		queue_redraw()
+
+## Current size of a cell in pixels (see _update_size).
+var cell_size := MAX_CELL_SIZE
+
 var _painting := false
 var _erasing := false
 var _last_cell := Vector2i(-1, -1)
@@ -52,12 +70,22 @@ static func contrast_color(bg: Color) -> Color:
 
 
 func cell_at(local_pos: Vector2) -> Vector2i:
-	return Vector2i(floori(local_pos.x / CELL_SIZE), floori(local_pos.y / CELL_SIZE))
+	return Vector2i(floori(local_pos.x / cell_size), floori(local_pos.y / cell_size))
+
+
+## The biggest cell size (up to MAX_CELL_SIZE) that fits the whole level in
+## `available`, but not below MIN_CELL_SIZE.
+static func fitting_cell_size(level_size: Vector2i, available: Vector2) -> int:
+	if available.x <= 0.0 or available.y <= 0.0:
+		return MAX_CELL_SIZE
+	var fit := floori(minf((available.x - 1.0) / level_size.x, (available.y - 1.0) / level_size.y))
+	return clampi(fit, MIN_CELL_SIZE, MAX_CELL_SIZE)
 
 
 func _update_size() -> void:
 	if level:
-		custom_minimum_size = Vector2(level.width * CELL_SIZE + 1, level.height * CELL_SIZE + 1)
+		cell_size = fitting_cell_size(Vector2i(level.width, level.height), fit_size)
+		custom_minimum_size = Vector2(level.width * cell_size + 1, level.height * cell_size + 1)
 
 
 func _draw() -> void:
@@ -68,12 +96,20 @@ func _draw() -> void:
 		for y in range(level.height):
 			var tile := level.get_tile(Vector2i(x, y))
 			var info: Dictionary = TILE_INFO.get(tile, { "color": Color.MAGENTA })
-			var rect := Rect2(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE)
+			var rect := Rect2(x * cell_size, y * cell_size, cell_size, cell_size)
 			draw_rect(rect, info["color"])
-			draw_rect(rect, GRID_LINE_COLOR, false)
-			if info.has("glyph"):
-				draw_string(font, rect.position + Vector2(0, CELL_SIZE * 0.5 + 7), info["glyph"],
-						HORIZONTAL_ALIGNMENT_CENTER, CELL_SIZE, 20, contrast_color(info["color"]))
+			if cell_size >= MIN_GLYPH_CELL:
+				draw_rect(rect, GRID_LINE_COLOR, false)
+			if info.has("glyph") and cell_size >= MIN_GLYPH_CELL:
+				var font_size := roundi(cell_size * 0.5)
+				draw_string(font, rect.position + Vector2(0, cell_size * 0.5 + font_size * 0.35), info["glyph"],
+						HORIZONTAL_ALIGNMENT_CENTER, cell_size, font_size, contrast_color(info["color"]))
+	if cell_size < MIN_GLYPH_CELL:
+		# Small cells: a lighter grid every 5 cells instead of around each one.
+		for x in range(0, level.width + 1, 5):
+			draw_line(Vector2(x * cell_size, 0), Vector2(x * cell_size, level.height * cell_size), GRID_LINE_COLOR)
+		for y in range(0, level.height + 1, 5):
+			draw_line(Vector2(0, y * cell_size), Vector2(level.width * cell_size, y * cell_size), GRID_LINE_COLOR)
 
 
 func _gui_input(event: InputEvent) -> void:
