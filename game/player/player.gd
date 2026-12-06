@@ -118,12 +118,19 @@ var _curse_bomb_timer := 0.0
 ## placed, landed or slid onto the player). They can be walked through until
 ## the hitbox has fully left them, then they become solid.
 var _passable_bombs: Array[Bomb] = []
+## Bombs on the ground as last seen, and how many times each had teleported
+## (see _update_passable_bombs).
+var _seen_bombs: Dictionary = {}  # Bomb -> int
 
 var is_sliding := false
 var _slide_direction := Vector2i.ZERO
 ## The teleporter pad we last came out on (we don't go straight back);
 ## (-1, -1) once we've moved on.
 var _arrived_at := Vector2i(-1, -1)
+## Seconds we've stood on the teleporter pad at _pad_cell without stepping off
+## (see _tick_teleporter_wait).
+var _pad_time := 0.0
+var _pad_cell := Vector2i(-1, -1)
 ## Goo ripples: how far we've waded since the last one, and from where.
 const GOO_RIPPLE_EVERY := 18.0
 var _goo_travel := 0.0
@@ -196,6 +203,7 @@ func _process(delta: float) -> void:
 			use_bomb_action()
 
 		_handle_curse_effects(delta)
+		_tick_teleporter_wait(delta)
 
 	if GameSettings.movement_mode == GameSettings.MovementMode.SMOOTH:
 		_update_smooth_movement(delta)
@@ -271,6 +279,7 @@ func spawn_at(cell: Vector2i) -> void:
 	_last_shown_position = position
 	velocity = Vector2.ZERO
 	_passable_bombs.clear()
+	_seen_bombs.clear()
 	_has_pending_step = false
 	if _cell_marker:
 		_cell_marker.show_cell(cell)
@@ -400,7 +409,12 @@ func use_bomb_action() -> void:
 	if has_throw and arena.has_bomb_at(grid_pos):
 		arena.throw_bomb(grid_pos, facing_direction)
 		return
-	if current_bombs >= max_bombs:
+	_try_place_bomb()
+
+
+## Drops a new bomb on our tile if we have one available and the tile is free.
+func _try_place_bomb() -> void:
+	if not arena or current_bombs >= max_bombs:
 		return
 	if arena.can_place_bomb(grid_pos):
 		bomb_placed.emit(grid_pos)
@@ -710,19 +724,23 @@ func _update_free_cell() -> void:
 
 
 ## Free movement into a warp field: straight through along the way we're
-## actually moving - at an angle too - out where that line leaves the field
-## (Arena.warp_exit_point). Speed and direction carry on.
+## actually moving - at an angle too - bouncing off its edges where they're
+## blocked, out where that line leaves the field (Arena.warp_path). Speed
+## carries on, in the way we came out.
 func _warp_freely(came_from: Vector2i) -> void:
 	var direction := velocity if velocity.length() > 1.0 else Vector2(grid_pos - came_from)
-	var exit := arena.warp_exit_point(position, direction, _hitbox_radius() + 1.0)
-	if exit == Vector2.INF:
-		return  # no way out: just floor to stand on
+	var path := arena.warp_path(position, direction, _hitbox_radius() + 1.0)
+	if path.is_empty():
+		return  # no way out at all: just floor to stand on
 	var entry := position  # where we crossed into the field
+	var exit := path[path.size() - 1]
+	if path.size() > 2:  # bounced: now heading the way the last leg goes
+		velocity = (exit - path[path.size() - 2]).normalized() * velocity.length()
 	position = exit
 	grid_pos = Grid.world_to_grid(exit)
 	position = _clamp_to_walls(position)
 	_push_out_of_corners()
-	arena.show_teleport(entry, exit, self)
+	arena.show_teleport(entry, exit, self, path.slice(1, path.size() - 1))
 
 
 ## Just stepped into grid_pos from `came_from`: a warp field or teleporter
@@ -747,6 +765,28 @@ func _check_passage(came_from: Vector2i, direction: Vector2i) -> bool:
 	if arena.get_teleporter_id(exit) >= 0:
 		_arrived_at = exit
 	return true
+
+
+## Standing on a teleporter pad for GameSettings.teleporter_resend_time
+## seconds in a row sends us on again - even from the pad we came out on, so
+## a pad walled in by blocks can't trap us.
+func _tick_teleporter_wait(delta: float) -> void:
+	if not is_alive or GameSettings.teleporter_resend_time <= 0.0 or arena.get_teleporter_id(grid_pos) < 0:
+		_pad_time = 0.0
+		_pad_cell = Vector2i(-1, -1)
+		return
+	if grid_pos != _pad_cell:
+		_pad_cell = grid_pos
+		_pad_time = 0.0
+	_pad_time += delta
+	if _pad_time < GameSettings.teleporter_resend_time:
+		return
+	_pad_time = 0.0
+	_arrived_at = Vector2i(-1, -1)
+	if _check_passage(grid_pos, Vector2i.ZERO):
+		_stop_sliding()
+		velocity = Vector2.ZERO
+		position = Grid.grid_to_world(grid_pos)
 
 
 ## True if a wall-like tile (not a bomb) blocks the cell. Bombs are handled
@@ -802,9 +842,13 @@ func _overlaps_rect(center: Vector2, rect: Rect2, margin := 0.0) -> bool:
 	return center.distance_squared_to(center.clamp(rect.position, rect.end)) < r * r
 
 
-## Any bomb overlapping the player right now (before they move) got there by
-## itself - placed, landed or slid in - so it's passable until the player is
-## clear of it. Bombs the player has fully left become solid.
+## A bomb that appears on top of the player - placed under them, landed
+## (thrown, lobbed, from the sky) or teleported onto them - is passable
+## until the player is clear of it. Only appearing counts: a bomb that's
+## already lying there and ends up overlapping the player any other way -
+## sliding back into them after being stopped, or the player pushed into it
+## (off a wall corner, at speed) - stays solid, and pushes them out instead.
+## Bombs the player has fully left become solid.
 func _update_passable_bombs() -> void:
 	var still_passable: Array[Bomb] = []
 	# Untyped loop variable: the list can hold bombs that have exploded since
@@ -814,10 +858,23 @@ func _update_passable_bombs() -> void:
 				and _overlaps_rect(position, (item as Bomb).get_hitbox_rect()):
 			still_passable.append(item)
 	_passable_bombs = still_passable
-	for bomb: Bomb in arena.bombs.values():
+	var seen := {}
+	for bomb: Bomb in arena.ground_bombs():
+		seen[bomb] = bomb.teleports
+		var appeared: bool = not _seen_bombs.has(bomb) or _seen_bombs[bomb] != bomb.teleports
 		# The 0.5 px margin ignores the exact touch left by our own collision response.
-		if bomb not in _passable_bombs and _overlaps_rect(position, bomb.get_hitbox_rect(), 0.5):
+		if appeared and bomb not in _passable_bombs and _overlaps_rect(position, bomb.get_hitbox_rect(), 0.5):
 			_passable_bombs.append(bomb)
+	_seen_bombs = seen
+
+
+## Moving freely: true if part of our body is in `cell` (another one than
+## grid_pos, where our middle is) - by more than a pixel.
+func reaches_into(cell: Vector2i) -> bool:
+	if GameSettings.movement_mode != GameSettings.MovementMode.FREE or cell == grid_pos:
+		return false
+	var rect := Rect2(Grid.grid_to_world_corner(cell), Vector2.ONE * Grid.TILE_SIZE)
+	return _overlaps_rect(position, rect, 1.0)
 
 
 func _has_passable_bomb_at(cell: Vector2i) -> bool:
@@ -833,7 +890,7 @@ func _has_passable_bomb_at(cell: Vector2i) -> bool:
 func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 	var r := _hitbox_radius()
 	var result := new_pos
-	for bomb: Bomb in arena.bombs.values():
+	for bomb: Bomb in arena.ground_bombs():
 		if bomb in _passable_bombs:
 			continue
 		var rect := bomb.get_hitbox_rect()
@@ -928,14 +985,15 @@ func _tick_curse(delta: float) -> void:
 		_curse_bomb_timer = 0.0
 
 
-## Bombs curse: press the bomb button automatically every CURSE_BOMBS_INTERVAL.
+## Bombs curse: drop a bomb automatically every CURSE_BOMBS_INTERVAL. Only
+## drops - it never deflects or throws, or it would keep bouncing our bombs.
 func _handle_curse_effects(delta: float) -> void:
 	if active_curse != CurseType.BOMBS:
 		return
 	_curse_bomb_timer -= delta
 	if _curse_bomb_timer <= 0:
 		_curse_bomb_timer = CURSE_BOMBS_INTERVAL
-		use_bomb_action()
+		_try_place_bomb()
 
 
 # =============================================================================

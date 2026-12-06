@@ -63,6 +63,10 @@ var grid: Array[Array] = []
 
 ## Active bombs indexed by their grid position.
 var bombs: Dictionary = {}  # Vector2i -> Bomb
+## Bombs on a cell another bomb already has (teleported onto an occupied
+## pad): they lie under it - still ticking, still set off by fire - and the
+## next one takes the cell when it's gone (see _put_bomb, _take_bomb).
+var _stacked_bombs: Dictionary = {}  # Vector2i -> Array (of Bomb)
 
 ## Active power-ups indexed by their grid position.
 var powerups: Dictionary = {}  # Vector2i -> Powerup
@@ -108,6 +112,8 @@ var _ice_positions: Dictionary = {}  # Vector2i -> true
 var _arrow_directions: Dictionary = {}  # Vector2i -> Vector2i
 var _sticky_positions: Dictionary = {}  # Vector2i -> true
 var _warp_positions: Dictionary = {}  # Vector2i -> true
+## The LevelData.TileFlag bits of the tiles in each cell (all layers).
+var _cell_flags: Dictionary = {}  # Vector2i -> int
 var _teleporters: Dictionary = {}  # Vector2i -> Teleporter
 var _launchers: Dictionary = {}  # Vector2i -> LauncherTile
 ## Mists over cells (the effect layer): LevelData.Tile.SPEED_MIST or POISON_MIST.
@@ -345,6 +351,11 @@ func is_sticky(pos: Vector2i) -> bool:
 	return _sticky_positions.has(pos)
 
 
+## True if a tile in the cell has the LevelData.TileFlag.
+func cell_has_flag(pos: Vector2i, flag: LevelData.TileFlag) -> bool:
+	return int(_cell_flags.get(pos, 0)) & flag != 0
+
+
 func is_warp(pos: Vector2i) -> bool:
 	return _warp_positions.has(pos)
 
@@ -374,7 +385,9 @@ const NO_EXIT := Vector2i(-1, -1)
 ## - a teleporter pad: on another pad with the same id - picked at random
 ##   from those with room, when there are more than two,
 ## - either way, only if there's room there (`for_bomb`: room for a bomb to
-##   slide in; otherwise for a player: no bomb, wall or crate).
+##   slide in; otherwise for a player: no bomb, wall or crate) - except that
+##   a bomb goes through a pad whatever lies on the other one: other bombs,
+##   players (it can end up under another bomb, see _put_bomb).
 func passage_exit(cell: Vector2i, came_from: Vector2i, direction: Vector2i, for_bomb: bool) -> Vector2i:
 	if is_warp(cell) and not is_warp(came_from) and direction != Vector2i.ZERO:
 		var exit := cell
@@ -382,43 +395,108 @@ func passage_exit(cell: Vector2i, came_from: Vector2i, direction: Vector2i, for_
 			exit += direction
 		return exit if exit != cell and _has_room(exit, for_bomb) else NO_EXIT
 	if get_teleporter_id(cell) >= 0:
-		var exits := teleporter_exits(cell).filter(func(pad: Vector2i) -> bool: return _has_room(pad, for_bomb))
+		var exits := teleporter_exits(cell).filter(func(pad: Vector2i) -> bool:
+			return _is_open_pad(pad) if for_bomb else _has_room(pad, false))
 		if not exits.is_empty():
 			return exits[rng.randi_range(0, exits.size() - 1)]
 	return NO_EXIT
+
+
+## A teleporter pad a bomb can come out on: not under a wall or crate.
+func _is_open_pad(cell: Vector2i) -> bool:
+	var cell_type := get_cell_type(cell)
+	return cell_type != CellType.HARD_BLOCK and cell_type != CellType.SOFT_BLOCK
 
 
 func _has_room(cell: Vector2i, for_bomb: bool) -> bool:
 	return can_bomb_move_to(cell) if for_bomb else is_tile_walkable(cell) and not has_bomb_at(cell)
 
 
-## Free movement through a warp field: follows a line from `start` (a
-## point in the field, arena pixels) in `direction` - at any angle - to
-## where it leaves the field, and returns the point just past it (by
-## `clearance`, so a hitbox of that radius is out). Vector2.INF if there's
-## no way out: a wall, crate or bomb there, or the arena's edge.
+## Through a warp field: this many bounces off its blocked edges are clean
+## reflections; after that each one is knocked off by a growing random angle
+## (up to WARP_MAX_SPREAD), so nothing bounces around the same loop forever.
+const WARP_CLEAN_BOUNCES := 5
+const WARP_SPREAD_STEP := deg_to_rad(15.0)
+const WARP_MAX_SPREAD := deg_to_rad(75.0)
+## Gives up after this many bounces (a field with no way out at all).
+const WARP_MAX_BOUNCES := 40
+
+
+## Free movement through a warp field: see warp_path. Returns just the point
+## where it comes out, or Vector2.INF if there's no way out.
 func warp_exit_point(start: Vector2, direction: Vector2, clearance: float) -> Vector2:
+	var path := warp_path(start, direction, clearance)
+	return path[path.size() - 1] if not path.is_empty() else Vector2.INF
+
+
+## Free movement through a warp field: follows a line from `start` (a point
+## in the field, arena pixels) in `direction` - at any angle - to where it
+## leaves the field onto open floor. Where the line would leave onto a wall,
+## crate, bomb or the arena's edge it bounces off instead, like light inside
+## glass (see WARP_CLEAN_BOUNCES). Returns the way it went: `start`, each
+## bounce, and last the point just past the field's edge (by `clearance`, so
+## a hitbox of that radius is out). Empty if it found no way out.
+func warp_path(start: Vector2, direction: Vector2, clearance: float) -> PackedVector2Array:
 	const STEP := 2.0
 	var dir := direction.normalized()
 	if dir == Vector2.ZERO:
-		return Vector2.INF
+		return PackedVector2Array()
+	var path := PackedVector2Array([start])
+	# Its own stream, seeded by the way in: the same everywhere (online too),
+	# and it never changes what the round's rng decides.
+	var bounce_rng := RandomNumberGenerator.new()
+	bounce_rng.seed = hash([start, dir])
+	var bounces := 0
 	var point := start
 	var limit := ceili(Vector2(width, height).length() * Grid.TILE_SIZE / STEP)
-	for i in limit:
-		point += dir * STEP
-		var cell := Grid.world_to_grid(point)
-		if not is_in_bounds(cell):
-			return Vector2.INF
+	var steps := 0
+	while steps < limit:
+		steps += 1
+		var next := point + dir * STEP
+		var cell := Grid.world_to_grid(next)
 		if is_warp(cell):
+			point = next
 			continue
-		if not is_tile_walkable(cell) or has_bomb_at(cell):
-			return Vector2.INF
-		# Out: step a little further so the body is out too (staying in this cell).
-		var corner := Grid.grid_to_world_corner(cell)
-		var inside := Rect2(corner, Vector2.ONE * Grid.TILE_SIZE).grow(-1.0)
-		var out := point + dir * clearance
-		return Vector2(clampf(out.x, inside.position.x, inside.end.x), clampf(out.y, inside.position.y, inside.end.y))
-	return Vector2.INF
+		if not _warp_blocked(cell):
+			# Out: step a little further so the body is out too (staying in this cell).
+			var corner := Grid.grid_to_world_corner(cell)
+			var inside := Rect2(corner, Vector2.ONE * Grid.TILE_SIZE).grow(-1.0)
+			var out := next + dir * clearance
+			path.append(Vector2(clampf(out.x, inside.position.x, inside.end.x), clampf(out.y, inside.position.y, inside.end.y)))
+			return path
+		bounces += 1
+		if bounces > WARP_MAX_BOUNCES:
+			return PackedVector2Array()
+		var normal := _warp_bounce_normal(Grid.world_to_grid(point), cell)
+		dir = dir.bounce(normal)
+		if bounces > WARP_CLEAN_BOUNCES:
+			var spread := minf(WARP_SPREAD_STEP * (bounces - WARP_CLEAN_BOUNCES), WARP_MAX_SPREAD)
+			dir = dir.rotated(bounce_rng.randf_range(-spread, spread))
+			if dir.dot(normal) < 0.0:
+				dir = dir.bounce(normal)  # knocked back into the wall: off it again
+		path.append(point)
+		steps = 0  # each leg gets the full length
+	return PackedVector2Array()
+
+
+## A warp ray can't leave the field onto this cell (it bounces off it).
+func _warp_blocked(cell: Vector2i) -> bool:
+	return not is_in_bounds(cell) or not is_tile_walkable(cell) or has_bomb_at(cell)
+
+
+## The normal of the edge a warp ray in `from` hits going into the blocked
+## cell `into`: a side, or - across a corner - the side that's really in the
+## way (both when it's the corner itself).
+func _warp_bounce_normal(from: Vector2i, into: Vector2i) -> Vector2:
+	var diff := into - from
+	if diff.x != 0 and diff.y != 0:
+		var x_side_open := not _warp_blocked(from + Vector2i(diff.x, 0)) or is_warp(from + Vector2i(diff.x, 0))
+		var y_side_open := not _warp_blocked(from + Vector2i(0, diff.y)) or is_warp(from + Vector2i(0, diff.y))
+		if x_side_open and not y_side_open:
+			diff.x = 0
+		elif y_side_open and not x_side_open:
+			diff.y = 0
+	return -Vector2(diff).normalized()
 
 
 ## The pads a teleporter at `cell` can send you to: every other pad with
@@ -437,8 +515,10 @@ func teleporter_exits(cell: Vector2i) -> Array[Vector2i]:
 ## it went in and came out): a flash where it left, and one on the
 ## `traveller` (player or bomb) as it arrives - moving with it. Through a
 ## warp field also the field rippling and a bolt of lightning along the way
-## through (WarpTrail). Tells clients too.
-func show_teleport(from: Vector2, to: Vector2, traveller: Node2D = null) -> void:
+## through (WarpTrail) - through each of `bounces` (arena pixels) on the way,
+## if it bounced around the field. Tells clients too.
+func show_teleport(from: Vector2, to: Vector2, traveller: Node2D = null,
+		bounces := PackedVector2Array()) -> void:
 	var pad: Teleporter = _teleporters.get(Grid.world_to_grid(from))
 	var color := pad.color if pad else WarpTile.GLOW.lightened(0.25)
 	var leaving := TeleportFlash.new()
@@ -453,10 +533,10 @@ func show_teleport(from: Vector2, to: Vector2, traveller: Node2D = null) -> void
 		add_child(arriving)
 	if not pad:
 		var trail := WarpTrail.new()
-		trail.setup(from, to, color)
+		trail.setup(from, to, color, bounces)
 		add_child(trail)
 	Audio.play(&"teleport")
-	report("teleport", { "from": from, "to": to,
+	report("teleport", { "from": from, "to": to, "bounces": bounces,
 		"player": traveller.get_player_id() if traveller is Player else 0,
 		"bomb": (traveller as Bomb).net_id if traveller is Bomb else 0 })
 
@@ -523,9 +603,10 @@ func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB
 # =============================================================================
 
 ## Somewhere a bomb or missile can fall: open floor (ice and belts too, and
-## where a player stands) - not blocks, holes, power-ups or bombs.
+## where a player stands) - not blocks, holes, power-ups, bombs or tiles
+## nothing is aimed at (TileFlag.NO_DROP_TARGET: warp fields).
 func is_sky_target(pos: Vector2i) -> bool:
-	return can_place_bomb(pos)
+	return can_place_bomb(pos) and not cell_has_flag(pos, LevelData.TileFlag.NO_DROP_TARGET)
 
 
 ## Host: a bomb from the sky lands. It lies there with its own fuse - or, if
@@ -576,9 +657,8 @@ func make_void(pos: Vector2i) -> void:
 	report("void", { "cell": pos })
 	if not authority:
 		return
-	if bombs.has(pos):
-		var bomb: Bomb = bombs[pos]
-		bombs.erase(pos)
+	for bomb in bombs_at(pos):
+		_take_bomb(pos, bomb)
 		_drop_bomb_into_hole(bomb, pos)
 	for player in players:
 		if is_instance_valid(player) and player.is_alive and player.grid_pos == pos:
@@ -608,6 +688,7 @@ func _remove_tile_nodes(pos: Vector2i) -> void:
 	_warp_positions.erase(pos)
 	_teleporters.erase(pos)
 	_launchers.erase(pos)
+	_cell_flags.erase(pos)
 	_mists.erase(pos)
 	if _mist_nodes.has(pos):
 		(_mist_nodes[pos] as Node).queue_free()
@@ -640,9 +721,7 @@ func throw_bomb(pos: Vector2i, direction: Vector2i) -> void:
 		return
 
 	var bomb: Bomb = bombs[pos]
-	if is_in_bounds(pos):
-		grid[pos.x][pos.y] = floor_cell_type(pos)
-	bombs.erase(pos)
+	_take_bomb(pos, bomb)
 
 	_track_bomb_movement(bomb)
 	Audio.play(&"bomb_throw")
@@ -677,13 +756,15 @@ func get_flying_bomb_at(pos: Vector2i) -> Bomb:
 
 ## Where a launcher may shoot a bomb: any tile players walk on and can put
 ## a bomb on - floor, ice, goo, belts, arrows, teleporter pads, other
-## launchers - but not warp fields, holes, blocks, power-ups or bombs.
+## launchers - but not holes, blocks, power-ups, bombs or tiles nothing is
+## aimed at (TileFlag.NO_DROP_TARGET: warp fields).
 func launch_targets(from: Vector2i) -> Array[Vector2i]:
 	var targets: Array[Vector2i] = []
 	for x in width:
 		for y in height:
 			var cell := Vector2i(x, y)
-			if cell != from and can_place_bomb(cell) and not is_warp(cell):
+			if cell != from and can_place_bomb(cell) \
+					and not cell_has_flag(cell, LevelData.TileFlag.NO_DROP_TARGET):
 				targets.append(cell)
 	return targets
 
@@ -695,10 +776,7 @@ func launch_bomb(bomb: Bomb, pos: Vector2i) -> void:
 	if targets.is_empty():
 		return
 	var target := targets[rng.randi_range(0, targets.size() - 1)]
-	if bombs.get(pos) == bomb:
-		bombs.erase(pos)
-		if is_in_bounds(pos) and grid[pos.x][pos.y] == CellType.BOMB:
-			grid[pos.x][pos.y] = floor_cell_type(pos)
+	_take_bomb(pos, bomb)
 	_track_bomb_movement(bomb)
 	show_launch(pos)
 	bomb.lob_to(target, self)
@@ -713,31 +791,40 @@ func show_launch(pos: Vector2i) -> void:
 	report("launch", { "cell": pos })
 
 
-## Host: a launched bomb comes down on `cell`:
+## Host: a launched bomb comes down on `cell` (up there nothing sets it
+## off - see Bomb.trigger_explosion). First come the tiles that take it on,
+## even if fire is burning on them:
 ## - another launcher: in it goes, and up again,
-## - a bomb already lying there: it goes off on impact,
-## - otherwise it lies there - a teleporter pad sends it on to its twin first;
-##   then, if its fuse ran out in the air, it goes off on impact.
+## - a teleporter pad: it's sent on to its twin at once (whatever lies
+##   there) - and can go off over there.
+## Otherwise it lies there - under a bomb that got there meanwhile, if one
+## did (both keep ticking, see _put_bomb). In fire, or with its fuse run out
+## in the air, it goes off on impact.
 func on_bomb_lob_landed(bomb: Bomb, cell: Vector2i) -> void:
 	Audio.play(&"bomb_land")
 	if is_hole(cell):
 		_drop_bomb_into_hole(bomb, cell)
 		return
-	if is_launcher(cell) and not has_bomb_at(cell):
+	if is_launcher(cell):
 		launch_bomb(bomb, cell)
 		return
-	if has_bomb_at(cell) or not is_tile_walkable(cell):
-		bomb.trigger_explosion()
-		return
-	if powerups.has(cell):
-		powerups[cell].force_destroy()  # it came down on a power-up
-	grid[cell.x][cell.y] = CellType.BOMB
-	bombs[cell] = bomb
 	if get_teleporter_id(cell) >= 0:
 		var exit := passage_exit(cell, cell, Vector2i.ZERO, true)
 		if exit != NO_EXIT:
+			# (moved: _on_bomb_moved puts it on the grid over there)
 			bomb.teleport_to(exit, self, bomb.position, Grid.grid_to_world(exit))
-	if bomb.explodes_on_landing():
+			if is_burning(exit) or bomb.explodes_on_landing():
+				bomb.trigger_explosion()
+			return
+	if not is_tile_walkable(cell) and not has_bomb_at(cell):
+		bomb.trigger_explosion()  # (never expected: nothing walls a tile in meanwhile)
+		return
+	if powerups.has(cell):
+		powerups[cell].force_destroy()  # it came down on a power-up
+	_put_bomb(cell, bomb)
+	# Came down in fire: the blast was already touching it in the air (when
+	# it couldn't go off), so it goes off now.
+	if is_burning(cell) or bomb.explodes_on_landing():
 		bomb.trigger_explosion()
 
 
@@ -748,9 +835,7 @@ func on_bomb_landed(pos: Vector2i, bomb: Bomb) -> void:
 		_drop_bomb_into_hole(bomb, pos)
 		return
 
-	if is_in_bounds(pos):
-		grid[pos.x][pos.y] = CellType.BOMB
-	bombs[pos] = bomb
+	_put_bomb(pos, bomb)
 	Audio.play(&"bomb_land")
 
 
@@ -780,6 +865,7 @@ func _add_powerup(pos: Vector2i, type: Powerup.Type) -> Powerup:
 # =============================================================================
 
 func _place_level_tile(tile: int, pos: Vector2i, config: Dictionary = {}) -> void:
+	_cell_flags[pos] = int(_cell_flags.get(pos, 0)) | int(LevelData.TILE_FLAGS.get(tile, 0))
 	if LevelData.is_spawn(tile):
 		_spawn_overrides[LevelData.spawn_index(tile)] = pos
 	elif LevelData.is_conveyor(tile):
@@ -971,12 +1057,9 @@ func _on_bomb_exploded(pos: Vector2i, explosion_range: int, bomb: Bomb) -> void:
 	Log.info(LOG_TAG, "Bomb exploded at %s (range: %d)" % [pos, explosion_range])
 	Audio.play_explosion()  # a chain reaction builds into one bigger blast
 	report("explosion", { "id": bomb.net_id, "center": pos, "range": explosion_range })
-	# Only clear the cell if it's this bomb's: an airborne bomb (or one stacked
-	# under another) must not wipe out the bomb that is registered there.
-	if bombs.get(pos) == bomb:
-		bombs.erase(pos)
-		if is_in_bounds(pos):
-			grid[pos.x][pos.y] = floor_cell_type(pos)
+	# Only clears the cell if it's this bomb's: an airborne bomb (or one
+	# stacked under another) must not wipe out the bomb that is registered there.
+	_take_bomb(pos, bomb)
 	_create_explosion(pos, explosion_range)
 
 
@@ -991,20 +1074,12 @@ func _on_bomb_moved(old_pos: Vector2i, new_pos: Vector2i, bomb: Bomb) -> void:
 	if bomb.is_flying or bomb.has_exploded():
 		return
 
-	if is_in_bounds(old_pos) and grid[old_pos.x][old_pos.y] == CellType.BOMB:
-		grid[old_pos.x][old_pos.y] = floor_cell_type(old_pos)
-
+	_take_bomb(old_pos, bomb)
 	if is_hole(new_pos):
 		Log.info(LOG_TAG, "Kicked bomb fell into hole at %s" % new_pos)
-		bombs.erase(old_pos)
 		_drop_bomb_into_hole(bomb, new_pos)
 		return
-
-	if is_in_bounds(new_pos):
-		grid[new_pos.x][new_pos.y] = CellType.BOMB
-
-	bombs.erase(old_pos)
-	bombs[new_pos] = bomb
+	_put_bomb(new_pos, bomb)
 
 	# A bomb kicked onto a conveyor stops and lets the conveyor take over.
 	if get_conveyor_direction(new_pos) != Vector2i.ZERO:
@@ -1148,6 +1223,67 @@ func get_effect_count() -> int:
 
 
 ## The bomb is gone from the game right away; a look-alike falls in.
+## Every bomb lying on the cell: the one registered there, then any under it.
+func bombs_at(pos: Vector2i) -> Array[Bomb]:
+	var result: Array[Bomb] = []
+	if is_instance_valid(bombs.get(pos)):
+		result.append(bombs[pos])
+	for item: Variant in _stacked_bombs.get(pos, []):
+		if is_instance_valid(item):
+			result.append(item)
+	return result
+
+
+## Every bomb lying on the ground - stacked ones too (what players bump into).
+func ground_bombs() -> Array[Bomb]:
+	var result: Array[Bomb] = []
+	for item: Variant in bombs.values():
+		if is_instance_valid(item):
+			result.append(item)
+	for stack: Array in _stacked_bombs.values():
+		for item: Variant in stack:
+			if is_instance_valid(item):
+				result.append(item)
+	return result
+
+
+## Puts a bomb on the grid at `pos` - under the one already there, if there
+## is one (see _stacked_bombs).
+func _put_bomb(pos: Vector2i, bomb: Bomb) -> void:
+	var top: Variant = bombs.get(pos)
+	if top == bomb:
+		return
+	if is_instance_valid(top) and not (top as Bomb).has_exploded():
+		var stack: Array = _stacked_bombs.get_or_add(pos, [])
+		if bomb not in stack:
+			stack.append(bomb)
+		return
+	bombs[pos] = bomb
+	if is_in_bounds(pos):
+		grid[pos.x][pos.y] = CellType.BOMB
+
+
+## Takes a bomb off the grid at `pos` (if it's there); the next bomb under
+## it, if any, takes the cell.
+func _take_bomb(pos: Vector2i, bomb: Bomb) -> void:
+	var stack: Array = _stacked_bombs.get(pos, [])
+	if bomb in stack:
+		stack.erase(bomb)
+	elif bombs.get(pos) == bomb:
+		bombs.erase(pos)
+		while not stack.is_empty():
+			var next: Variant = stack.pop_front()
+			if is_instance_valid(next) and not (next as Bomb).has_exploded():
+				bombs[pos] = next
+				break
+	else:
+		return
+	if stack.is_empty():
+		_stacked_bombs.erase(pos)
+	if not bombs.has(pos) and is_in_bounds(pos) and grid[pos.x][pos.y] == CellType.BOMB:
+		grid[pos.x][pos.y] = floor_cell_type(pos)
+
+
 func _drop_bomb_into_hole(bomb: Bomb, hole: Vector2i) -> void:
 	Audio.play(&"bomb_fall")
 	report("bomb_fell", { "id": bomb.net_id, "cell": hole })
@@ -1155,9 +1291,11 @@ func _drop_bomb_into_hole(bomb: Bomb, hole: Vector2i) -> void:
 	bomb.queue_free()
 
 
+## True if a living player is in the cell - or, moving freely, has any of
+## their body in it (a bomb sliding in would run into them).
 func _has_player_at(pos: Vector2i) -> bool:
 	for player in players:
-		if player.is_alive and player.grid_pos == pos:
+		if player.is_alive and (player.grid_pos == pos or player.reaches_into(pos)):
 			return true
 	return false
 
@@ -1221,9 +1359,7 @@ func _can_conveyor_move_bomb_to(pos: Vector2i) -> bool:
 func _conveyor_move_bomb(bomb: Bomb, from_pos: Vector2i, to_pos: Vector2i) -> void:
 	if is_hole(to_pos):
 		Log.debug(LOG_TAG, "Conveyor pushed bomb into hole at %s" % to_pos)
-		bombs.erase(from_pos)
-		if is_in_bounds(from_pos) and grid[from_pos.x][from_pos.y] == CellType.BOMB:
-			grid[from_pos.x][from_pos.y] = floor_cell_type(from_pos)
+		_take_bomb(from_pos, bomb)
 		_drop_bomb_into_hole(bomb, to_pos)
 		return
 
@@ -1294,7 +1430,7 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			show_launch(data["cell"])
 		"teleport":
 			var traveller: Node2D = get_player_by_id(data["player"]) if data["player"] else _replica_bombs.get(data["bomb"])
-			show_teleport(data["from"], data["to"], traveller)
+			show_teleport(data["from"], data["to"], traveller, data.get("bounces", PackedVector2Array()))
 		"powerup_gone":
 			var powerup: Powerup = powerups.get(data["cell"])
 			if is_instance_valid(powerup):

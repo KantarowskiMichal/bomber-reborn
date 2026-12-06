@@ -7,10 +7,10 @@ extends DeathEffect
 ## blocks nothing.
 ##
 ## Conveyors push it along like a living player
-## (GameSettings.conveyor_player_push). At the end of the belt it slides onto
-## the next tile and settles in its middle, stops in the middle of the last
-## belt tile if a wall, crate or the arena's edge is in the way, or drops
-## into a hole and is gone.
+## (GameSettings.conveyor_player_push). At the end of the belt it stops as
+## soon as it's off it - wherever that is, it isn't pulled to the middle of
+## a tile; if a wall, crate or the arena's edge is in the way it stops
+## against it, like a living player would; it drops into a hole and is gone.
 ##
 ## When the fire comes back:
 ## - Gore death (burst_style GORE): it bursts into blood and guts (GoreBurst).
@@ -85,32 +85,25 @@ func is_falling() -> bool:
 	return _fall_time >= 0.0
 
 
-## Conveyors push the body; at the end of the belt it settles in the middle
-## of a tile (or falls into a hole).
+## Conveyors push the body; off the end of the belt it stops where it is
+## (or falls into a hole).
 func _ride_conveyor(delta: float) -> void:
 	var belt := _arena.get_conveyor_direction(_cell)
-	if belt != Vector2i.ZERO:
-		_slide_direction = belt
-	if _slide_direction == Vector2i.ZERO:
+	if belt == Vector2i.ZERO:
+		_slide_direction = Vector2i.ZERO  # off the belt (or never on one): it lies still
 		return
+	_slide_direction = belt
 	var speed := GameSettings.conveyor_player_push * Grid.TILE_SIZE
 	var direction := Vector2(_slide_direction)
 	var center := Grid.grid_to_world(_cell)
-	var new_pos: Vector2
-	if belt == Vector2i.ZERO:
-		# Slid off the belt: settle in the middle of this tile.
-		new_pos = position + direction * speed * delta
-		if (new_pos - center).dot(direction) >= 0.0:
-			new_pos = center
-			_slide_direction = Vector2i.ZERO
-	else:
-		# Riding the belt, round curves too.
-		new_pos = _arena.move_along_conveyor(position, speed * delta)
-		if not _can_slide_into(_cell + _slide_direction):
-			# Blocked ahead: stop halfway across this tile.
-			var past := (new_pos - center).dot(direction)
-			if past > 0.0:
-				new_pos -= direction * past
+	# Riding the belt, round curves too.
+	var new_pos := _arena.move_along_conveyor(position, speed * delta)
+	if not _can_slide_into(_cell + _slide_direction):
+		# Blocked ahead: stop with the body against it, like a living player.
+		var reach := Grid.TILE_SIZE * 0.5 - GameSettings.player_hitbox_size * 0.5
+		var past := (new_pos - center).dot(direction) - maxf(reach, 0.0)
+		if past > 0.0:
+			new_pos -= direction * past
 	position = new_pos
 	var new_cell := Grid.world_to_grid(position)
 	if new_cell != _cell:

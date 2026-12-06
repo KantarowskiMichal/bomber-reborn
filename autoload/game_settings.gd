@@ -56,6 +56,7 @@ const DEFAULTS := {
 	"conveyor_player_push": 1.5,
 	"sticky_slowdown": 50.0,
 	"sticky_bomb_slowdown": 50.0,
+	"teleporter_resend_time": 3.0,
 	# Mists (see Player): speed mist's boost and how long it lasts after
 	# leaving; how long poison mist takes to kill, and to recover from fully
 	"speed_mist_boost": 60.0,
@@ -64,6 +65,7 @@ const DEFAULTS := {
 	"poison_recovery_time": 3.0,
 	# Display
 	"show_player_hud": true,
+	"show_round_clock": true,
 	"player_hud_position": HudPosition.ABOVE_PLAYER,
 	"bomb_fuse_animation": true,
 	# Death animations (explosions): relative chance of each, see DeathEffect
@@ -178,6 +180,9 @@ var conveyor_player_push: float = DEFAULTS.conveyor_player_push
 var sticky_slowdown: float = DEFAULTS.sticky_slowdown
 ## ...and kicked bombs sliding through it (100 = they stop in it).
 var sticky_bomb_slowdown: float = DEFAULTS.sticky_bomb_slowdown
+## Seconds standing on a teleporter pad (without stepping off) until it sends
+## you on again - so nobody gets stuck on a walled-in pad. 0 = never.
+var teleporter_resend_time: float = DEFAULTS.teleporter_resend_time
 ## Speed mist: percent faster while in it, and for this many seconds after
 ## walking out of it.
 var speed_mist_boost: float = DEFAULTS.speed_mist_boost
@@ -191,6 +196,9 @@ var poison_recovery_time: float = DEFAULTS.poison_recovery_time
 ## Local games show everyone's; online games will get a choice between
 ## everyone's and only your own.
 var show_player_hud: bool = DEFAULTS.show_player_hud
+## Show the round clock (time until sudden death) - in the middle of the
+## match score bar, or at the top of the screen outside a match.
+var show_round_clock: bool = DEFAULTS.show_round_clock
 ## Bombs pulse faster, turn red and burn down their fuse as they get close to
 ## exploding. Off = a steady gentle pulse.
 var bomb_fuse_animation: bool = DEFAULTS.bomb_fuse_animation

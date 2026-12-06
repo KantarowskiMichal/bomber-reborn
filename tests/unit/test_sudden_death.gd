@@ -230,6 +230,44 @@ func test_the_game_shows_the_clock_and_the_banner() -> void:
 	assert_true(hud._clock.text.contains("SUDDEN DEATH"), hud._clock.text)
 
 
+func test_the_arena_stays_clear_of_the_clock() -> void:
+	GameSettings.round_countdown = false
+	GameSettings.sudden_death_time = 60.0
+	var game: Game = add_temp(GameScene.instantiate())
+	var hud: SuddenDeathHud = game.get_node("SuddenDeathHud")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var camera: Camera2D = game.get_node("Camera2D")
+	var view := game.get_viewport_rect().size
+	# The arena's top edge is at y = 0 (arena pixels).
+	var arena_top_on_screen := view.y * 0.5 - camera.get_screen_center_position().y * camera.zoom.y
+	assert_true(arena_top_on_screen >= hud.get_bottom(), "arena top %.1f, clock bottom %.1f" % [arena_top_on_screen, hud.get_bottom()])
+	var arena_bottom_on_screen := arena_top_on_screen + game._arena.get_pixel_size().y * camera.zoom.y
+	assert_true(arena_bottom_on_screen <= view.y + 0.5, "and still all on screen")
+
+
+func test_in_a_match_the_clock_is_in_the_score_bar() -> void:
+	GameSettings.round_countdown = false
+	GameSettings.sudden_death_time = 60.0
+	MatchState.start(["res://levels/classic.json"] as Array[String], 3, false)
+	var game: Game = add_temp(GameScene.instantiate())
+	var hud: SuddenDeathHud = game.get_node("SuddenDeathHud")
+	var bar: Control = game.get_node("ScoreHud/Bar")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_eq(hud._clock.get_parent(), bar, "in the bar")
+	assert_true(hud._clock.is_visible_in_tree())
+	assert_false(hud._pill.visible, "no pill of its own")
+	assert_almost_eq(hud._clock.get_global_rect().get_center().x, bar.get_global_rect().get_center().x, 1.0, "centered")
+	# The arena's top edge (y = 0) is below the bar.
+	var camera: Camera2D = game.get_node("Camera2D")
+	var arena_top_on_screen := game.get_viewport_rect().size.y * 0.5 - camera.get_screen_center_position().y * camera.zoom.y
+	assert_true(arena_top_on_screen >= bar.get_global_rect().end.y, "the arena starts under the bar")
+	GameSettings.show_round_clock = false
+	await get_tree().process_frame
+	assert_false(hud._clock.is_visible_in_tree(), "the setting hides it")
+
+
 func test_no_sudden_death_in_the_test_arena() -> void:
 	var game: Game = add_temp(preload("res://game/test_game.tscn").instantiate())
 	assert_null(game.get_node_or_null("SuddenDeathHud"))

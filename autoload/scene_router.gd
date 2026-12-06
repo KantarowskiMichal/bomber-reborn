@@ -169,6 +169,10 @@ func take_editor_request() -> Dictionary:
 
 
 func _change_scene(path: String) -> void:
+	# A pause never carries over to another screen: e.g. a client paused by
+	# the host, sent back to the party screen from the pause menu, would
+	# have a frozen screen there - no button would work.
+	get_tree().paused = false
 	# Menus share one track; a Game starts its own music when the round does.
 	if path != GAME and path != TEST_GAME:
 		Audio.play_music(&"menu")

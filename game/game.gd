@@ -124,6 +124,10 @@ func _ready() -> void:
 	if MatchState.active:
 		_score_hud.refresh(players)
 	_setup_sudden_death()
+	# Again once the HUD at the top has its size (see _hud_top), and whenever
+	# the window changes shape.
+	_fit_camera.call_deferred()
+	get_viewport().size_changed.connect(_fit_camera)
 
 	_pause_menu.quit_requested.connect(_on_quit_requested)
 	_pause_menu.closed.connect(_keep_paused_while_waiting)
@@ -244,16 +248,10 @@ func _setup_sudden_death() -> void:
 	_sudden_death_hud = SuddenDeathHud.new()
 	_sudden_death_hud.name = "SuddenDeathHud"
 	add_child(_sudden_death_hud)
-	_sudden_death_hud.set_top(8.0)
 	_sudden_death_hud.show_time(_sudden_death.time_left)
-	if _score_hud.visible:
-		_place_sudden_death_hud.call_deferred()
-
-
-func _place_sudden_death_hud() -> void:
-	var bar: Control = _score_hud.get_node_or_null("Bar")
-	if bar:
-		_sudden_death_hud.set_top(bar.get_global_rect().end.y + 8.0)
+	var bar: PanelContainer = _score_hud.get_node_or_null("Bar")
+	if _score_hud.visible and bar:
+		_sudden_death_hud.dock_in(bar)
 
 
 func _on_sudden_death_started(scenario: SuddenDeath.Scenario) -> void:
@@ -364,13 +362,35 @@ func _spawn_player(index: int, slot: Dictionary, cell: Vector2i) -> void:
 
 
 ## Centers the camera on the arena and zooms out if the level is bigger than
-## the screen (never zooms in).
+## the screen (never zooms in) - keeping it clear of the HUD at the top (the
+## score bar): if it would reach up under it, it's fitted into the room below
+## and moved down just enough.
 func _fit_camera() -> void:
 	var arena_size := _arena.get_pixel_size()
 	var view_size := get_viewport_rect().size
-	var zoom := minf(1.0, minf(view_size.x / arena_size.x, view_size.y / arena_size.y))
-	_camera.position = arena_size * 0.5
+	var top := _hud_top()
+	var room := Vector2(view_size.x, view_size.y - top)
+	var zoom := minf(1.0, minf(room.x / arena_size.x, room.y / arena_size.y))
+	# Screen pixels between the arena's top and the screen's when centered.
+	var gap_above := (view_size.y - arena_size.y * zoom) * 0.5
+	var shift := maxf(0.0, top - gap_above)
+	_camera.position = arena_size * 0.5 - Vector2(0.0, shift / zoom)
 	_camera.zoom = Vector2(zoom, zoom)
+
+
+## How far down the screen the HUD at the top reaches (the match score bar,
+## with the round clock in it - or the clock's own pill outside a match),
+## plus a small gap - 0 if there's none.
+func _hud_top() -> float:
+	const GAP := 6.0
+	var top := 0.0
+	if _score_hud.visible:
+		var bar: Control = _score_hud.get_node_or_null("Bar")
+		if bar:
+			top = bar.get_global_rect().end.y
+	if _sudden_death_hud:
+		top = maxf(top, _sudden_death_hud.get_bottom())
+	return top + GAP if top > 0.0 else 0.0
 
 
 ## Holds the players and counts down; GO! starts the round.

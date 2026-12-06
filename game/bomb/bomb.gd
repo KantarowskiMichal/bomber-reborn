@@ -68,6 +68,9 @@ var is_moving := false
 ## The teleporter pad it last arrived on (it doesn't go straight back);
 ## (-1, -1) once it has moved on.
 var arrived_at := Vector2i(-1, -1)
+## How many times it has teleported - it appears out of nowhere each time
+## (see Player._update_passable_bombs).
+var teleports := 0
 ## Counts steps, so a step cut short (turned back, teleported) doesn't
 ## still arrive halfway (see move_to_cell).
 var _step_id := 0
@@ -221,10 +224,14 @@ func is_settled() -> bool:
 	return not is_moving and not is_flying and _move_time_left <= 0.0
 
 
-## Explodes immediately (chain reaction).
+## Explodes immediately (chain reaction) - unless it's up in a launcher's
+## lob (or sinking into the launcher for one): nothing sets it off until it
+## lands (see Arena.on_bomb_lob_landed).
 func trigger_explosion() -> void:
 	if _frozen_fuse >= 0.0:
 		return  # the round is decided (a chain reaction queued just before)
+	if is_lobbed:
+		return
 	_explode()
 
 
@@ -404,6 +411,7 @@ func teleport_to(cell: Vector2i, arena: Arena, from: Vector2, to: Vector2) -> vo
 	position = Grid.grid_to_world(cell)
 	_move_time_left = 0.0
 	arrived_at = cell
+	teleports += 1
 	_arena.show_teleport(from, to, self)
 	moved.emit(old_pos, cell)
 

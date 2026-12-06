@@ -2,8 +2,9 @@ class_name WarpTrail
 extends Node2D
 ## Going through a warp field (see Arena.show_teleport): the field ripples
 ## where it was entered - light sucked in - a crackling bolt of lightning
-## shows the way through, with a spark racing along it, and the field
-## ripples out where it was left. Purely visual; frees itself.
+## shows the way through (bending at each bounce off the field's edge), with
+## a spark racing along it, and the field ripples out where it was left.
+## Purely visual; frees itself.
 
 const TIME := 0.5
 ## The bolt redraws its jagged shape this often (s).
@@ -13,6 +14,8 @@ const JITTER := 7.0
 
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
+## The way through: _from, each bounce, _to.
+var _points := PackedVector2Array()
 var _color := Color.WHITE
 var _time := 0.0
 var _next_flicker := 0.0
@@ -20,9 +23,10 @@ var _bolt := PackedVector2Array()
 var _rng := RandomNumberGenerator.new()
 
 
-func setup(from: Vector2, to: Vector2, color: Color) -> void:
+func setup(from: Vector2, to: Vector2, color: Color, bounces := PackedVector2Array()) -> void:
 	_from = from
 	_to = to
+	_points = PackedVector2Array([from]) + bounces + PackedVector2Array([to])
 	_color = color
 	z_index = 11
 	z_as_relative = false
@@ -41,16 +45,34 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## A jagged line from entry to exit: straight ends, wild in the middle.
+## A jagged line from entry to exit, through each bounce: straight at the
+## ends and bounces, wild in between.
 func _make_bolt() -> void:
 	_bolt.clear()
-	var length := _from.distance_to(_to)
-	var steps := maxi(2, ceili(length / SEGMENT))
-	var across := (_to - _from).orthogonal().normalized()
-	for i in steps + 1:
-		var t := float(i) / steps
-		var wobble := 0.0 if i == 0 or i == steps else _rng.randf_range(-JITTER, JITTER) * sin(t * PI)
-		_bolt.append(_from.lerp(_to, t) + across * wobble)
+	_bolt.append(_points[0])
+	for leg in _points.size() - 1:
+		var a := _points[leg]
+		var b := _points[leg + 1]
+		var steps := maxi(2, ceili(a.distance_to(b) / SEGMENT))
+		var across := (b - a).orthogonal().normalized()
+		for i in range(1, steps + 1):
+			var t := float(i) / steps
+			var wobble := 0.0 if i == steps else _rng.randf_range(-JITTER, JITTER) * sin(t * PI)
+			_bolt.append(a.lerp(b, t) + across * wobble)
+
+
+## The point `along` (0-1) of the way through, measured along its legs.
+func _point_along(along: float) -> Vector2:
+	var total := 0.0
+	for leg in _points.size() - 1:
+		total += _points[leg].distance_to(_points[leg + 1])
+	var left := along * total
+	for leg in _points.size() - 1:
+		var length := _points[leg].distance_to(_points[leg + 1])
+		if left <= length and length > 0.0:
+			return _points[leg].lerp(_points[leg + 1], left / length)
+		left -= length
+	return _to
 
 
 func _draw() -> void:
@@ -74,4 +96,4 @@ func _draw() -> void:
 		draw_polyline(_bolt, Color(_color, 0.35 * fade), 7.0, true)
 		draw_polyline(_bolt, Color(_color.lightened(0.6), 0.9 * fade), 2.0, true)
 		var along := clampf(t * 2.5, 0.0, 1.0)
-		draw_circle(_from.lerp(_to, along), 4.0 * fade + 1.0, Color(1, 1, 1, fade))
+		draw_circle(_point_along(along), 4.0 * fade + 1.0, Color(1, 1, 1, fade))

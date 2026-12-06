@@ -50,6 +50,7 @@ const MENUS := {
 			]},
 			{ "title": "Player HUD", "items": [
 				{ "key": "show_player_hud", "label": "Show player HUD (bombs, reload, curses)" },
+				{ "key": "show_round_clock", "label": "Show the round clock (time until sudden death)" },
 				{ "key": "player_hud_position", "label": "Player HUD position",
 					"options": ["Above each player", "Screen corners"] },
 			]},
@@ -78,6 +79,7 @@ const MENUS := {
 			{ "title": "Floor tiles", "items": [
 				{ "key": "sticky_slowdown", "label": "Sticky goo slows players by (%)", "min": 0.0, "max": 90.0, "step": 5.0 },
 				{ "key": "sticky_bomb_slowdown", "label": "Sticky goo slows kicked bombs by (%, 100 = stops them)", "min": 0.0, "max": 100.0, "step": 5.0 },
+				{ "key": "teleporter_resend_time", "label": "Standing on a teleporter sends you again after (s, 0 = never)", "min": 0.0, "max": 10.0, "step": 0.5 },
 			]},
 			{ "title": "Mists", "items": [
 				{ "key": "speed_mist_boost", "label": "Speed mist makes players faster by (%)", "min": 0.0, "max": 200.0, "step": 5.0 },

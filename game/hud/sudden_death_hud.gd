@@ -1,8 +1,10 @@
 class_name SuddenDeathHud
 extends CanvasLayer
-## The round clock (time until sudden death, see SuddenDeath) at the top of
-## the screen, and the "SUDDEN DEATH" banner when it starts. After that the
-## clock says SUDDEN DEATH and what's happening.
+## The round clock (time until sudden death, see SuddenDeath) - in the
+## middle of the match score bar (see dock_in), or in a pill at the top of
+## the screen when there's no bar - and the "SUDDEN DEATH" banner when it
+## starts. After that the clock says SUDDEN DEATH and what's happening.
+## GameSettings.show_round_clock hides the clock (not the banner).
 
 const BANNER_TIME := 2.4
 const DANGER_COLOR := Color(1.0, 0.35, 0.3)
@@ -16,6 +18,8 @@ var _banner_title: Label
 var _banner_subtitle: Label
 var _pill: PanelContainer
 var _scenario := -1
+## The clock is in the score bar, not the pill.
+var _docked := false
 
 
 func _ready() -> void:
@@ -23,6 +27,7 @@ func _ready() -> void:
 	_pill = PanelContainer.new()
 	_pill.theme_type_variation = &"Card"
 	_pill.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_pill.offset_top = 8.0
 	_pill.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_pill)
@@ -52,11 +57,34 @@ func _ready() -> void:
 	_banner_subtitle.add_theme_constant_override("outline_size", 8)
 	_banner_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.add_child(_banner_subtitle)
+	_update_visibility()
 
 
-## Below the score bar when there is one.
-func set_top(y: float) -> void:
-	_pill.offset_top = y
+func _process(_delta: float) -> void:
+	_update_visibility()
+
+
+func _update_visibility() -> void:
+	_clock.visible = GameSettings.show_round_clock
+	_pill.visible = GameSettings.show_round_clock and not _docked
+
+
+## Moves the clock into the middle of `bar` (the match score bar, a
+## PanelContainer - so it's laid over the bar's row, centered).
+func dock_in(bar: PanelContainer) -> void:
+	_clock.reparent(bar, false)
+	_clock.size_flags_horizontal = Control.SIZE_FILL
+	_clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_docked = true
+	_update_visibility()
+
+
+## How far down the screen the clock's pill reaches (0 when it's in the
+## score bar or hidden).
+func get_bottom() -> float:
+	if not _pill.visible:
+		return 0.0
+	return _pill.offset_top + _pill.get_combined_minimum_size().y
 
 
 ## Seconds left until sudden death.

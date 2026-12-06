@@ -75,6 +75,22 @@ enum Tile {
 	POWERUP = 30,
 }
 
+## Properties tiles share - what the game asks about a tile, rather than
+## which tile it is (bit flags; see TILE_FLAGS, has_flag and
+## Arena.cell_has_flag). A new tile gets its behaviour in these places by
+## being given the flag, without touching the code that asks.
+enum TileFlag {
+	## Nothing is aimed at it from above: bombs and missiles from the sky
+	## (sudden death) and bombs shot from a launcher land elsewhere.
+	NO_DROP_TARGET = 1,
+}
+
+## Each tile's flags (TileFlag bits). Tiles not listed have none.
+const TILE_FLAGS := {
+	Tile.HARD_BLOCK: TileFlag.NO_DROP_TARGET,
+	Tile.WARP: TileFlag.NO_DROP_TARGET,  # treated like a wall from above
+}
+
 ## Teleporter colors to pick from first - and the old one-tile-per-color
 ## pads' colors (TELEPORTER, TELEPORTER_2, ...).
 const TELEPORTER_COLORS: Array[Color] = [Color("ff9f1c"), Color("2ec4f1"), Color("ff4fa3"), Color("7bd84a")]
@@ -337,6 +353,11 @@ static func normalized_config(tile: int, config: Dictionary) -> Dictionary:
 			"color":
 				result[key] = (value as Color).to_html(false) if value is Color else str(value)
 	return result
+
+
+## True if the tile has the TileFlag.
+static func has_flag(tile: int, flag: TileFlag) -> bool:
+	return int(TILE_FLAGS.get(tile, 0)) & flag != 0
 
 
 static func is_mist(tile: int) -> bool:

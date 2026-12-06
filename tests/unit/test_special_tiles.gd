@@ -127,6 +127,30 @@ func test_arriving_on_a_pad_doesnt_send_you_back() -> void:
 	assert_eq(player.grid_pos, Vector2i(6, 1))
 
 
+func test_standing_on_a_pad_sends_you_again() -> void:
+	GameSettings.teleporter_resend_time = 2.0
+	# The right pad is walled in: you'd be stuck there.
+	_build(["#########", "#.A...#A#", "#########"])
+	var player := _player_at(Vector2i(1, 1))
+	player.try_move(Vector2i.RIGHT)
+	assert_eq(player.grid_pos, Vector2i(7, 1), "on the walled-in pad")
+	player._tick_teleporter_wait(1.5)
+	assert_eq(player.grid_pos, Vector2i(7, 1), "not long enough yet")
+	player._tick_teleporter_wait(0.6)
+	assert_eq(player.grid_pos, Vector2i(2, 1), "sent back out")
+	assert_eq(player.position, Grid.grid_to_world(Vector2i(2, 1)))
+	player._tick_teleporter_wait(1.5)
+	player.try_move(Vector2i.RIGHT)
+	player._tick_teleporter_wait(1.0)
+	player.try_move(Vector2i.LEFT)  # back on: over to the walled-in pad
+	assert_eq(player.grid_pos, Vector2i(7, 1))
+	player._tick_teleporter_wait(1.5)
+	assert_eq(player.grid_pos, Vector2i(7, 1), "stepping off started the wait over")
+	GameSettings.teleporter_resend_time = 0.0
+	player._tick_teleporter_wait(100.0)
+	assert_eq(player.grid_pos, Vector2i(7, 1), "0 = never")
+
+
 func test_pads_lead_to_pads_with_the_same_id() -> void:
 	_build(["#########", "#AB...BA#", "#########"])
 	assert_eq(arena.teleporter_exits(Vector2i(1, 1)), [Vector2i(7, 1)] as Array[Vector2i])
@@ -193,6 +217,97 @@ func test_no_teleport_onto_a_bomb() -> void:
 	assert_eq(player.grid_pos, Vector2i(2, 1), "the twin is taken: stays on the pad")
 
 
+func test_a_bomb_goes_through_a_pad_onto_another_bomb() -> void:
+	_build(["#########", "#.A...A.#", "#########"])
+	var first := arena.place_bomb(Vector2i(2, 1), 1)
+	assert_true(await _until(func() -> bool: return arena.bombs.get(Vector2i(6, 1)) == first))
+	var second := arena.place_bomb(Vector2i(2, 1), 1)
+	assert_true(await _until(func() -> bool: return arena.bombs_at(Vector2i(6, 1)).size() == 2), "through anyway")
+	assert_false(arena.has_bomb_at(Vector2i(2, 1)), "the first pad is free again")
+	assert_eq(arena.bombs[Vector2i(6, 1)], first, "the newcomer lies under the one that was there")
+	assert_true(second in arena.ground_bombs(), "players still bump into it")
+	arena.throw_bomb(Vector2i(6, 1), Vector2i.LEFT)
+	assert_eq(arena.bombs.get(Vector2i(6, 1)), second, "the one underneath takes the cell")
+
+
+func test_a_bomb_goes_through_a_pad_onto_a_player() -> void:
+	_build(["#########", "#.A...A.#", "#########"])
+	_player_at(Vector2i(6, 1))
+	var bomb := arena.place_bomb(Vector2i(2, 1), 1)
+	assert_true(await _until(func() -> bool: return bomb.grid_pos == Vector2i(6, 1)), "on the player's pad")
+
+
+# --- Launchers ----------------------------------------------------------------------
+
+## Shoots a bomb lying at `from` up and onto `target` (as a launcher does).
+func _lob(from: Vector2i, target: Vector2i) -> Bomb:
+	var bomb := arena.place_bomb(from, 0)
+	arena._take_bomb(from, bomb)
+	arena._track_bomb_movement(bomb)
+	bomb.lob_to(target, arena)
+	return bomb
+
+
+## [true] once the bomb has gone off (a list, so a lambda can set it).
+func _went_off(bomb: Bomb) -> Array[bool]:
+	var flag: Array[bool] = [false]
+	bomb.exploded.connect(func(_cell: Vector2i, _range: int) -> void: flag[0] = true)
+	return flag
+
+
+func test_a_lobbed_bomb_cant_be_set_off_in_the_air() -> void:
+	GameSettings.explosion_duration = 3.0
+	_build(["#######", "#.....#", "#######"])
+	var bomb := _lob(Vector2i(1, 1), Vector2i(5, 1))
+	var went_off := _went_off(bomb)
+	bomb.trigger_explosion()
+	assert_false(bomb.has_exploded(), "not up there")
+	arena._create_explosion(Vector2i(5, 1), 0)  # fire waiting where it lands
+	await wait_seconds(0.3)
+	assert_false(bomb.has_exploded(), "still in the air")
+	assert_true(await _until(func() -> bool: return went_off[0]), "goes off as it lands in the fire")
+
+
+func test_a_lobbed_bomb_landing_on_a_bomb_lies_under_it() -> void:
+	_build(["#######", "#.....#", "#######"])
+	var bomb := _lob(Vector2i(1, 1), Vector2i(5, 1))
+	var there := arena.place_bomb(Vector2i(5, 1), 1)  # got there meanwhile
+	var went_off := _went_off(bomb)
+	assert_true(await _until(func() -> bool: return bomb in arena.bombs_at(Vector2i(5, 1))), "landed")
+	await get_tree().physics_frame
+	assert_false(went_off[0], "doesn't go off")
+	assert_false(there.has_exploded(), "neither does the other one")
+	assert_eq(arena.bombs_at(Vector2i(5, 1)), [there, bomb] as Array[Bomb], "both lie there, ticking")
+
+
+func test_a_lobbed_bomb_goes_through_a_burning_pad() -> void:
+	GameSettings.explosion_duration = 3.0
+	_build(["#######", "#..A.A#", "#######"])
+	var bomb := _lob(Vector2i(1, 1), Vector2i(3, 1))
+	arena._create_explosion(Vector2i(3, 1), 0)
+	assert_true(await _until(func() -> bool: return arena.bombs.get(Vector2i(5, 1)) == bomb), "sent on")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_false(bomb.has_exploded(), "the pad came first, and there's no fire over there")
+
+
+func test_a_lobbed_bomb_can_go_off_after_teleporting() -> void:
+	GameSettings.explosion_duration = 3.0
+	_build(["#######", "#..A.A#", "#######"])
+	var went_off := _went_off(_lob(Vector2i(1, 1), Vector2i(3, 1)))
+	arena._create_explosion(Vector2i(5, 1), 0)  # fire on the far pad
+	assert_true(await _until(func() -> bool: return went_off[0]))
+
+
+func test_nothing_is_aimed_at_warp_fields() -> void:
+	_build(["#####", "#.w.#", "#####"])
+	assert_true(LevelData.has_flag(LevelData.Tile.WARP, LevelData.TileFlag.NO_DROP_TARGET))
+	assert_false(LevelData.has_flag(LevelData.Tile.ICE, LevelData.TileFlag.NO_DROP_TARGET))
+	assert_false(arena.is_sky_target(Vector2i(2, 1)), "no bombs or missiles from the sky")
+	assert_true(arena.is_sky_target(Vector2i(3, 1)))
+	assert_eq(arena.launch_targets(Vector2i(1, 1)), [Vector2i(3, 1)] as Array[Vector2i], "no launched bombs")
+
+
 # --- In levels ----------------------------------------------------------------------
 
 func test_special_tiles_fall_into_the_void() -> void:
@@ -229,7 +344,38 @@ func test_the_angle_decides_where_you_come_out() -> void:
 	assert_eq(Grid.world_to_grid(straight), Vector2i(6, 2), "straight across")
 	assert_eq(Grid.world_to_grid(slanted), Vector2i(6, 4), "lower down when heading down at an angle")
 	arena.place_bomb(Vector2i(6, 2), 1)
-	assert_eq(arena.warp_exit_point(into, Vector2.RIGHT, 10.0), Vector2.INF, "a bomb where it comes out: no way through")
+	assert_eq(Grid.world_to_grid(arena.warp_exit_point(into, Vector2.RIGHT, 10.0)), Vector2i(2, 2),
+		"a bomb where it comes out: bounces back out the way it came")
+
+
+func test_a_blocked_edge_reflects_the_way_through() -> void:
+	_build(["##########", "#........#", "#..www.#.#", "#..www#..#", "#..www...#", "#........#", "##########"])
+	# Heading right and down from the top-left: the wall at (6,3) is in the way.
+	var into := Grid.grid_to_world(Vector2i(3, 2)) + Vector2(-30, 0)
+	var path := arena.warp_path(into, Vector2(1, 0.5), 10.0)
+	assert_eq(path.size(), 3, "one bounce")
+	var bounce := path[1]
+	assert_eq(Grid.world_to_grid(bounce).x, 5, "bounced off the field's right edge")
+	var out_dir := (path[2] - bounce).normalized()
+	assert_true(out_dir.x < 0.0 and out_dir.y > 0.0, "reflected: back left, still heading down")
+
+
+func test_a_closed_in_field_gives_up() -> void:
+	_build(["#####", "#www#", "#www#", "#####"])
+	var into := Grid.grid_to_world(Vector2i(1, 1))
+	assert_true(arena.warp_path(into, Vector2(1, 0.3), 10.0).is_empty(), "no way out at all")
+	assert_eq(arena.warp_exit_point(into, Vector2(1, 0.3), 10.0), Vector2.INF)
+
+
+func test_after_the_clean_bounces_the_angle_gets_shaken_up() -> void:
+	# A corridor of warp, closed off right and left except one gap above: a
+	# straight-across ray would bounce between the ends forever.
+	_build(["#########", "####.####", "#wwwwwww#", "#########"])
+	var into := Grid.grid_to_world(Vector2i(1, 2))
+	var path := arena.warp_path(into, Vector2.RIGHT, 10.0)
+	assert_false(path.is_empty(), "found the gap")
+	assert_true(path.size() - 2 > Arena.WARP_CLEAN_BOUNCES, "only after the clean bounces")
+	assert_eq(Grid.world_to_grid(path[path.size() - 1]), Vector2i(4, 1), "out through the gap")
 
 
 # --- Goo and bombs, thrown bombs and warps ---------------------------------------------

@@ -195,6 +195,55 @@ func test_no_deflect_without_throw() -> void:
 	assert_eq(bomb.grid_pos.y, 0)
 
 
+func test_bombs_curse_only_drops_bombs() -> void:
+	_setup(["1....."])
+	var placed := []
+	player.bomb_placed.connect(func(cell: Vector2i) -> void: placed.append(cell))
+	arena.place_bomb(Vector2i(0, 0), 1)
+	player.has_throw = true
+	player.facing_direction = Vector2i.RIGHT
+	player.apply_curse(Player.CurseType.BOMBS)
+	player._handle_curse_effects(0.0)
+	assert_true(arena.has_bomb_at(Vector2i(0, 0)), "the bomb we stand on isn't thrown")
+	assert_true(placed.is_empty())
+	player.spawn_at(Vector2i(3, 0))
+	player.max_bombs = 1
+	player._handle_curse_effects(Player.CURSE_BOMBS_INTERVAL)
+	assert_eq(placed, [Vector2i(3, 0)], "drops a bomb when the tile is free")
+
+
+func test_a_bomb_pushed_into_stays_solid() -> void:
+	GameSettings.movement_mode = GameSettings.MovementMode.FREE
+	_setup(["1...."])
+	var bomb := arena.place_bomb(Vector2i(2, 0), 1)
+	player.free_move(Vector2.ZERO, 1.0 / 60.0)  # sees it lying there
+	# Ends up overlapping it without it appearing there (pushed in at speed,
+	# or the bomb slid back into us).
+	player.position = bomb.position - Vector2(40, 0)
+	for i in 60:
+		player.free_move(Vector2.RIGHT, 1.0 / 60.0)
+	assert_eq(player.grid_pos, Vector2i(1, 0), "can't walk through it")
+	assert_true(player.position.x <= bomb.get_hitbox_rect().position.x - player._hitbox_radius() + 0.5, "pushed back out")
+
+
+func test_a_bomb_placed_under_you_is_passable() -> void:
+	GameSettings.movement_mode = GameSettings.MovementMode.FREE
+	_setup(["1...."])
+	arena.place_bomb(Vector2i(0, 0), 1)
+	for i in 60:
+		player.free_move(Vector2.RIGHT, 1.0 / 60.0)
+	assert_true(player.grid_pos.x >= 1, "walked off it")
+
+
+func test_a_body_reaching_into_a_cell_stops_bombs() -> void:
+	GameSettings.movement_mode = GameSettings.MovementMode.FREE
+	_setup(["1...."])
+	player.position = Grid.grid_to_world(Vector2i(0, 0)) + Vector2(20, 0)  # leaning into (1, 0)
+	assert_true(player.reaches_into(Vector2i(1, 0)))
+	assert_false(arena.can_bomb_move_to(Vector2i(1, 0)), "a bomb sliding in would hit us")
+	assert_true(arena.can_bomb_move_to(Vector2i(2, 0)))
+
+
 func test_speed_and_cooldown() -> void:
 	_setup(["1"])
 	GameSettings.player_speed = 4.0

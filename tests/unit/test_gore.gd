@@ -308,22 +308,25 @@ func _body_at(rows: Array[String], cell: Vector2i) -> CorpseEffect:
 	return _effects_of(CorpseEffect)[0]
 
 
-func test_body_rides_the_belt_and_settles_on_the_floor() -> void:
+func test_body_rides_the_belt_and_stops_where_it_leaves_it() -> void:
 	var body := _body_at([">>>..", "....."], Vector2i(0, 0))
 	await _wait_for_body()
 	await wait_seconds(1.2)
 	assert_eq(body._cell, Vector2i(3, 0), "pushed off the end of the belt")
-	assert_eq(body.position, Grid.grid_to_world(Vector2i(3, 0)), "settled in the middle of the tile")
+	var edge := Grid.grid_to_world_corner(Vector2i(3, 0)).x
+	assert_true(body.position.x - edge < Grid.TILE_SIZE * 0.25, "stopped just past the belt's end, not pulled to the middle")
+	var stopped := body.position
 	await wait_seconds(0.3)
-	assert_eq(body._cell, Vector2i(3, 0), "and stays there")
+	assert_eq(body.position, stopped, "and stays there")
 
 
-func test_body_stops_before_a_wall() -> void:
+func test_body_stops_against_a_wall() -> void:
 	var body := _body_at([">>#", "..."], Vector2i(0, 0))
 	await _wait_for_body()
 	await wait_seconds(1.0)
 	assert_eq(body._cell, Vector2i(1, 0))
-	assert_eq(body.position, Grid.grid_to_world(Vector2i(1, 0)), "in the middle of the last belt tile")
+	var touching := Grid.grid_to_world_corner(Vector2i(2, 0)).x - GameSettings.player_hitbox_size * 0.5
+	assert_almost_eq(body.position.x, touching, 0.5, "against the wall, like a living player")
 
 
 func test_body_falls_into_a_hole() -> void:
