@@ -62,3 +62,24 @@ func test_delete_level() -> void:
 func test_presets_exist_on_disk() -> void:
 	for preset in LevelLibrary.PRESETS:
 		assert_true(FileAccess.file_exists(preset["path"]), preset["path"])
+
+
+func test_every_built_in_level_loads_and_has_crates() -> void:
+	for entry in LevelLibrary.PRESETS:
+		var level := LevelData.load_file(entry["path"])
+		assert_not_null(level, "%s loads" % entry["name"])
+		if not level:
+			continue
+		var crates := 0
+		for x in level.width:
+			for y in level.height:
+				if level.get_tile(Vector2i(x, y)) == LevelData.Tile.SOFT_BLOCK:
+					crates += 1
+		assert_true(crates >= 12, "%s has crates for power-ups" % entry["name"])
+		assert_has([4, 8], level.get_spawn_points().size(), "%s spawns" % entry["name"])
+
+
+func test_some_built_in_levels_fit_eight() -> void:
+	var eight := LevelLibrary.PRESETS.filter(func(entry: Dictionary) -> bool:
+		return LevelLibrary.player_capacity(entry["path"]) >= 8)
+	assert_true(eight.size() >= 4)

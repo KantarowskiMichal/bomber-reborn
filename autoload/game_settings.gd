@@ -74,6 +74,23 @@ const DEFAULTS := {
 	# Round end
 	"draw_window": 1.0,
 	"draw_awards_points": false,
+	# Sudden death (see SuddenDeath): when it starts, and how likely each scenario is
+	"sudden_death_time": 120.0,
+	"sudden_death_weight_bombs": 20,
+	"sudden_death_weight_missiles": 20,
+	"sudden_death_weight_void": 20,
+	# Sudden death: bombs and missiles from the sky
+	"sky_warning_time": 1.2,
+	"sky_drop_interval": 2.0,
+	"sky_drop_speedup": 6.0,
+	"sky_drop_count": 1,
+	"sky_drop_more_every": 12.0,
+	"sky_bomb_fuse": 2.0,
+	"sky_bomb_range": 2,
+	"sky_missile_range": 1,
+	# Sudden death: the arena falling into the void
+	"void_interval": 0.9,
+	"void_speedup": 3.0,
 	# Arena generation
 	"powerup_drop_chance": 0.3,
 	# Player starting stats (classic rules: one bomb, short fire, no abilities)
@@ -185,6 +202,30 @@ var death_weight_melt: int = DEFAULTS.death_weight_melt
 var death_weight_blast_off: int = DEFAULTS.death_weight_blast_off
 var death_weight_launch: int = DEFAULTS.death_weight_launch
 var death_weight_gore: int = DEFAULTS.death_weight_gore
+## Sudden death: seconds into a round before it starts (0 = never), and
+## the relative chance of each scenario (see SuddenDeath.Scenario).
+var sudden_death_time: float = DEFAULTS.sudden_death_time
+var sudden_death_weight_bombs: int = DEFAULTS.sudden_death_weight_bombs
+var sudden_death_weight_missiles: int = DEFAULTS.sudden_death_weight_missiles
+var sudden_death_weight_void: int = DEFAULTS.sudden_death_weight_void
+## Bombs and missiles from the sky: how long the crosshair shows before one
+## lands; seconds between drops at first, getting this many percent
+## shorter with every drop; how many land per drop at first, and one more
+## every sky_drop_more_every seconds (0 = never).
+var sky_warning_time: float = DEFAULTS.sky_warning_time
+var sky_drop_interval: float = DEFAULTS.sky_drop_interval
+var sky_drop_speedup: float = DEFAULTS.sky_drop_speedup
+var sky_drop_count: int = DEFAULTS.sky_drop_count
+var sky_drop_more_every: float = DEFAULTS.sky_drop_more_every
+## Falling bombs: fuse once landed and fire range (not the players' bombs').
+var sky_bomb_fuse: float = DEFAULTS.sky_bomb_fuse
+var sky_bomb_range: int = DEFAULTS.sky_bomb_range
+## Missiles explode as they land, with this fire range.
+var sky_missile_range: int = DEFAULTS.sky_missile_range
+## The void: seconds between tiles falling away at first, getting this many
+## percent shorter with every tile.
+var void_interval: float = DEFAULTS.void_interval
+var void_speedup: float = DEFAULTS.void_speedup
 ## Every killed player's body stays until an explosion reaches it again;
 ## then a death animation (picked as above) plays.
 var bodies_stay: bool = DEFAULTS.bodies_stay

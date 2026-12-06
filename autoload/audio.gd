@@ -73,6 +73,13 @@ const SOUNDS := {
 	# Arena
 	&"block_break": { "volume": -7.0, "pitch": 0.1, "gap": 0.05, "variants": 3 },
 	&"powerup_burn": { "volume": -8.0, "pitch": 0.08, "gap": 0.08 },
+	# Sudden death
+	&"sudden_death": { "volume": -2.0 },
+	&"sky_target": { "volume": -12.0, "pitch": 0.05, "gap": 0.06 },
+	&"sky_whistle": { "volume": -9.0, "pitch": 0.08, "gap": 0.08 },
+	&"missile_whoosh": { "volume": -7.0, "pitch": 0.08, "gap": 0.06 },
+	&"void_hop": { "volume": -5.0, "pitch": 0.08, "gap": 0.05 },
+	&"void_crumble": { "volume": -6.0, "pitch": 0.1, "gap": 0.05 },
 	# Power-ups and curses
 	&"pickup_extra_bomb": { "volume": -3.0 },
 	&"pickup_fire_range": { "volume": -3.0 },

@@ -1,0 +1,235 @@
+extends TestCase
+## Sudden death: after a while a round turns nasty - bombs or missiles from
+## the sky, or the arena falling into the void.
+
+const ArenaScene := preload("res://game/arena/arena.tscn")
+const PlayerScene := preload("res://game/player/player.tscn")
+const GameScene := preload("res://game/game.tscn")
+
+var arena: Arena
+
+
+func before_each() -> void:
+	GameSettings.explosion_duration = 0.2
+
+
+func _build(rows: Array[String]) -> Arena:
+	arena = add_temp(ArenaScene.instantiate())
+	arena.build(level_from_rows(rows))
+	arena.seed_random(42)
+	return arena
+
+
+func _player_at(cell: Vector2i) -> Player:
+	var player: Player = PlayerScene.instantiate()
+	player.arena = arena
+	add_temp(player)
+	player.spawn_at(cell)
+	arena.register_player(player)
+	return player
+
+
+func _only(scenario_key: String) -> void:
+	for key: String in SuddenDeath.SCENARIO_SETTINGS.values():
+		GameSettings.set(key, 0)
+	GameSettings.set(scenario_key, 10)
+
+
+func _sudden_death(time: float) -> SuddenDeath:
+	GameSettings.sudden_death_time = time
+	var sudden := SuddenDeath.new()
+	sudden.setup(arena, true)
+	arena.add_child(sudden)
+	return sudden
+
+
+# --- Picking a scenario -----------------------------------------------------------------
+
+func test_scenarios_are_picked_by_their_chances() -> void:
+	_only("sudden_death_weight_void")
+	for roll in [0.0, 0.5, 0.99]:
+		assert_eq(SuddenDeath.pick(roll), SuddenDeath.Scenario.VOID)
+	GameSettings.sudden_death_weight_bombs = 10  # now half and half
+	assert_eq(SuddenDeath.pick(0.2), SuddenDeath.Scenario.BOMBS)
+	assert_eq(SuddenDeath.pick(0.8), SuddenDeath.Scenario.VOID)
+
+
+func test_no_sudden_death_when_off() -> void:
+	GameSettings.sudden_death_time = 0.0
+	assert_false(SuddenDeath.is_enabled(), "no time set")
+	GameSettings.sudden_death_time = 60.0
+	for key: String in SuddenDeath.SCENARIO_SETTINGS.values():
+		GameSettings.set(key, 0)
+	assert_false(SuddenDeath.is_enabled(), "every scenario at 0%")
+
+
+func test_it_starts_when_the_clock_runs_out() -> void:
+	_build(["#####", "#...#", "#####"])
+	_only("sudden_death_weight_missiles")
+	var sudden := _sudden_death(0.3)
+	var started := []
+	sudden.started.connect(func(scenario: int) -> void: started.append(scenario))
+	await wait_seconds(0.4)
+	assert_true(started.is_empty(), "the clock only runs once the round is on")
+	sudden.start_clock()
+	await wait_seconds(0.45)
+	assert_eq(started, [SuddenDeath.Scenario.MISSILES])
+	assert_eq(sudden.time_left, 0.0)
+
+
+# --- From the sky -------------------------------------------------------------------------
+
+func test_a_bomb_from_the_sky_lands_with_its_own_fuse() -> void:
+	_build(["#####", "#...#", "#####"])
+	arena.land_sky_bomb(Vector2i(2, 1), 3.5, 4)
+	var bomb: Bomb = arena.bombs.get(Vector2i(2, 1))
+	assert_not_null(bomb)
+	assert_almost_eq(bomb.fuse_time, 3.5, 0.001, "not the players' fuse")
+	assert_eq(bomb.explosion_range, 4)
+
+
+func test_a_bomb_from_the_sky_can_land_on_a_player() -> void:
+	_build(["#####", "#...#", "#####"])
+	var player := _player_at(Vector2i(2, 1))
+	arena.land_sky_bomb(Vector2i(2, 1), 2.0, 1)
+	assert_true(arena.bombs.has(Vector2i(2, 1)), "it lies under them")
+	assert_true(player.is_alive, "landing doesn't hurt - the blast does")
+
+
+func test_landing_on_a_bomb_sets_it_off() -> void:
+	# A player put a bomb where the crosshair was.
+	_build(["#######", "#.....#", "#######"])
+	var theirs := arena.place_bomb(Vector2i(3, 1), 1)
+	var gone := []
+	theirs.exploded.connect(func(_pos: Vector2i, _range: int) -> void: gone.append(true))
+	arena.land_sky_bomb(Vector2i(3, 1), 2.0, 2)
+	assert_true(arena.is_burning(Vector2i(3, 1)), "went off on impact")
+	assert_true(arena.is_burning(Vector2i(5, 1)), "with the falling bomb's range")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	assert_false(gone.is_empty(), "and set the bomb that was there off")
+
+
+func test_a_missile_explodes_where_it_lands() -> void:
+	_build(["#######", "#.....#", "#######"])
+	var player := _player_at(Vector2i(4, 1))
+	arena.explode_at(Vector2i(3, 1), 1)
+	assert_true(arena.is_burning(Vector2i(3, 1)))
+	assert_true(arena.is_burning(Vector2i(4, 1)))
+	assert_false(arena.is_burning(Vector2i(5, 1)), "range 1")
+	await get_tree().process_frame
+	assert_false(player.is_alive)
+
+
+func test_drops_aim_at_open_tiles_and_land() -> void:
+	_build(["#######", "#..s..#", "#.#.#.#", "#.....#", "#######"])
+	_only("sudden_death_weight_missiles")
+	GameSettings.sky_warning_time = 0.4
+	GameSettings.sky_drop_interval = 0.2
+	GameSettings.sky_drop_count = 3
+	var sudden := _sudden_death(0.05)
+	sudden.start_clock()
+	await wait_seconds(0.9)  # starts, waits a moment, aims
+	var drops := sudden.get_children().filter(func(child: Node) -> bool: return child is SkyDrop)
+	assert_true(drops.size() >= 3, "three at a time: %d" % drops.size())
+	for drop: SkyDrop in drops:
+		assert_true(arena.get_cell_type(drop.cell) == Arena.CellType.EMPTY, "aimed at open floor: %s" % drop.cell)
+	var cells := drops.map(func(drop: SkyDrop) -> Vector2i: return drop.cell)
+	await wait_seconds(0.5)
+	assert_true(cells.any(func(cell: Vector2i) -> bool: return arena.is_burning(cell)), "they went off as they landed")
+
+
+func test_drops_come_faster_and_bigger() -> void:
+	_build(["#########", "#.......#", "#.......#", "#########"])
+	_only("sudden_death_weight_bombs")
+	GameSettings.sky_drop_interval = 1.0
+	GameSettings.sky_drop_speedup = 50.0
+	GameSettings.sky_drop_count = 1
+	GameSettings.sky_drop_more_every = 0.1
+	var sudden := _sudden_death(0.0)
+	sudden.begin(SuddenDeath.Scenario.BOMBS)
+	sudden._update_drops(0.7)  # past the first wait: one drop
+	assert_eq(sudden._drop_interval, 0.5, "the next comes sooner")
+	assert_true(sudden._per_drop > 1, "and brings more")
+
+
+# --- The void -----------------------------------------------------------------------------
+
+func test_a_tile_falls_into_the_void() -> void:
+	_build(["#####", "#.s.#", "#####"])
+	arena.make_void(Vector2i(2, 1))
+	assert_true(arena.is_hole(Vector2i(2, 1)))
+	assert_false(arena._soft_blocks.has(Vector2i(2, 1)), "the crate went with it")
+	assert_false(arena.can_become_void(Vector2i(0, 1)), "the outer wall stays")
+	assert_false(arena.can_become_void(Vector2i(2, 1)), "already gone")
+
+
+func test_whatever_is_on_the_tile_falls_too() -> void:
+	_build(["######", "#....#", "######"])
+	var player := _player_at(Vector2i(1, 1))
+	arena.place_bomb(Vector2i(3, 1), 1)
+	arena.spawn_powerup(Vector2i(4, 1), Powerup.Type.KICK)
+	arena.make_void(Vector2i(1, 1))
+	arena.make_void(Vector2i(3, 1))
+	arena.make_void(Vector2i(4, 1))
+	assert_false(player.is_alive, "the player fell")
+	assert_false(arena.bombs.has(Vector2i(3, 1)), "the bomb dropped in")
+	assert_false(arena.powerups.has(Vector2i(4, 1)), "the power-up is lost")
+
+
+func test_the_bouncer_breaks_tiles_where_it_lands() -> void:
+	_build(["#######", "#.....#", "#.....#", "#######"])
+	_only("sudden_death_weight_void")
+	GameSettings.void_interval = 0.15
+	var sudden := _sudden_death(0.0)
+	sudden.begin(SuddenDeath.Scenario.VOID)
+	await wait_seconds(1.6)  # drops in, then hops
+	var holes := 0
+	for x in arena.width:
+		for y in arena.height:
+			if arena.is_hole(Vector2i(x, y)):
+				holes += 1
+	assert_true(holes >= 3, "tiles fell away: %d" % holes)
+
+
+func test_it_stops_when_the_round_is_decided() -> void:
+	_build(["#######", "#.....#", "#.....#", "#######"])
+	var sudden := _sudden_death(0.0)
+	GameSettings.void_interval = 0.15
+	sudden.begin(SuddenDeath.Scenario.VOID)
+	await wait_seconds(1.0)
+	arena.freeze_round()
+	await get_tree().process_frame
+	var holes := _count_holes()
+	await wait_seconds(0.6)
+	assert_eq(_count_holes(), holes, "nothing more falls away")
+
+
+func _count_holes() -> int:
+	var holes := 0
+	for x in arena.width:
+		for y in arena.height:
+			if arena.is_hole(Vector2i(x, y)):
+				holes += 1
+	return holes
+
+
+# --- In a game ----------------------------------------------------------------------------
+
+func test_the_game_shows_the_clock_and_the_banner() -> void:
+	GameSettings.round_countdown = false
+	GameSettings.sudden_death_time = 0.3
+	_only("sudden_death_weight_bombs")
+	var game: Game = add_temp(GameScene.instantiate())
+	var hud: SuddenDeathHud = game.get_node("SuddenDeathHud")
+	await get_tree().process_frame
+	assert_true(hud._clock.text.begins_with("0:0"), hud._clock.text)
+	await wait_seconds(0.5)
+	assert_true(hud.is_banner_showing(), "SUDDEN DEATH banner")
+	assert_true(hud._clock.text.contains("SUDDEN DEATH"), hud._clock.text)
+
+
+func test_no_sudden_death_in_the_test_arena() -> void:
+	var game: Game = add_temp(preload("res://game/test_game.tscn").instantiate())
+	assert_null(game.get_node_or_null("SuddenDeathHud"))

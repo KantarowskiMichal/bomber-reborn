@@ -128,7 +128,7 @@ func test_presets_are_valid() -> void:
 		assert_not_null(level, preset["name"])
 		if level == null:
 			continue
-		assert_eq(Vector2i(level.width, level.height), Vector2i(13, 11), preset["name"])
+		assert_has([Vector2i(13, 11), Vector2i(17, 13)], Vector2i(level.width, level.height), preset["name"])
 		var spawns := level.get_spawn_points()
 		assert_true(spawns.has(0) and spawns.has(1), "%s has spawns for both players" % preset["name"])
 		for x in range(level.width):

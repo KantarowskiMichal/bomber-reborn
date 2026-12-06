@@ -74,6 +74,10 @@ func _reset_global_state() -> void:
 	get_tree().paused = false
 	GameSettings.reset_to_defaults()
 	GameSettings.custom_level_path = ""
+	# (kept by a reset, like the player's own picks would be)
+	GameSettings.match_levels = []
+	GameSettings.match_wins = GameSettings.DEFAULTS.match_wins
+	GameSettings.match_shuffle = false
 	MatchState.end()
 	Controls.simulate_joypads([])  # no controllers, whatever is plugged in
 	Lobby.reset_to_default()

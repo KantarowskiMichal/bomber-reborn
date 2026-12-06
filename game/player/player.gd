@@ -551,6 +551,11 @@ func _update_smooth_movement(delta: float) -> void:
 		_stop_sliding()
 
 
+## The tile under the player fell away (sudden death): they fall in.
+func fall_if_on_hole() -> bool:
+	return _check_hole()
+
+
 ## Kills the player if they are standing on a hole. Returns true if they fell.
 func _check_hole() -> bool:
 	if not arena.is_hole(grid_pos):

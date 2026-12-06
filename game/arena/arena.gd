@@ -15,6 +15,8 @@ extends Node2D
 
 const LOG_TAG := "Arena"
 const DEFAULT_BOMB_COLOR := Color(0.1, 0.1, 0.1, 1.0)
+## Bombs that fell from the sky (sudden death): no player's color.
+const SKY_BOMB_COLOR := Color(0.85, 0.15, 0.1, 1.0)
 
 ## What currently occupies a grid cell.
 enum CellType {
@@ -350,13 +352,17 @@ func can_bomb_move_to(pos: Vector2i) -> bool:
 # PUBLIC API - BOMBS & POWERUPS
 # =============================================================================
 
-## Places a new bomb. Returns it, or null if the cell is blocked.
-func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB_COLOR) -> Bomb:
+## Places a new bomb (fuse: seconds, -1 = the players' setting). Returns
+## it, or null if the cell is blocked.
+func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB_COLOR,
+		fuse := -1.0, sound := &"bomb_place") -> Bomb:
 	if not can_place_bomb(pos):
 		Log.warn(LOG_TAG, "Cannot place bomb at %s - position blocked" % pos)
 		return null
 
 	var bomb: Bomb = BombScene.instantiate()
+	if fuse > 0.0:
+		bomb.fuse_time = fuse
 	bomb.setup(pos, explosion_range)
 	bomb.set_color(color)
 	bomb.net_id = _next_bomb_id
@@ -365,11 +371,103 @@ func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB
 	add_child(bomb)
 	bombs[pos] = bomb
 	grid[pos.x][pos.y] = CellType.BOMB
-	Audio.play(&"bomb_place")
+	Audio.play(sound)
 	report("bomb", { "id": bomb.net_id, "cell": pos, "range": explosion_range, "color": color,
 		"fuse": bomb.fuse_time })
 	Log.info(LOG_TAG, "Bomb placed at %s (range: %d)" % [pos, explosion_range])
 	return bomb
+
+
+# =============================================================================
+# PUBLIC API - SUDDEN DEATH (see SuddenDeath)
+# =============================================================================
+
+## Somewhere a bomb or missile can fall: open floor (ice and belts too, and
+## where a player stands) - not blocks, holes, power-ups or bombs.
+func is_sky_target(pos: Vector2i) -> bool:
+	return can_place_bomb(pos)
+
+
+## Host: a bomb from the sky lands. It lies there with its own fuse - or, if
+## a bomb is in the way (placed or kicked there since the crosshair showed
+## up), it goes off on impact and sets that one off too.
+func land_sky_bomb(pos: Vector2i, fuse: float, explosion_range: int) -> void:
+	if not is_in_bounds(pos) or is_hole(pos):
+		return
+	if not can_place_bomb(pos) or get_flying_bomb_at(pos):
+		explode_at(pos, explosion_range)
+		return
+	place_bomb(pos, explosion_range, SKY_BOMB_COLOR, fuse, &"bomb_land")
+
+
+## Host: a blast with no bomb behind it (a missile) - spreads like a bomb's,
+## and sets off any bomb it reaches.
+func explode_at(pos: Vector2i, explosion_range: int) -> void:
+	Audio.play_explosion()
+	report("explosion", { "id": 0, "center": pos, "range": explosion_range })
+	_create_explosion(pos, explosion_range)
+
+
+## Can fall away into the void: anything but the outer wall and holes.
+func can_become_void(pos: Vector2i) -> bool:
+	return pos.x > 0 and pos.y > 0 and pos.x < width - 1 and pos.y < height - 1 and not is_hole(pos)
+
+
+## The tile at `pos` falls away into the void (the arena's outer wall
+## stays). Blocks, ice and belts go; a power-up is lost; on the host a bomb
+## there drops in and a player standing there falls.
+func make_void(pos: Vector2i) -> void:
+	if not is_in_bounds(pos) or is_hole(pos):
+		return
+	var was := get_cell_type(pos)
+	_remove_tile_nodes(pos)
+	if powerups.has(pos):
+		var powerup: Powerup = powerups[pos]
+		powerups.erase(pos)
+		if is_instance_valid(powerup):
+			powerup.queue_free()
+	_splatter.clear_cell(pos)
+	_place_hole(pos)
+	_connect_tiles()
+	var crumble := CrumbleEffect.new()
+	crumble.setup(pos, was)
+	add_child(crumble)
+	Audio.play(&"void_crumble")
+	report("void", { "cell": pos })
+	if not authority:
+		return
+	if bombs.has(pos):
+		var bomb: Bomb = bombs[pos]
+		bombs.erase(pos)
+		_drop_bomb_into_hole(bomb, pos)
+	for player in players:
+		if is_instance_valid(player) and player.is_alive and player.grid_pos == pos:
+			player.fall_if_on_hole()
+
+
+## Takes away whatever tile is at `pos` (blocks, ice, belts), leaving floor.
+func _remove_tile_nodes(pos: Vector2i) -> void:
+	if _soft_blocks.has(pos):
+		var block: SoftBlock = _soft_blocks[pos]
+		_soft_blocks.erase(pos)
+		if is_instance_valid(block):
+			block.queue_free()
+	if _connected_tiles.has(pos):
+		var tile: Node2D = _connected_tiles[pos]
+		_connected_tiles.erase(pos)
+		if tile is Conveyor:
+			var arrows := get_node_or_null("ConveyorArrows") as ConveyorArrows
+			if arrows:
+				arrows.conveyors.erase(tile)
+		tile.queue_free()
+	_conveyor_directions.erase(pos)
+	_conveyor_entries.erase(pos)
+	_ice_positions.erase(pos)
+	var corner := Grid.grid_to_world_corner(pos)
+	for child in get_children():
+		if child.scene_file_path == HardBlockScene.resource_path and (child as Node2D).position == corner:
+			child.queue_free()
+	grid[pos.x][pos.y] = CellType.EMPTY
 
 
 ## Sends the bomb at pos sliding in direction (kick power-up).
@@ -865,6 +963,8 @@ func apply_event(kind: String, data: Dictionary) -> void:
 				block.destroy()
 		"powerup":
 			spawn_powerup(data["cell"], data["type"])
+		"void":
+			make_void(data["cell"])
 		"powerup_gone":
 			var powerup: Powerup = powerups.get(data["cell"])
 			if is_instance_valid(powerup):

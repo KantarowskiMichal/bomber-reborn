@@ -11,10 +11,23 @@ const USER_LEVELS_DIR := "user://levels"
 const DEFAULT_LEVEL := "res://levels/classic.json"
 
 ## Built-in levels, shown in the match setup, level browser and editor.
+## Built by tools/generate_levels.py (which also checks they're fair): the
+## 13x11 ones fit 4 players, the 17x13 ones 8.
 const PRESETS: Array[Dictionary] = [
 	{ "name": "Classic", "path": "res://levels/classic.json" },
 	{ "name": "Open Arena", "path": "res://levels/open_arena.json" },
-	{ "name": "Ice Rink", "path": "res://levels/ice_rink.json" },
+	{ "name": "Quarry", "path": "res://levels/quarry.json" },
+	{ "name": "Fortress", "path": "res://levels/fortress.json" },
+	{ "name": "Frost Garden", "path": "res://levels/frost_garden.json" },
+	{ "name": "Crossroads", "path": "res://levels/crossroads.json" },
+	{ "name": "Sinkholes", "path": "res://levels/sinkholes.json" },
+	{ "name": "Moat", "path": "res://levels/moat.json" },
+	{ "name": "Carousel", "path": "res://levels/carousel.json" },
+	{ "name": "Assembly Line", "path": "res://levels/assembly_line.json" },
+	{ "name": "Grand Arena", "path": "res://levels/grand_arena.json" },
+	{ "name": "Grand Carousel", "path": "res://levels/grand_carousel.json" },
+	{ "name": "Archipelago", "path": "res://levels/archipelago.json" },
+	{ "name": "Glacier Rift", "path": "res://levels/glacier_rift.json" },
 ]
 
 

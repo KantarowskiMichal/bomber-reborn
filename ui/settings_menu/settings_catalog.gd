@@ -123,6 +123,30 @@ const MENUS := {
 				{ "key": "curse_speed", "label": "Speed curse speed (tiles/s)", "min": 1.0, "max": 30.0, "step": 0.5, "advanced": true },
 			]},
 		]},
+		{ "tab": "Sudden Death", "sections": [
+			{ "title": "When", "items": [
+				{ "key": "sudden_death_time", "label": "Sudden death after (s, 0 = never)", "min": 0.0, "max": 600.0, "step": 10.0 },
+			]},
+			{ "title": "Scenario chances", "items": [
+				{ "key": "sudden_death_weight_bombs", "label": "Bombs fall from the sky", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
+				{ "key": "sudden_death_weight_missiles", "label": "Missiles rain down", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
+				{ "key": "sudden_death_weight_void", "label": "The arena falls into the void", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
+			]},
+			{ "title": "Bombs and missiles from the sky", "items": [
+				{ "key": "sky_warning_time", "label": "Crosshair warning before each lands (s)", "min": 0.3, "max": 4.0, "step": 0.1 },
+				{ "key": "sky_drop_interval", "label": "Time between drops at first (s)", "min": 0.2, "max": 6.0, "step": 0.1, "advanced": true },
+				{ "key": "sky_drop_speedup", "label": "Drops come faster by (% each drop)", "min": 0.0, "max": 30.0, "step": 1.0, "advanced": true },
+				{ "key": "sky_drop_count", "label": "Bombs per drop at first", "min": 1, "max": 8, "step": 1, "advanced": true },
+				{ "key": "sky_drop_more_every", "label": "One more per drop every (s, 0 = never)", "min": 0.0, "max": 60.0, "step": 1.0, "advanced": true },
+				{ "key": "sky_bomb_fuse", "label": "Falling bomb fuse once landed (s)", "min": 0.3, "max": 6.0, "step": 0.1 },
+				{ "key": "sky_bomb_range", "label": "Falling bomb fire range", "min": 1, "max": 10, "step": 1 },
+				{ "key": "sky_missile_range", "label": "Missile fire range", "min": 1, "max": 10, "step": 1 },
+			]},
+			{ "title": "The void", "items": [
+				{ "key": "void_interval", "label": "Time between tiles falling away at first (s)", "min": 0.1, "max": 5.0, "step": 0.1 },
+				{ "key": "void_speedup", "label": "Tiles fall away faster by (% each tile)", "min": 0.0, "max": 20.0, "step": 0.5, "advanced": true },
+			]},
+		]},
 	],
 }
 

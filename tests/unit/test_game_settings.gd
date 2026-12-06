@@ -73,13 +73,13 @@ func test_reads_legacy_upper_case_keys() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "BOMB_FUSE_TIME", 2.5)
 	cfg.set_value("settings", "STARTING_MAX_BOMBS", 3)
-	cfg.set_value("state", "CUSTOM_LEVEL_PATH", "res://levels/ice_rink.json")
+	cfg.set_value("state", "CUSTOM_LEVEL_PATH", "res://levels/frost_garden.json")
 	cfg.save(TMP_PATH)
 
 	settings.load_settings(TMP_PATH)
 	assert_almost_eq(settings.bomb_fuse_time, 2.5)
 	assert_eq(settings.starting_max_bombs, 3)
-	assert_eq(settings.custom_level_path, "res://levels/ice_rink.json")
+	assert_eq(settings.custom_level_path, "res://levels/frost_garden.json")
 
 
 func test_old_step_time_becomes_speed() -> void:

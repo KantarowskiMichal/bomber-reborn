@@ -77,6 +77,9 @@ var _decision_scheduled := false
 @onready var _disconnect_overlay: DisconnectOverlay = _create_disconnect_overlay()
 
 var _sync: GameSync = null
+## Sudden death (null if off this round), and its clock on screen.
+var _sudden_death: SuddenDeath = null
+var _sudden_death_hud: SuddenDeathHud = null
 var _level: LevelData
 ## Client: already asked the host to play again / move on.
 var _requested := false
@@ -120,6 +123,7 @@ func _ready() -> void:
 	_score_hud.visible = MatchState.active
 	if MatchState.active:
 		_score_hud.refresh(players)
+	_setup_sudden_death()
 
 	_pause_menu.quit_requested.connect(_on_quit_requested)
 	_pause_menu.closed.connect(_keep_paused_while_waiting)
@@ -163,6 +167,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	if _sudden_death_hud:
+		_sudden_death_hud.show_time(_sudden_death.time_left)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -225,6 +231,37 @@ func _round_data_for_clients(party: Array) -> Dictionary:
 	}
 
 
+## Sudden death for this round (not in the Test Arena), with its clock on
+## screen - under the score bar in a match.
+func _setup_sudden_death() -> void:
+	if test_mode or not SuddenDeath.is_enabled():
+		return
+	_sudden_death = SuddenDeath.new()
+	_sudden_death.name = "SuddenDeath"
+	_sudden_death.setup(_arena, not is_client())
+	_arena.add_child(_sudden_death)
+	_sudden_death.started.connect(_on_sudden_death_started)
+	_sudden_death_hud = SuddenDeathHud.new()
+	_sudden_death_hud.name = "SuddenDeathHud"
+	add_child(_sudden_death_hud)
+	_sudden_death_hud.set_top(8.0)
+	_sudden_death_hud.show_time(_sudden_death.time_left)
+	if _score_hud.visible:
+		_place_sudden_death_hud.call_deferred()
+
+
+func _place_sudden_death_hud() -> void:
+	var bar: Control = _score_hud.get_node_or_null("Bar")
+	if bar:
+		_sudden_death_hud.set_top(bar.get_global_rect().end.y + 8.0)
+
+
+func _on_sudden_death_started(scenario: SuddenDeath.Scenario) -> void:
+	_sudden_death_hud.show_started(scenario)
+	if _sync:
+		_sync.send("sudden_death", scenario)
+
+
 ## Host: the round as it is now, for a machine that reconnected: the
 ## level with its broken blocks, power-ups on the ground, bombs, who's out.
 func round_data_for_rejoin() -> Dictionary:
@@ -235,6 +272,8 @@ func round_data_for_rejoin() -> Dictionary:
 			var cell := Vector2i(x, y)
 			if level.get_tile(cell) == LevelData.Tile.SOFT_BLOCK and _arena.get_cell_type(cell) != Arena.CellType.SOFT_BLOCK:
 				level.set_tile(cell, LevelData.Tile.EMPTY)
+			if _arena.is_hole(cell):
+				level.set_tile(cell, LevelData.Tile.HOLE)  # fallen into the void
 	data["level"] = level.to_dict()
 	var bombs: Array = []
 	for child in _arena.get_children():
@@ -246,6 +285,7 @@ func round_data_for_rejoin() -> Dictionary:
 		"out": players.filter(func(p: Player) -> bool: return not p.is_alive).map(func(p: Player) -> int: return p.get_player_id()),
 		"powerups": _arena.powerups.keys().map(func(cell: Vector2i) -> Array: return [cell, _arena.powerups[cell].type]),
 		"bombs": bombs,
+		"sudden_death": [_sudden_death.time_left, _sudden_death.scenario] if _sudden_death else [],
 	}
 	return data
 
@@ -260,6 +300,11 @@ func _apply_rejoin_state(state: Dictionary) -> void:
 		_arena.spawn_powerup(entry[0], entry[1])
 	for bomb: Dictionary in state["bombs"]:
 		_arena.apply_event("bomb", bomb)
+	var sudden: Array = state.get("sudden_death", [])
+	if _sudden_death and not sudden.is_empty():
+		_sudden_death.time_left = sudden[0]
+		if sudden[1] >= 0:
+			_sudden_death.begin(sudden[1])
 
 
 ## Client: the connection to the host dropped - we're trying to get back in.
@@ -342,6 +387,8 @@ func _start_round() -> void:
 	round_started = true
 	for player in players:
 		player.controls_enabled = true
+	if _sudden_death:
+		_sudden_death.start_clock()
 	Audio.play_battle_music()
 	if _sync:
 		_sync.send("go")
@@ -390,6 +437,9 @@ func apply_round_event(kind: String, data: Variant) -> void:
 			_show_host_round_over(data)
 		"freeze":
 			_arena.freeze_round()
+		"sudden_death", "sky_drop", "void_hop":
+			if _sudden_death:
+				_sudden_death.apply_event(kind, data)
 		"waiting":
 			if str(data) == "":
 				if _disconnect_overlay.visible:

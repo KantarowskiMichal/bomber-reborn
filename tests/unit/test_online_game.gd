@@ -290,3 +290,31 @@ func test_a_match_round_reaches_the_client_with_its_score() -> void:
 	assert_true(await _until(func() -> bool: return result.visible))
 	assert_eq(MatchState.get_score(1), 1, "the host's player scored")
 	assert_eq(client_game.round_winners, [client_game.players[0]] as Array[Player])
+
+
+# --- Sudden death ------------------------------------------------------------------
+
+func _holes(arena: Arena) -> Array[Vector2i]:
+	var holes: Array[Vector2i] = []
+	for x in arena.width:
+		for y in arena.height:
+			if arena.is_hole(Vector2i(x, y)):
+				holes.append(Vector2i(x, y))
+	return holes
+
+
+func test_sudden_death_plays_out_the_same_on_the_client() -> void:
+	GameSettings.sudden_death_time = 0.3
+	for key: String in SuddenDeath.SCENARIO_SETTINGS.values():
+		GameSettings.set(key, 0)
+	GameSettings.sudden_death_weight_void = 10
+	GameSettings.void_interval = 0.15
+	assert_true(await _start_round())
+	var client_hud: SuddenDeathHud = client_game.get_node("SuddenDeathHud")
+	assert_true(await _until(client_hud.is_banner_showing), "the client sees it start")
+	assert_true(await _until(func() -> bool: return _holes(_host_arena()).size() >= 3), "tiles fall away on the host")
+	assert_true(await _until(func() -> bool: return _holes(_client_arena()) == _holes(_host_arena())),
+		"the same ones on the client")
+	var bouncer := client_game.get_node("Arena/SuddenDeath").get_children().filter(
+		func(child: Node) -> bool: return child is VoidBouncer)
+	assert_eq(bouncer.size(), 1, "and the bouncing bomb")

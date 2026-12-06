@@ -320,6 +320,61 @@ def explosion_chain(seed):
     return normalize(soft_clip(out, 2.5), 0.95)
 
 
+# --- Sudden death -------------------------------------------------------------
+
+def sudden_death():
+    """An alarm: two rising siren wails over a low drone, then a hit."""
+    dur = 1.6
+    wail = osc(lambda t: 520 + 380 * abs(math.sin(math.pi * t / 0.75)), dur, "saw")
+    wail = lowpass(wail, 2600)
+    wail = shape(wail, lambda t: min(t / 0.03, 1.0) * (1 - t / dur) ** 0.6)
+    drone = env(osc(55, dur, "square", duty=0.3), attack=0.01, decay=0.9)
+    hit = env(osc(sweep(160, 40, 0.3), 0.4, "sine"), attack=0.002, decay=0.12)
+    return normalize(soft_clip(mix((wail, 0, 0.6), (lowpass(drone, 600), 0, 0.35), (hit, 0, 0.9)), 1.4), 0.85)
+
+
+def sky_target():
+    """A crosshair locks on: two quick high pings."""
+    return normalize(mix((tone(1760, 0.07, "sine", decay=0.03), 0), (tone(2350, 0.08, "sine", decay=0.04), 0.07)), 0.35)
+
+
+def sky_whistle():
+    """A bomb dropping out of the sky - a long, falling whistle."""
+    return fall_whistle(2200, 700, 0.6, 61)
+
+
+def missile_whoosh():
+    """A missile screaming in: rising roar of noise with a hard edge."""
+    dur = 0.4
+    roar = bandpass(noise(dur, 71), 400, 4000)
+    roar = shape(roar, lambda t: (t / dur) ** 1.5)
+    scream = osc(sweep(900, 1500, dur), dur, "saw")
+    scream = shape(lowpass(scream, 3000), lambda t: 0.3 * (t / dur) ** 2)
+    return normalize(mix((roar, 0), (scream, 0)), 0.7)
+
+
+def void_hop():
+    """The void's bomb landing and springing off again: a rubbery boing."""
+    boing = osc(sweep(180, 420, 0.25), 0.3, "sine", vibrato=0.04, vib_rate=28)
+    boing = env(boing, attack=0.003, decay=0.12)
+    thud = env(osc(sweep(120, 50, 0.08), 0.1, "sine"), attack=0.001, decay=0.03)
+    return normalize(mix((boing, 0, 0.8), (thud, 0, 0.7)), 0.6)
+
+
+def void_crumble():
+    """A tile breaking away: crunchy rubble falling off into the deep."""
+    rng = random.Random(81)
+    dur = 0.7
+    parts = []
+    for i in range(7):
+        start = rng.uniform(0.0, 0.25)
+        grit = env(bandpass(noise(0.08, 90 + i), 600, 3500), attack=0.001, decay=0.02)
+        parts.append((grit, start, rng.uniform(0.3, 0.7)))
+    fall = shape(lowpass(noise(dur, 99), lambda t: 900 * (1 - t / dur) + 80),
+                 lambda t: min(t / 0.02, 1.0) * (1 - t / dur) ** 2)
+    return normalize(mix((fall, 0, 0.8), *parts), 0.6)
+
+
 # --- Arena -------------------------------------------------------------------
 
 def block_break(seed):
@@ -710,6 +765,12 @@ SFX = {
     "explosion": (explosion, [101, 202, 303]),
     "explosion_chain": (explosion_chain, [404, 505]),
     "block_break": (block_break, [11, 12, 13]),
+    "sudden_death": sudden_death,
+    "sky_target": sky_target,
+    "sky_whistle": sky_whistle,
+    "missile_whoosh": missile_whoosh,
+    "void_hop": void_hop,
+    "void_crumble": void_crumble,
     "powerup_burn": powerup_burn,
     "pickup_extra_bomb": pickup_extra_bomb,
     "pickup_fire_range": pickup_fire_range,
