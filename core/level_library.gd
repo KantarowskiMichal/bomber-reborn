@@ -24,6 +24,7 @@ const PRESETS: Array[Dictionary] = [
 	{ "name": "Moat", "path": "res://levels/moat.json" },
 	{ "name": "Carousel", "path": "res://levels/carousel.json" },
 	{ "name": "Assembly Line", "path": "res://levels/assembly_line.json" },
+	{ "name": "Funhouse", "path": "res://levels/funhouse.json" },
 	{ "name": "Grand Arena", "path": "res://levels/grand_arena.json" },
 	{ "name": "Grand Carousel", "path": "res://levels/grand_carousel.json" },
 	{ "name": "Archipelago", "path": "res://levels/archipelago.json" },

@@ -12,7 +12,9 @@ becomes v at the bottom), so belt loops are drawn on top with loop().
 
     #  wall         s  crate (breaks, may drop a power-up)
     .  floor        o  hole (bottomless)       i  ice
-    ^ v < >  belt pushing that way
+    ^ v < >  belt pushing that way     ↑ ↓ ← →  arrow kicking bombs that way
+    g  sticky goo   w  warp field      A B C D  teleporter pads (each to its twin)
+    L  bomb launcher (shoots bombs dropped in out onto a random tile)
     P  corner spawn, Q  spawn in the middle of the top/bottom edge,
     R  spawn in the middle of the left/right edge (quarter drawings), or
     1-8  numbered spawns (whole maps)
@@ -28,11 +30,12 @@ import sys
 
 LEVEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "levels")
 
-TILE = {".": 0, "#": 1, "s": 2, "o": 3, "i": 4, "^": 5, "v": 6, "<": 7, ">": 8}
+TILE = {".": 0, "#": 1, "s": 2, "o": 3, "i": 4, "^": 5, "v": 6, "<": 7, ">": 8,
+        "↑": 17, "↓": 18, "←": 19, "→": 20, "g": 21, "w": 22, "A": 23, "B": 24, "C": 25, "D": 26, "L": 27}
 SPAWN_BASE = 9  # SPAWN_1
-WALKABLE = set(".i^v<>12345678")
-FLIP_X = {"<": ">", ">": "<"}
-FLIP_Y = {"^": "v", "v": "^"}
+WALKABLE = set(".i^v<>12345678↑↓←→gwABCDL")
+FLIP_X = {"<": ">", ">": "<", "←": "→", "→": "←"}
+FLIP_Y = {"^": "v", "v": "^", "↑": "↓", "↓": "↑"}
 MIN_CRATES = 12
 
 
@@ -168,6 +171,22 @@ LEVELS["Quarry"] = ("quarry", mirror([
     "#sss.#.",
 ]))
 
+# A bit of everything: a warp field in the middle, teleporter pairs across
+# the sides, kick arrows and goo.
+LEVELS["Funhouse"] = ("funhouse", [
+    "#############",
+    "#1.ssgggss.3#",
+    "#.#s#ggg#s#.#",
+    "#ss→.sss.←ss#",
+    "#A#s#www#s#B#",
+    "#sss.www.sss#",
+    "#B#s#www#s#A#",
+    "#ss→.sss.←ss#",
+    "#.#s#ggg#s#.#",
+    "#4.ssgggss.2#",
+    "#############",
+])
+
 # --- For up to 8 players (17 x 13) ----------------------------------------------
 
 # The classic grid, big enough for eight.
@@ -238,6 +257,9 @@ def check(name, rows):
     count = sum(c in "12345678" for r in rows for c in r)
     if count != len(spawns) or sorted(spawns) != list(range(1, count + 1)) or count not in (2, 4, 8):
         problems.append("spawns should be numbered 1..4 or 1..8, got %s" % sorted(spawns))
+    for pad in "ABCD":
+        if sum(r.count(pad) for r in rows) == 1:
+            problems.append("teleporter %s has no twin" % pad)
     crates = sum(r.count("s") for r in rows)
     if crates < MIN_CRATES:
         problems.append("only %d crates (power-ups come from crates)" % crates)
@@ -288,9 +310,9 @@ def to_json(rows):
 
 def from_json(data):
     names = {v: k for k, v in TILE.items()}
-    return ["".join(str(data["tiles"][x][y] - SPAWN_BASE + 1) if data["tiles"][x][y] >= SPAWN_BASE
-                    else names[data["tiles"][x][y]] for x in range(data["width"]))
-            for y in range(data["height"])]
+    for spawn in range(8):
+        names[SPAWN_BASE + spawn] = str(spawn + 1)
+    return ["".join(names[data["tiles"][x][y]] for x in range(data["width"])) for y in range(data["height"])]
 
 
 def write_json(path, data):

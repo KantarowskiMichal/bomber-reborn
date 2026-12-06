@@ -33,6 +33,16 @@ const FUSE_WARNING_COLOR := Color(3.2, 0.7, 0.6)
 ## Throw arc: peak height in pixels, extra size at the peak, spin speed.
 const THROW_ARC_HEIGHT := 30.0
 const THROW_EXTRA_SCALE := 0.35
+## Launcher lobs: how high (px, plus a little per px travelled), how long
+## (s, plus per px travelled), the moment in the hole before it shoots out,
+## and drawn over everything while high up.
+const LOB_HEIGHT := 190.0
+const LOB_HEIGHT_PER_PX := 0.25
+const LOB_TIME := 0.55
+const LOB_TIME_PER_PX := 0.0016
+const LOB_WIND_UP := 0.15
+const LOB_Z := 20
+const NORMAL_Z := 5
 const THROW_SPIN_SPEED := 7.0
 ## Height of the small hop when bouncing off another bomb.
 const BOUNCE_HEIGHT := 12.0
@@ -55,8 +65,19 @@ var replica_target := Vector2.ZERO
 
 ## True while sliding after a kick.
 var is_moving := false
+## The teleporter pad it last arrived on (it doesn't go straight back);
+## (-1, -1) once it has moved on.
+var arrived_at := Vector2i(-1, -1)
+## Counts steps, so a step cut short (turned back, teleported) doesn't
+## still arrive halfway (see move_to_cell).
+var _step_id := 0
+## Debug: tints the tile it counts as being on (see DebugMenu).
+var _cell_marker: CellMarker
 ## True while airborne after a throw.
 var is_flying := false
+## Shot out of a launcher (see lob_to): a high lob at any angle, onto a tile
+## picked in advance - nobody can bat it away mid-air.
+var is_lobbed := false
 
 var _arena: Arena = null
 var _has_exploded := false
@@ -98,10 +119,31 @@ func _ready() -> void:
 	_ring.draw.connect(_draw_ring)
 	_fuse_timer = get_tree().create_timer(fuse_time, false)
 	_fuse_timer.timeout.connect(_on_fuse_expired)
+	# Debug menu: a tint on the tile it counts as being on (like the players').
+	_cell_marker = CellMarker.new()
+	_cell_marker.name = "CellMarker"
+	add_child(_cell_marker)
+	_cell_marker.color = _marker_color(_color)
+	_update_cell_marker()
+
+
+## The debug tint's color: the owner's - or, for a dark bomb (no owner's
+## color), bright orange so it shows on the dark floor.
+static func _marker_color(color: Color) -> Color:
+	return Color(1.0, 0.6, 0.2) if color.get_luminance() < 0.3 else color.lightened(0.35)
+
+
+## The debug tint, if it's on: on grid_pos - where it would go off right
+## now. On a client (which only shows the host's bombs) the nearest tile.
+func _update_cell_marker() -> void:
+	_cell_marker.visible = GameSettings.debug_bomb_cells
+	if _cell_marker.visible:
+		_cell_marker.show_cell(grid_pos if authority else Grid.world_to_grid(position))
 
 
 func _process(delta: float) -> void:
 	_move_time_left = maxf(0.0, _move_time_left - delta)
+	_update_cell_marker()
 	if not authority:
 		position = position.lerp(replica_target, 1.0 - exp(-Player.CATCH_UP_RATE * delta))
 	_animate(delta)
@@ -151,6 +193,8 @@ func set_color(color: Color) -> void:
 	if _glow:
 		_glow.modulate = color
 		_ring.queue_redraw()
+	if _cell_marker:
+		_cell_marker.color = _marker_color(color)
 
 
 func get_color() -> Color:
@@ -186,17 +230,63 @@ func trigger_explosion() -> void:
 
 ## Moves to a new cell over `duration` seconds - instantly in SNAP mode,
 ## animated otherwise.
-func move_to_cell(cell: Vector2i, duration: float) -> void:
-	grid_pos = cell
+## Moves to a neighbouring cell over `duration` seconds (instantly in SNAP
+## mode). It only counts as being there - grid_pos changes, `moved` is
+## emitted, and that's where it would go off - once it's halfway, as it's
+## seen crossing into the tile (like a player in SMOOTH mode). If the tile
+## got taken by then, it turns back instead.
+## first_half: seconds for the first half of the way (to the tile's edge),
+## when it differs from the second (-1: the same speed all the way);
+## stopping: the second half slows to a stop.
+func move_to_cell(cell: Vector2i, duration: float, first_half := -1.0, stopping := false,
+		arena: Arena = null) -> void:
+	if arena:
+		_arena = arena
+	var from := grid_pos
 	_move_time_left = duration
+	_step_id += 1
 	var target := Grid.grid_to_world(cell)
 	if GameSettings.movement_mode == GameSettings.MovementMode.SNAP:
 		position = target
+		_enter_cell(from, cell)
 		return
 	if _tween:
 		_tween.kill()
 	_tween = create_tween()
-	_tween.tween_property(self, "position", target, duration)
+	var halfway := first_half if first_half >= 0.0 else duration * 0.5
+	if first_half < 0.0:
+		_tween.tween_property(self, "position", target, duration)
+	else:
+		_tween.tween_property(self, "position", position.lerp(target, 0.5), first_half)
+		var rest := _tween.tween_property(self, "position", target, duration - first_half)
+		if stopping:
+			rest.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	var step := _step_id
+	get_tree().create_timer(halfway, false).timeout.connect(func() -> void:
+		if step == _step_id and not _has_exploded:
+			_reach_halfway(from, cell, halfway))
+
+
+## Halfway into `cell`: it's there now - or, if the tile got taken
+## meanwhile (a player stepped in, another bomb got there first), it turns
+## back and stops where it was.
+func _reach_halfway(from: Vector2i, cell: Vector2i, halfway: float) -> void:
+	if not is_flying and _arena and not _arena.can_bomb_move_to(cell):
+		_step_id += 1  # the rest of this step is off
+		stop_moving()
+		Audio.play(&"bomb_stop")
+		if _tween:
+			_tween.kill()
+		_tween = create_tween()
+		_tween.tween_property(self, "position", Grid.grid_to_world(from), halfway)
+		_move_time_left = halfway
+		return
+	_enter_cell(from, cell)
+
+
+func _enter_cell(from: Vector2i, cell: Vector2i) -> void:
+	grid_pos = cell
+	moved.emit(from, cell)
 
 
 # =============================================================================
@@ -221,16 +311,101 @@ func _continue_moving() -> void:
 		stop_moving()
 		return
 
+	# Slid into a launcher: in it goes, and up.
+	if is_moving and _arena.is_launcher(grid_pos):
+		stop_moving()
+		_arena.launch_bomb(self, grid_pos)
+		return
+	# An arrow it slides over turns it.
+	var arrow := _arena.get_arrow_direction(grid_pos)
+	if arrow != Vector2i.ZERO:
+		_move_direction = arrow
 	var next_pos := grid_pos + _move_direction
-	if not _arena.can_bomb_move_to(next_pos):
+	# Fully sticky goo holds a bomb in it: it stops there, and can't be
+	# kicked out again.
+	var stuck := _arena.is_sticky(grid_pos) and GameSettings.sticky_bomb_slowdown >= 100.0
+	if stuck or not _arena.can_bomb_move_to(next_pos):
 		if is_moving:
 			Audio.play(&"bomb_stop")  # slid into something
 		stop_moving()
 		return
 
 	is_moving = true
-	_step_to(next_pos, GameSettings.bomb_move_delay)
-	_after(GameSettings.bomb_move_delay, _continue_moving)
+	var came_from := grid_pos
+	# Each half of the step goes at the speed of the tile it's on: into goo
+	# it's slowed only from the goo's edge on (and fully sticky goo brings
+	# it to a stop on the tile).
+	var leaving := _half_step_time(came_from)
+	var entering := _half_step_time(next_pos)
+	var delay := leaving + entering
+	var stopping := _arena.is_sticky(next_pos) and GameSettings.sticky_bomb_slowdown >= 100.0
+	if is_equal_approx(leaving, entering) and not stopping:
+		_step_to(next_pos, delay)
+	else:
+		_step_to(next_pos, delay, leaving, stopping)
+	if _arena.is_sticky(next_pos):
+		_ripple_goo.call_deferred(next_pos)
+	if _arena.is_warp(next_pos) or _arena.get_teleporter_pair(next_pos) >= 0:
+		pass_through_later(next_pos, came_from, _move_direction, delay, _arena)
+	else:
+		_after(delay, _continue_moving)
+
+
+## Seconds for half a step (centre to edge) on `cell`: normal speed, slower
+## in goo - and in fully sticky goo, the time it takes to squelch to a stop.
+func _half_step_time(cell: Vector2i) -> float:
+	var half := GameSettings.bomb_move_delay * 0.5
+	if not _arena.is_sticky(cell):
+		return half
+	var slowdown := GameSettings.sticky_bomb_slowdown / 100.0
+	if slowdown >= 1.0:
+		return half * 3.0
+	return half / maxf(1.0 - slowdown, 0.1)
+
+
+## A ring through the goo where it slides in.
+func _ripple_goo(cell: Vector2i) -> void:
+	if is_instance_valid(_arena):
+		var ripple := GooRipple.new()
+		ripple.setup(Grid.grid_to_world(cell) + Vector2(0, 10), 1.3)
+		_arena.add_child(ripple)
+
+
+## Moving into a warp field or onto a teleporter pad: once it's there (after
+## `delay`), out it comes at the exit - still sliding, if it was.
+func pass_through_later(cell: Vector2i, came_from: Vector2i, direction: Vector2i, delay: float, arena: Arena) -> void:
+	_arena = arena
+	_after(delay, func() -> void:
+		if grid_pos != cell:
+			return
+		var exit := _arena.passage_exit(cell, came_from, direction, true)
+		if exit != Arena.NO_EXIT:
+			if _arena.is_warp(cell):
+				# In at the field's edge, out at the far edge.
+				var half := Vector2(direction) * Grid.TILE_SIZE * 0.5
+				teleport_to(exit, _arena, Grid.grid_to_world(cell) - half, Grid.grid_to_world(exit) - half)
+			else:
+				teleport_to(exit, _arena, position, Grid.grid_to_world(exit))
+		if is_moving:
+			_continue_moving())
+
+
+## Vanishes here and appears at `cell` at once. from / to: where it's seen
+## going in and coming out (arena pixels; see Arena.show_teleport).
+func teleport_to(cell: Vector2i, arena: Arena, from: Vector2, to: Vector2) -> void:
+	if _has_exploded:
+		return
+	_arena = arena
+	if _tween:
+		_tween.kill()
+	var old_pos := grid_pos
+	_step_id += 1  # any step under way is over
+	grid_pos = cell
+	position = Grid.grid_to_world(cell)
+	_move_time_left = 0.0
+	arrived_at = cell
+	_arena.show_teleport(from, to, self)
+	moved.emit(old_pos, cell)
 
 
 # =============================================================================
@@ -270,6 +445,8 @@ func _continue_flying() -> void:
 		return
 
 	var delay := GameSettings.bomb_fly_delay
+	if _arena.is_warp(next_pos) and not _arena.is_warp(grid_pos) and _fly_through_warp(next_pos):
+		return
 	match _arena.get_cell_type(next_pos):
 		Arena.CellType.HARD_BLOCK:
 			_land()
@@ -291,6 +468,23 @@ func _continue_flying() -> void:
 			_step_to(next_pos, delay)
 			_fly_tiles_remaining -= 1
 			_after(delay, _continue_flying)
+
+
+## Flying into a warp field at `entry`: straight through to its far side
+## at once - the field's tiles don't count towards the throw - and on it
+## flies. False if a wall is right behind the field (then it flies in as
+## onto any floor).
+func _fly_through_warp(entry: Vector2i) -> bool:
+	var far := entry
+	while _arena.is_warp(far + _fly_direction):
+		far += _fly_direction
+	var after := far + _fly_direction
+	if not _arena.is_in_bounds(after) or _arena.get_cell_type(after) == Arena.CellType.HARD_BLOCK:
+		return false
+	var half := Vector2(_fly_direction) * Grid.TILE_SIZE * 0.5
+	teleport_to(far, _arena, position + half, Grid.grid_to_world(far) + half)
+	_continue_flying()
+	return true
 
 
 ## Comes down on the current cell. If another bomb is already lying there
@@ -320,10 +514,11 @@ func _land() -> void:
 # PRIVATE
 # =============================================================================
 
-func _step_to(next_pos: Vector2i, duration: float) -> void:
-	var old_pos := grid_pos
-	move_to_cell(next_pos, duration)
-	moved.emit(old_pos, next_pos)
+func _step_to(next_pos: Vector2i, duration: float, first_half := -1.0, stopping := false) -> void:
+	if _has_exploded:
+		return  # gone: it mustn't put itself back on the grid
+	arrived_at = Vector2i(-1, -1)
+	move_to_cell(next_pos, duration, first_half, stopping)
 
 
 # =============================================================================
@@ -339,7 +534,8 @@ func _animate(delta: float) -> void:
 	_pulse_phase = fmod(_pulse_phase + TAU * rate * delta, TAU)
 	var beat := 0.5 + 0.5 * sin(_pulse_phase)
 	var amount := lerpf(0.06, 0.16, progress) if fuse_animated else PULSE_AMOUNT
-	var lift := _height / THROW_ARC_HEIGHT
+	# Bigger as it rises (seen from above) - up to a point, for high lobs.
+	var lift := minf(_height / THROW_ARC_HEIGHT, 2.5)
 
 	_visual.scale = _squash * (1.0 + amount * beat) * (1.0 + THROW_EXTRA_SCALE * lift)
 	_visual.position.y = -_height
@@ -399,11 +595,68 @@ func _is_other_bomb_at(cell: Vector2i) -> bool:
 	return _arena.has_bomb_at(cell) and _arena.bombs[cell] != self
 
 
+# =============================================================================
+# LAUNCHERS (a high lob onto a picked tile)
+# =============================================================================
+
+## Dropped into a launcher: a moment in the hole, then up in a high lob -
+## straight there at whatever angle - onto `target`. The fuse keeps ticking:
+## if it runs out up there, it goes off on impact (see Arena.on_bomb_lob_landed).
+func lob_to(target: Vector2i, arena: Arena) -> void:
+	_arena = arena
+	stop_moving()
+	_flight_id += 1  # any throw under way is over
+	_step_id += 1
+	is_flying = true
+	is_lobbed = true
+	if _tween:
+		_tween.kill()
+	# Sinks into the hole...
+	var dip := create_tween()
+	dip.tween_property(self, "_squash", Vector2(0.7, 0.7), LOB_WIND_UP * 0.7)
+	dip.tween_property(self, "_squash", Vector2(0.85, 1.25), LOB_WIND_UP * 0.3)
+	_after(LOB_WIND_UP, func() -> void:
+		# ...and shoots out.
+		var from := position
+		var to := Grid.grid_to_world(target)
+		var distance := from.distance_to(to)
+		var duration := LOB_TIME + distance * LOB_TIME_PER_PX
+		z_index = LOB_Z
+		_squash = Vector2.ONE
+		_tween = create_tween()
+		_tween.tween_property(self, "position", to, duration)
+		_play_arc(LOB_HEIGHT + distance * LOB_HEIGHT_PER_PX, duration)
+		_after(duration, _land_lob.bind(target)))
+
+
+func _land_lob(target: Vector2i) -> void:
+	is_flying = false
+	is_lobbed = false
+	z_index = NORMAL_Z
+	grid_pos = target  # (the arena puts it on the grid - see Arena.on_bomb_lob_landed)
+	position = Grid.grid_to_world(target)
+	_play_landing()
+	if _arena:
+		_arena.on_bomb_lob_landed(self, target)
+
+
+## Its fuse ran out in the air: it goes off as it lands.
+func explodes_on_landing() -> bool:
+	return _explode_on_landing
+
+
+## Calls back after `seconds` - unless it went off meanwhile (its fuse can run
+## out in the same frame, before it's freed).
 func _after(seconds: float, callback: Callable) -> void:
 	var flight := _flight_id
 	get_tree().create_timer(seconds, false).timeout.connect(func() -> void:
-		if flight == _flight_id:
+		if flight == _flight_id and not _has_exploded:
 			callback.call())
+
+
+## True once it has gone off (it's freed at the end of the frame).
+func has_exploded() -> bool:
+	return _has_exploded
 
 
 func _on_fuse_expired() -> void:

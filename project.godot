@@ -31,6 +31,7 @@ Net="*res://autoload/net.gd"
 Lobby="*res://autoload/lobby.gd"
 Audio="*res://autoload/audio.gd"
 Graphics="*res://autoload/graphics.gd"
+DebugMenu="*res://autoload/debug_menu.gd"
 
 [display]
 

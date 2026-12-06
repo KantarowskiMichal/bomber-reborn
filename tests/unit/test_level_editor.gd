@@ -85,3 +85,16 @@ func test_game_runs_an_even_sized_level() -> void:
 	var arena: Arena = game.get_node("Arena")
 	assert_eq(Vector2i(arena.width, arena.height), Vector2i(14, 12))
 	assert_eq(game.players[1].grid_pos, Vector2i(12, 10))
+
+
+func test_the_editor_fits_a_720_high_screen() -> void:
+	var viewport: SubViewport = add_temp(SubViewport.new())
+	viewport.size = Vector2i(1280, 720)  # the game's base size
+	var editor: Control = load("res://ui/level_editor/level_editor.tscn").instantiate()
+	viewport.add_child(editor)
+	for i in 3:
+		await get_tree().process_frame
+	var footer: Control = editor.get_node("Margin/Layout/Footer")
+	assert_true(footer.get_global_rect().end.y <= 720.0, "the bottom row is on screen: %s" % footer.get_global_rect())
+	var size_buttons: Control = editor.get_node("Margin/Layout/Main/Sidebar/Content/SizeButtons")
+	assert_true(size_buttons.get_global_rect().end.y <= 720.0, "and the size buttons")

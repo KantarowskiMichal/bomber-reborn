@@ -180,7 +180,7 @@ func _build_palette() -> void:
 		var info: Dictionary = LevelCanvas.TILE_INFO[tile]
 		var button := Button.new()
 		button.text = info["label"]
-		button.add_theme_font_size_override("font_size", 14)
+		button.add_theme_font_size_override("font_size", 13)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.add_theme_color_override("font_color", LevelCanvas.contrast_color(info["color"]))
 		button.add_theme_color_override("font_hover_color", LevelCanvas.contrast_color(info["color"]))
@@ -205,7 +205,7 @@ func _tile_style(color: Color, selected: bool) -> StyleBoxFlat:
 	style.set_corner_radius_all(6)
 	style.set_border_width_all(3 if selected else 1)
 	style.border_color = Color(1, 0.69, 0.35) if selected else color.darkened(0.3)
-	style.set_content_margin_all(6)
+	style.set_content_margin_all(4)
 	return style
 
 

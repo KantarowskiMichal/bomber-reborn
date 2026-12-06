@@ -54,6 +54,8 @@ const DEFAULTS := {
 	"speed_powerup_bonus": 1.0,
 	"curse_speed": 10.0,
 	"conveyor_player_push": 1.5,
+	"sticky_slowdown": 50.0,
+	"sticky_bomb_slowdown": 50.0,
 	# Display
 	"show_player_hud": true,
 	"player_hud_position": HudPosition.ABOVE_PLAYER,
@@ -104,6 +106,9 @@ const DEFAULTS := {
 	"match_levels": [],
 	"match_wins": 5,
 	"match_shuffle": false,
+	# Debug menu (F3, see DebugMenu)
+	"debug_bomb_cells": false,
+	"debug_invincible": false,
 	# Audio, in percent
 	"master_volume": 80,
 	"music_volume": 60,
@@ -122,7 +127,8 @@ const DEFAULTS := {
 ## Kept by reset_to_defaults(): choices and personal preferences rather
 ## than gameplay tuning.
 const KEPT_ON_RESET: Array[String] = ["custom_level_path", "master_volume", "music_volume", "sfx_volume",
-	"show_advanced_settings", "online_address", "online_port", "match_levels", "match_wins", "match_shuffle"]
+	"show_advanced_settings", "online_address", "online_port", "match_levels", "match_wins", "match_shuffle",
+	"debug_bomb_cells", "debug_invincible"]
 
 var movement_mode: MovementMode = DEFAULTS.movement_mode
 ## Diameter of the player's circular hitbox, in pixels.
@@ -162,6 +168,10 @@ var curse_speed: float = DEFAULTS.curse_speed
 ## per second. Added to the player's own movement, so walking against the
 ## belt is slower, walking with it is faster and standing still drifts.
 var conveyor_player_push: float = DEFAULTS.conveyor_player_push
+## Sticky goo slows players down by this many percent.
+var sticky_slowdown: float = DEFAULTS.sticky_slowdown
+## ...and kicked bombs sliding through it (100 = they stop in it).
+var sticky_bomb_slowdown: float = DEFAULTS.sticky_bomb_slowdown
 
 ## Show the small HUD above each player (bombs, reload, curse, step cooldown).
 ## Local games show everyone's; online games will get a choice between
@@ -192,6 +202,12 @@ var custom_level_path: String = DEFAULTS.custom_level_path
 var match_levels: Array = DEFAULTS.match_levels.duplicate()
 var match_wins: int = DEFAULTS.match_wins
 var match_shuffle: bool = DEFAULTS.match_shuffle
+## Debug menu: tint the tile each bomb counts as being on (where it would
+## go off right now).
+var debug_bomb_cells: bool = DEFAULTS.debug_bomb_cells
+## Debug menu: players can't die - fire doesn't kill them, they don't fall
+## into holes (or the void).
+var debug_invincible: bool = DEFAULTS.debug_invincible
 
 ## Death animations for players killed by an explosion: each one's chance is
 ## its weight divided by the sum of all of them (all 0 = always dust).

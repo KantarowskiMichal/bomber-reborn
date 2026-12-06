@@ -159,7 +159,7 @@ static func _reason(peer: int) -> String:
 ## An event from the host (see NetSession.game_listener).
 func on_event(kind: String, data: Variant) -> void:
 	match kind:
-		"bomb", "explosion", "bomb_fell", "block", "powerup", "powerup_gone", "death", "corpse_hit", "void":
+		"bomb", "explosion", "bomb_fell", "block", "powerup", "powerup_gone", "death", "corpse_hit", "void", "teleport", "launch":
 			_arena.apply_event(kind, data)
 		_:
 			game.apply_round_event(kind, data)

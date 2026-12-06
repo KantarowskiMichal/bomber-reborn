@@ -75,6 +75,10 @@ const MENUS := {
 				{ "key": "starting_has_kick", "label": "Start with kick" },
 				{ "key": "starting_has_throw", "label": "Start with throw" },
 			]},
+			{ "title": "Floor tiles", "items": [
+				{ "key": "sticky_slowdown", "label": "Sticky goo slows players by (%)", "min": 0.0, "max": 90.0, "step": 5.0 },
+				{ "key": "sticky_bomb_slowdown", "label": "Sticky goo slows kicked bombs by (%, 100 = stops them)", "min": 0.0, "max": 100.0, "step": 5.0 },
+			]},
 			{ "title": "Conveyors", "items": [
 				{ "key": "conveyor_move_interval", "label": "Conveyor step time for bombs (s)", "min": 0.05, "max": 1.0, "step": 0.05, "advanced": true },
 				{ "key": "conveyor_player_push", "label": "Conveyor push on players and bodies (tiles/s)", "min": 0.0, "max": 5.0, "step": 0.25, "advanced": true },
@@ -153,7 +157,7 @@ const MENUS := {
 ## GameSettings values that are in neither menu: choices made elsewhere, or
 ## the menus' own state.
 const NOT_IN_MENUS: Array[String] = ["custom_level_path", "show_advanced_settings", "online_address", "online_port",
-	"match_levels", "match_wins", "match_shuffle"]
+	"match_levels", "match_wins", "match_shuffle", "debug_bomb_cells", "debug_invincible"]
 
 
 ## A dropdown's choices as [[setting value, label], ...]: its "options"

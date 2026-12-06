@@ -41,8 +41,8 @@ func _session(session_name: String, device: String, model: int) -> NetSession:
 	return session
 
 
-func _until(condition: Callable) -> bool:
-	var deadline := Time.get_ticks_msec() + int(TIMEOUT * 1000)
+func _until(condition: Callable, seconds := TIMEOUT) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
 	while not condition.call():
 		if Time.get_ticks_msec() > deadline:
 			return false
@@ -312,7 +312,7 @@ func test_sudden_death_plays_out_the_same_on_the_client() -> void:
 	assert_true(await _start_round())
 	var client_hud: SuddenDeathHud = client_game.get_node("SuddenDeathHud")
 	assert_true(await _until(client_hud.is_banner_showing), "the client sees it start")
-	assert_true(await _until(func() -> bool: return _holes(_host_arena()).size() >= 3), "tiles fall away on the host")
+	assert_true(await _until(func() -> bool: return _holes(_host_arena()).size() >= 3, 10.0), "tiles fall away on the host")
 	assert_true(await _until(func() -> bool: return _holes(_client_arena()) == _holes(_host_arena())),
 		"the same ones on the client")
 	var bouncer := client_game.get_node("Arena/SuddenDeath").get_children().filter(

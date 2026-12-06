@@ -28,10 +28,34 @@ enum Tile {
 	SPAWN_6 = 14,
 	SPAWN_7 = 15,
 	SPAWN_8 = 16,
+	## A bomb on it is kicked the way it points.
+	ARROW_UP = 17,
+	ARROW_DOWN = 18,
+	ARROW_LEFT = 19,
+	ARROW_RIGHT = 20,
+	## Slows players down.
+	STICKY = 21,
+	## Walk in, come straight out the other side of the field.
+	WARP = 22,
+	## Teleporter pads: each takes you to its twin of the same color.
+	TELEPORTER_1 = 23,
+	TELEPORTER_2 = 24,
+	TELEPORTER_3 = 25,
+	TELEPORTER_4 = 26,
+	## A hole that shoots a bomb dropped in it out onto a random tile.
+	LAUNCHER = 27,
 }
 
 const DEFAULT_WIDTH := 13
 const DEFAULT_HEIGHT := 11
+
+## Arrow tile -> direction it kicks bombs.
+const ARROW_DIRECTIONS := {
+	Tile.ARROW_UP: Vector2i.UP,
+	Tile.ARROW_DOWN: Vector2i.DOWN,
+	Tile.ARROW_LEFT: Vector2i.LEFT,
+	Tile.ARROW_RIGHT: Vector2i.RIGHT,
+}
 
 ## Conveyor tile -> direction it pushes bombs.
 const CONVEYOR_DIRECTIONS := {
@@ -122,6 +146,19 @@ static func is_spawn(tile: int) -> bool:
 
 static func is_conveyor(tile: int) -> bool:
 	return CONVEYOR_DIRECTIONS.has(tile)
+
+
+static func is_arrow(tile: int) -> bool:
+	return ARROW_DIRECTIONS.has(tile)
+
+
+static func is_teleporter(tile: int) -> bool:
+	return tile >= Tile.TELEPORTER_1 and tile <= Tile.TELEPORTER_4
+
+
+## Which teleporter pair (0..3) a teleporter tile belongs to.
+static func teleporter_pair(tile: int) -> int:
+	return tile - Tile.TELEPORTER_1
 
 
 ## Zero-based player index for a spawn tile (SPAWN_1 -> 0).

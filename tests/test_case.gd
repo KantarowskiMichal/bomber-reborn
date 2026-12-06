@@ -42,6 +42,12 @@ static func level_from_rows(rows: Array[String]) -> LevelData:
 		"3": LevelData.Tile.SPAWN_3, "4": LevelData.Tile.SPAWN_4,
 		"5": LevelData.Tile.SPAWN_5, "6": LevelData.Tile.SPAWN_6,
 		"7": LevelData.Tile.SPAWN_7, "8": LevelData.Tile.SPAWN_8,
+		"↑": LevelData.Tile.ARROW_UP, "↓": LevelData.Tile.ARROW_DOWN,
+		"←": LevelData.Tile.ARROW_LEFT, "→": LevelData.Tile.ARROW_RIGHT,
+		"g": LevelData.Tile.STICKY, "w": LevelData.Tile.WARP,
+		"A": LevelData.Tile.TELEPORTER_1, "B": LevelData.Tile.TELEPORTER_2,
+		"C": LevelData.Tile.TELEPORTER_3, "D": LevelData.Tile.TELEPORTER_4,
+		"L": LevelData.Tile.LAUNCHER,
 	}
 	var level := LevelData.new(rows[0].length(), rows.size())
 	for y in range(rows.size()):

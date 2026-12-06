@@ -182,7 +182,7 @@ func test_deflect_has_its_own_sound() -> void:
 	var arena: Arena = setup[0]
 	arena.place_bomb(Vector2i(0, 0), 1)
 	arena.throw_bomb(Vector2i(0, 0), Vector2i.RIGHT)
-	await get_tree().process_frame
+	await wait_seconds(GameSettings.bomb_fly_delay * 0.5 + 0.02)  # over the player's tile
 	_heard.clear()
 	assert_true(arena.deflect_bomb(Vector2i(1, 0), Vector2i.DOWN))
 	assert_has(_heard, &"bomb_deflect")

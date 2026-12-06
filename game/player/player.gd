@@ -113,6 +113,13 @@ var _passable_bombs: Array[Bomb] = []
 
 var is_sliding := false
 var _slide_direction := Vector2i.ZERO
+## The teleporter pad we last came out on (we don't go straight back);
+## (-1, -1) once we've moved on.
+var _arrived_at := Vector2i(-1, -1)
+## Goo ripples: how far we've waded since the last one, and from where.
+const GOO_RIPPLE_EVERY := 18.0
+var _goo_travel := 0.0
+var _last_goo_position := Vector2.ZERO
 
 ## Movement cooldown remaining.
 var _move_timer := 0.0
@@ -150,6 +157,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not is_alive:
 		return
+	_ripple_goo()
 	if replicated:
 		_follow_host(delta)
 		return
@@ -363,9 +371,11 @@ func use_bomb_action() -> void:
 ## Movement speed in tiles per second: base speed plus SPEED power-ups, or
 ## the fixed curse speed while the speed curse is active.
 func get_speed() -> float:
-	if active_curse == CurseType.SPEED:
-		return GameSettings.curse_speed
-	return GameSettings.player_speed + speed_bonus
+	var speed := GameSettings.curse_speed if active_curse == CurseType.SPEED \
+		else GameSettings.player_speed + speed_bonus
+	if arena and arena.is_sticky(grid_pos):
+		speed *= 1.0 - GameSettings.sticky_slowdown / 100.0  # wading through goo
+	return maxf(speed, 0.1)
 
 
 ## Seconds per tile (the wait between grid steps), including ice sliding.
@@ -519,7 +529,12 @@ func _next_grid_direction(held: Vector2) -> Vector2i:
 
 
 ## Holes kill, ice starts (or continues) a slide, anything else stops it.
+## A warp or teleporter sends us on first (and the tile we come out on
+## counts instead).
 func _check_tile_effects(move_direction: Vector2i) -> void:
+	if _check_passage(grid_pos - move_direction, move_direction):
+		if GameSettings.movement_mode != GameSettings.MovementMode.FREE:
+			position = Grid.grid_to_world(grid_pos)
 	if _check_hole():
 		return
 
@@ -551,6 +566,20 @@ func _update_smooth_movement(delta: float) -> void:
 		_stop_sliding()
 
 
+## Wading through sticky goo: a ring spreads every little way we go.
+func _ripple_goo() -> void:
+	if arena and arena.is_sticky(Grid.world_to_grid(position)):
+		_goo_travel += position.distance_to(_last_goo_position)
+		if _goo_travel >= GOO_RIPPLE_EVERY:
+			_goo_travel = 0.0
+			var ripple := GooRipple.new()
+			ripple.setup(position + Vector2(0, 14))
+			arena.add_child(ripple)
+	else:
+		_goo_travel = GOO_RIPPLE_EVERY  # a ripple as soon as we step in
+	_last_goo_position = position
+
+
 ## The tile under the player fell away (sudden death): they fall in.
 func fall_if_on_hole() -> bool:
 	return _check_hole()
@@ -558,8 +587,8 @@ func fall_if_on_hole() -> bool:
 
 ## Kills the player if they are standing on a hole. Returns true if they fell.
 func _check_hole() -> bool:
-	if not arena.is_hole(grid_pos):
-		return false
+	if not arena.is_hole(grid_pos) or GameSettings.debug_invincible:
+		return false  # (debug menu: invincible players walk over holes)
 	Log.info(_tag(), "Fell into hole at %s" % grid_pos)
 	kill(true)  # out of the game right away; the fall is only an animation
 	arena.add_effect(FallEffect.for_player(self, grid_pos))
@@ -618,8 +647,53 @@ func _move_axis(motion: Vector2) -> void:
 func _update_free_cell() -> void:
 	var cell := Grid.world_to_grid(position)
 	if cell != grid_pos and (arena.is_tile_walkable(cell) or _has_passable_bomb_at(cell)):
+		var came_from := grid_pos
 		grid_pos = cell
+		if arena.is_warp(cell) and not arena.is_warp(came_from):
+			_warp_freely(came_from)
+		elif _check_passage(came_from, cell - came_from):
+			position = Grid.grid_to_world(grid_pos)
 		_check_hole()
+
+
+## Free movement into a warp field: straight through along the way we're
+## actually moving - at an angle too - out where that line leaves the field
+## (Arena.warp_exit_point). Speed and direction carry on.
+func _warp_freely(came_from: Vector2i) -> void:
+	var direction := velocity if velocity.length() > 1.0 else Vector2(grid_pos - came_from)
+	var exit := arena.warp_exit_point(position, direction, _hitbox_radius() + 1.0)
+	if exit == Vector2.INF:
+		return  # no way out: just floor to stand on
+	var entry := position  # where we crossed into the field
+	position = exit
+	grid_pos = Grid.world_to_grid(exit)
+	position = _clamp_to_walls(position)
+	_push_out_of_corners()
+	arena.show_teleport(entry, exit, self)
+
+
+## Just stepped into grid_pos from `came_from`: a warp field or teleporter
+## pad sends us on (see Arena.passage_exit). Returns true if it did -
+## grid_pos is then where we came out.
+func _check_passage(came_from: Vector2i, direction: Vector2i) -> bool:
+	if grid_pos != _arrived_at:
+		_arrived_at = Vector2i(-1, -1)  # moved on from the pad we came out on
+	else:
+		return false
+	var step := direction.clampi(-1, 1)
+	var exit := arena.passage_exit(grid_pos, came_from, step, false)
+	if exit == Arena.NO_EXIT:
+		return false
+	# Seen going in where we are (free movement) or at the field's edge, and
+	# coming out at its far edge - or on the pads themselves.
+	var half := Vector2(step) * Grid.TILE_SIZE * 0.5 if arena.is_warp(grid_pos) else Vector2.ZERO
+	var from := position if GameSettings.movement_mode == GameSettings.MovementMode.FREE \
+		else Grid.grid_to_world(grid_pos) - half
+	grid_pos = exit
+	arena.show_teleport(from, Grid.grid_to_world(exit) - half, self)
+	if arena.get_teleporter_pair(exit) >= 0:
+		_arrived_at = exit
+	return true
 
 
 ## True if a wall-like tile (not a bomb) blocks the cell. Bombs are handled

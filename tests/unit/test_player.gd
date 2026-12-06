@@ -109,6 +109,7 @@ func test_kick_pushes_bomb_instead_of_moving() -> void:
 	player.has_kick = true
 	assert_true(player.try_move(Vector2i.RIGHT))
 	assert_eq(player.grid_pos, Vector2i(0, 0), "player stays put")
+	await wait_seconds(GameSettings.bomb_move_delay * 0.5 + 0.02)
 	assert_true(arena.has_bomb_at(Vector2i(2, 0)))
 
 
@@ -167,6 +168,8 @@ func test_deflect_bomb_flying_over_player() -> void:
 	GameSettings.bomb_throw_distance = 3
 	arena.place_bomb(Vector2i(0, 0), 1)
 	arena.throw_bomb(Vector2i(0, 0), Vector2i.RIGHT)
+	assert_null(arena.get_flying_bomb_at(Vector2i(1, 0)), "not over the player's tile yet")
+	await wait_seconds(GameSettings.bomb_fly_delay * 0.5 + 0.01)
 	var bomb := arena.get_flying_bomb_at(Vector2i(1, 0))
 	assert_not_null(bomb, "bomb is over the player's tile")
 	player.has_throw = true
@@ -182,7 +185,9 @@ func test_no_deflect_without_throw() -> void:
 	GameSettings.bomb_fly_delay = 0.05
 	arena.place_bomb(Vector2i(0, 0), 1)
 	arena.throw_bomb(Vector2i(0, 0), Vector2i.RIGHT)
+	await wait_seconds(GameSettings.bomb_fly_delay * 0.5 + 0.01)
 	var bomb := arena.get_flying_bomb_at(Vector2i(1, 0))
+	assert_not_null(bomb, "over the player's tile")
 	player.facing_direction = Vector2i.DOWN
 	player.use_bomb_action()
 	await wait_seconds(0.4)

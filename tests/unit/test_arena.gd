@@ -186,6 +186,8 @@ func test_kicked_bomb_slides_to_next_tile() -> void:
 	_build(["#.....#"])
 	arena.place_bomb(Vector2i(1, 0), 1)
 	arena.kick_bomb(Vector2i(1, 0), Vector2i.RIGHT)
+	assert_true(arena.has_bomb_at(Vector2i(1, 0)), "still on its tile until it's halfway across")
+	await wait_seconds(GameSettings.bomb_move_delay * 0.5 + 0.02)
 	assert_false(arena.has_bomb_at(Vector2i(1, 0)))
 	assert_true(arena.has_bomb_at(Vector2i(2, 0)))
 	assert_eq(arena.get_cell_type(Vector2i(1, 0)), Arena.CellType.EMPTY)
@@ -207,7 +209,8 @@ func test_kicked_bomb_falls_into_hole() -> void:
 	_build(["#.o..#"])
 	var bomb := arena.place_bomb(Vector2i(1, 0), 1)
 	arena.kick_bomb(Vector2i(1, 0), Vector2i.RIGHT)
-	assert_true(bomb.is_queued_for_deletion())
+	await wait_seconds(GameSettings.bomb_move_delay * 0.5 + 0.02)  # over the edge
+	assert_true(not is_instance_valid(bomb) or bomb.is_queued_for_deletion())
 	assert_true(arena.bombs.is_empty())
 
 
@@ -230,6 +233,8 @@ func test_deflected_bomb_flies_full_distance_from_new_tile() -> void:
 	GameSettings.bomb_throw_distance = 3
 	_build(["#......", "#......", "#......", "#......"])
 	var bomb := _throw_from(Vector2i(1, 0), Vector2i.RIGHT)
+	assert_eq(bomb.grid_pos, Vector2i(1, 0), "over its own tile until halfway to the next")
+	await wait_seconds(GameSettings.bomb_fly_delay * 0.5 + 0.01)
 	assert_eq(bomb.grid_pos, Vector2i(2, 0))
 	assert_false(arena.deflect_bomb(Vector2i(3, 0), Vector2i.DOWN), "no bomb over that tile")
 	assert_true(arena.deflect_bomb(Vector2i(2, 0), Vector2i.DOWN))
@@ -251,6 +256,7 @@ func test_conveyor_pushes_bomb() -> void:
 	_build([">.."])
 	var bomb := arena.place_bomb(Vector2i(0, 0), 1)
 	arena._process(GameSettings.conveyor_move_interval)
+	await wait_seconds(GameSettings.conveyor_move_interval * 0.5 + 0.02)
 	assert_eq(bomb.grid_pos, Vector2i(1, 0))
 	assert_true(arena.has_bomb_at(Vector2i(1, 0)))
 	assert_eq(arena.get_conveyor_direction(Vector2i(0, 0)), Vector2i.RIGHT, "conveyor remembered")
@@ -320,13 +326,19 @@ func test_powerup_collected_by_cell() -> void:
 
 func test_conveyor_pushes_one_tile_per_interval() -> void:
 	_build([">>>>."])
+	GameSettings.conveyor_move_interval = 0.4
 	var bomb := arena.place_bomb(Vector2i(0, 0), 1)
+	arena.set_process(false)  # pushes only when we say
 	arena._process_conveyors()
-	assert_eq(bomb.grid_pos, Vector2i(1, 0), "a resting bomb is pushed right away")
+	assert_false(bomb.is_settled(), "a resting bomb is pushed right away")
+	await wait_seconds(0.25)
+	assert_eq(bomb.grid_pos, Vector2i(1, 0), "on the next tile once halfway")
 	arena._process_conveyors()
+	await wait_seconds(0.1)
 	assert_eq(bomb.grid_pos, Vector2i(1, 0), "waits until that move is finished")
-	bomb._process(GameSettings.conveyor_move_interval)
+	await wait_seconds(0.1)
 	arena._process_conveyors()
+	await wait_seconds(0.25)
 	assert_eq(bomb.grid_pos, Vector2i(2, 0))
 
 
@@ -334,7 +346,7 @@ func test_kicked_bomb_continues_on_conveyor_without_pause() -> void:
 	_build(["..v", "...", "..."])
 	var bomb := arena.place_bomb(Vector2i(1, 0), 1)
 	arena.kick_bomb(Vector2i(1, 0), Vector2i.RIGHT)
-	await wait_seconds(GameSettings.bomb_move_delay + 0.05)
+	await wait_seconds(GameSettings.bomb_move_delay + GameSettings.conveyor_move_interval * 0.5 + 0.05)
 	assert_eq(bomb.grid_pos, Vector2i(2, 1),
 		"pushed down as soon as it arrived, not on a shared conveyor tick")
 
@@ -631,8 +643,8 @@ func test_kicked_bomb_fall_is_animated() -> void:
 	_build([".o"])
 	var bomb := arena.place_bomb(Vector2i(0, 0), 1)
 	arena.kick_bomb(Vector2i(0, 0), Vector2i.RIGHT)
-	await get_tree().process_frame
-	assert_true(arena.bombs.is_empty(), "out of the game immediately")
+	await wait_seconds(0.03)  # over the edge
+	assert_true(arena.bombs.is_empty(), "out of the game as it goes over the edge")
 	assert_false(is_instance_valid(bomb) and not bomb.is_queued_for_deletion())
 	assert_eq(arena.get_effect_count(), 1)
 
@@ -654,3 +666,47 @@ func test_effects_are_drawn_after_hole_tiles() -> void:
 	for child in arena.get_children():
 		if child.scene_file_path == "res://game/tiles/hole.tscn":
 			assert_true(child.get_index() < arena._effects.get_index())
+
+
+# --- Regressions -----------------------------------------------------------------------
+
+## The fuse runs out in the same frame as the bomb's next sliding step: it
+## goes off, then the step comes - it must not put itself back on the grid.
+func test_a_bomb_going_off_mid_slide_leaves_the_grid() -> void:
+	_build(["#######", "#.....#", "#######"])
+	var bomb := arena.place_bomb(Vector2i(1, 1), 1)
+	arena.kick_bomb(Vector2i(1, 1), Vector2i.RIGHT)
+	bomb._explode()
+	bomb._continue_moving()  # the step's timer, in the same frame
+	await get_tree().process_frame
+	for pos: Vector2i in arena.bombs:
+		assert_true(is_instance_valid(arena.bombs[pos]), "a gone bomb left at %s" % pos)
+
+
+# --- Bombs are where they're seen -------------------------------------------------------
+
+func test_a_bomb_going_off_early_in_a_step_explodes_where_it_still_is() -> void:
+	GameSettings.movement_mode = GameSettings.MovementMode.SMOOTH
+	GameSettings.bomb_move_delay = 0.4
+	_build(["#######", "#.....#", "#######"])
+	var bomb := arena.place_bomb(Vector2i(1, 1), 1)
+	arena.kick_bomb(Vector2i(1, 1), Vector2i.RIGHT)
+	await wait_seconds(0.1)  # a quarter of the way to the next tile
+	bomb.trigger_explosion()
+	assert_true(arena.is_burning(Vector2i(1, 1)), "goes off on the tile it's seen on")
+	assert_false(arena.is_burning(Vector2i(3, 1)), "not a tile ahead")
+
+
+func test_a_bomb_turns_back_if_its_tile_is_taken_halfway() -> void:
+	GameSettings.movement_mode = GameSettings.MovementMode.SMOOTH
+	GameSettings.bomb_move_delay = 0.4
+	_build(["#######", "#.....#", "#######"])
+	var bomb := arena.place_bomb(Vector2i(1, 1), 1)
+	arena.kick_bomb(Vector2i(1, 1), Vector2i.RIGHT)
+	await wait_seconds(0.05)
+	_player_at(Vector2i(2, 1))  # someone steps in ahead of it
+	await wait_seconds(0.6)
+	assert_eq(bomb.grid_pos, Vector2i(1, 1), "turned back")
+	assert_eq(bomb.position, Grid.grid_to_world(Vector2i(1, 1)), "and is back on its tile")
+	assert_false(bomb.is_moving)
+	assert_eq(arena.bombs.get(Vector2i(1, 1)), bomb)

@@ -375,6 +375,25 @@ def void_crumble():
     return normalize(mix((fall, 0, 0.8), *parts), 0.6)
 
 
+def bomb_launch():
+    """A launcher firing: a deep thump and a rushing whoosh upwards."""
+    thump = env(osc(sweep(110, 40, 0.18), 0.25, "sine"), attack=0.002, decay=0.08)
+    rush = bandpass(noise(0.45, 121), 500, 3500)
+    rush = shape(rush, lambda t: min(t / 0.03, 1.0) * (1 - t / 0.45) ** 1.5)
+    rise = osc(sweep(250, 900, 0.4), 0.45, "tri")
+    rise = shape(rise, lambda t: 0.25 * (1 - t / 0.45))
+    return normalize(soft_clip(mix((thump, 0, 1.0), (rush, 0.01, 0.6), (rise, 0.01, 0.5)), 1.3), 0.8)
+
+
+def teleport():
+    """Through a warp or teleporter: a shimmering upward sweep."""
+    dur = 0.35
+    sweep_up = osc(sweep(300, 1800, dur), dur, "sine", vibrato=0.05, vib_rate=30)
+    sweep_up = shape(sweep_up, lambda t: min(t / 0.01, 1.0) * (1 - t / dur))
+    shimmer = shape(highpass(noise(dur, 111), 4000), lambda t: 0.25 * math.sin(math.pi * t / dur))
+    return normalize(mix((sweep_up, 0, 0.8), (shimmer, 0, 0.5)), 0.6)
+
+
 # --- Arena -------------------------------------------------------------------
 
 def block_break(seed):
@@ -771,6 +790,8 @@ SFX = {
     "missile_whoosh": missile_whoosh,
     "void_hop": void_hop,
     "void_crumble": void_crumble,
+    "teleport": teleport,
+    "bomb_launch": bomb_launch,
     "powerup_burn": powerup_burn,
     "pickup_extra_bomb": pickup_extra_bomb,
     "pickup_fire_range": pickup_fire_range,

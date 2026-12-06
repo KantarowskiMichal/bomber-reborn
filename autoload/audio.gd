@@ -80,6 +80,8 @@ const SOUNDS := {
 	&"missile_whoosh": { "volume": -7.0, "pitch": 0.08, "gap": 0.06 },
 	&"void_hop": { "volume": -5.0, "pitch": 0.08, "gap": 0.05 },
 	&"void_crumble": { "volume": -6.0, "pitch": 0.1, "gap": 0.05 },
+	&"teleport": { "volume": -6.0, "pitch": 0.06, "gap": 0.05 },
+	&"bomb_launch": { "volume": -4.0, "pitch": 0.08, "gap": 0.05 },
 	# Power-ups and curses
 	&"pickup_extra_bomb": { "volume": -3.0 },
 	&"pickup_fire_range": { "volume": -3.0 },
