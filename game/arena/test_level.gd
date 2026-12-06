@@ -43,7 +43,7 @@ const SYMBOLS := {
 	"<": LevelData.Tile.CONVEYOR_LEFT, ">": LevelData.Tile.CONVEYOR_RIGHT,
 	"↑": LevelData.Tile.ARROW_UP, "↓": LevelData.Tile.ARROW_DOWN,
 	"←": LevelData.Tile.ARROW_LEFT, "→": LevelData.Tile.ARROW_RIGHT,
-	"A": LevelData.Tile.TELEPORTER_1, "B": LevelData.Tile.TELEPORTER_2,
+	"A": LevelData.Tile.TELEPORTER, "B": LevelData.Tile.TELEPORTER_2,
 	"C": LevelData.Tile.TELEPORTER_3, "D": LevelData.Tile.TELEPORTER_4,
 	"L": LevelData.Tile.LAUNCHER,
 }

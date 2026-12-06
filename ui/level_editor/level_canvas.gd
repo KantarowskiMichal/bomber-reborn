@@ -1,16 +1,28 @@
 class_name LevelCanvas
 extends Control
-## Draws a LevelData as a grid of colored cells and turns mouse input into
-## paint requests. It doesn't change the level itself - the editor listens to
-## `cell_painted` and decides what to do.
+## Draws a LevelData as it looks in the game - every layer of each cell,
+## with the game's own tile pictures (TileLooks) - and reports what the
+## mouse does over it. It doesn't change the level
+## itself: the editor listens to the signals and decides what to do.
+##
+## On top of the level it shows what the editor tells it to: a selection
+## rectangle, a paste preview (cells drawn see-through where they'd go) and
+## the cell under the mouse.
 ##
 ## Zooms to fit: cells shrink (down to MIN_CELL_SIZE) so the whole level fits
 ## in `fit_size` - the space the editor has for it. Only a level too big even
 ## then needs scrolling.
 
-## Left button paints the selected tile, right button erases.
-signal cell_painted(cell: Vector2i, erase: bool, is_drag: bool)
+## A mouse button went down over `cell` (shift: with Shift held).
+signal cell_pressed(cell: Vector2i, button: MouseButton, shift: bool)
+## The mouse moved on to `cell` with `button` held.
+signal cell_dragged(cell: Vector2i, button: MouseButton)
+## `button` came up.
+signal released(button: MouseButton)
+## The mouse is over `cell` now (NO_CELL: it left the canvas).
+signal hovered(cell: Vector2i)
 
+const NO_CELL := Vector2i(-1, -1)
 ## Biggest and smallest cells, in pixels.
 const MAX_CELL_SIZE := 40
 const MIN_CELL_SIZE := 6
@@ -23,8 +35,13 @@ const SOLID_ON_FLOOR_INSET := 0.18
 const MIST_ALPHA := 0.45
 const MIST_HATCH := 6
 const GRID_LINE_COLOR := Color(0.45, 0.48, 0.6, 0.35)
+const SELECTION_COLOR := Color(1.0, 0.69, 0.35)
+const HOVER_COLOR := Color(1, 1, 1, 0.5)
+## How see-through the paste preview is.
+const PREVIEW_ALPHA := 0.6
 
-## Editor color and label for every tile type.
+## Editor color and label for every tile type (configurable tiles also
+## draw their settings: a pad its color and id, a power-up its icon).
 const TILE_INFO := {
 	LevelData.Tile.EMPTY: { "color": Color(0.13, 0.14, 0.19), "label": "Empty" },
 	LevelData.Tile.HARD_BLOCK: { "color": Color(0.30, 0.30, 0.40), "label": "Hard Block" },
@@ -41,11 +58,9 @@ const TILE_INFO := {
 	LevelData.Tile.ARROW_RIGHT: { "color": Color(0.20, 0.55, 0.75), "label": "Kick Arrow →", "glyph": "⇒" },
 	LevelData.Tile.STICKY: { "color": Color(0.54, 0.25, 0.72), "label": "Sticky Goo" },
 	LevelData.Tile.WARP: { "color": Color(0.25, 0.20, 0.65), "label": "Warp Field", "glyph": "≈" },
-	LevelData.Tile.TELEPORTER_1: { "color": Color(1.00, 0.62, 0.11), "label": "Teleporter (orange)", "glyph": "◎" },
-	LevelData.Tile.TELEPORTER_2: { "color": Color(0.18, 0.77, 0.95), "label": "Teleporter (blue)", "glyph": "◎" },
-	LevelData.Tile.TELEPORTER_3: { "color": Color(1.00, 0.31, 0.64), "label": "Teleporter (pink)", "glyph": "◎" },
-	LevelData.Tile.TELEPORTER_4: { "color": Color(0.48, 0.85, 0.29), "label": "Teleporter (green)", "glyph": "◎" },
+	LevelData.Tile.TELEPORTER: { "color": Color(0.11, 0.13, 0.20), "label": "Teleporter" },
 	LevelData.Tile.LAUNCHER: { "color": Color(0.85, 0.42, 0.12), "label": "Bomb Launcher", "glyph": "◉" },
+	LevelData.Tile.POWERUP: { "color": Color(0.20, 0.50, 1.00), "label": "Power-up / Curse" },
 	LevelData.Tile.SPEED_MIST: { "color": Color(0.60, 0.95, 1.00), "label": "Speed Mist (over)" },
 	LevelData.Tile.POISON_MIST: { "color": Color(0.45, 0.85, 0.15), "label": "Poison Mist (over)" },
 	LevelData.Tile.SPAWN_1: { "color": Color(0.20, 0.70, 0.30), "label": "Spawn P1", "glyph": "1" },
@@ -71,16 +86,44 @@ var fit_size := Vector2.ZERO:
 		_update_size()
 		queue_redraw()
 
+## The selected cells (no area: nothing selected).
+var selection := Rect2i():
+	set(value):
+		selection = value
+		queue_redraw()
+## Paste preview: cells (LevelData.get_cell, row by row) of a `preview_size`
+## block, drawn with its top-left at `preview_origin`. Empty: no preview.
+var preview_cells: Array = []
+var preview_size := Vector2i.ZERO
+var preview_origin := Vector2i.ZERO:
+	set(value):
+		preview_origin = value
+		queue_redraw()
+
+## Where the tile pictures come from (set by the editor; without it, tiles
+## are drawn as plain colors).
+var looks: TileLooks:
+	set(value):
+		looks = value
+		if looks:
+			looks.updated.connect(queue_redraw)
+		queue_redraw()
+
 ## Current size of a cell in pixels (see _update_size).
 var cell_size := MAX_CELL_SIZE
+## The cell under the mouse (NO_CELL if it's not over the canvas).
+var hover_cell := NO_CELL
 
-var _painting := false
-var _erasing := false
-var _last_cell := Vector2i(-1, -1)
+var _held_button := MOUSE_BUTTON_NONE
+var _last_cell := NO_CELL
 
 
 func _ready() -> void:
 	focus_mode = FOCUS_CLICK
+	mouse_exited.connect(func() -> void:
+		hover_cell = NO_CELL
+		hovered.emit(NO_CELL)
+		queue_redraw())
 
 
 ## Black or white, whichever is readable on bg.
@@ -101,73 +144,155 @@ static func fitting_cell_size(level_size: Vector2i, available: Vector2) -> int:
 	return clampi(fit, MIN_CELL_SIZE, MAX_CELL_SIZE)
 
 
+## Shows `cells` (a size.x x size.y block) as a paste preview; [] hides it.
+func show_preview(cells: Array, size_in_cells: Vector2i) -> void:
+	preview_cells = cells
+	preview_size = size_in_cells
+	queue_redraw()
+
+
 func _update_size() -> void:
 	if level:
 		cell_size = fitting_cell_size(Vector2i(level.width, level.height), fit_size)
 		custom_minimum_size = Vector2(level.width * cell_size + 1, level.height * cell_size + 1)
 
 
+# =============================================================================
+# DRAWING
+# =============================================================================
+
 func _draw() -> void:
 	if not level:
 		return
 	for x in range(level.width):
 		for y in range(level.height):
-			_draw_cell(Vector2i(x, y))
-	if cell_size < MIN_GLYPH_CELL:
+			var cell := Vector2i(x, y)
+			draw_cell(_cell_rect(cell), level.get_cell(cell), cell_size >= MIN_GLYPH_CELL, 1.0, (x + y) % 2 == 1)
+	if cell_size >= MIN_GLYPH_CELL:
+		for x in range(level.width):
+			for y in range(level.height):
+				draw_rect(_cell_rect(Vector2i(x, y)), GRID_LINE_COLOR, false)
+	else:
 		# Small cells: a lighter grid every 5 cells instead of around each one.
 		for x in range(0, level.width + 1, 5):
 			draw_line(Vector2(x * cell_size, 0), Vector2(x * cell_size, level.height * cell_size), GRID_LINE_COLOR)
 		for y in range(0, level.height + 1, 5):
 			draw_line(Vector2(0, y * cell_size), Vector2(level.width * cell_size, y * cell_size), GRID_LINE_COLOR)
+	_draw_preview()
+	if selection.has_area():
+		var rect := Rect2(Vector2(selection.position * cell_size), Vector2(selection.size * cell_size))
+		draw_rect(rect, Color(SELECTION_COLOR, 0.15))
+		draw_rect(rect, SELECTION_COLOR, false, 2.0)
+	if hover_cell != NO_CELL and preview_cells.is_empty() and level.is_in_bounds(hover_cell):
+		draw_rect(_cell_rect(hover_cell), HOVER_COLOR, false, 1.5)
 
 
-## A cell's layers, bottom up: the floor, what stands on it (smaller, if
-## there's a floor to show round it), then a mist hatched over both.
-func _draw_cell(cell: Vector2i) -> void:
-	var rect := Rect2(cell.x * cell_size, cell.y * cell_size, cell_size, cell_size)
-	var floor_tile := level.get_tile(cell, LevelData.Layer.FLOOR)
-	var solid := level.get_tile(cell, LevelData.Layer.SOLID)
-	var mist := level.get_tile(cell, LevelData.Layer.EFFECT)
-	draw_rect(rect, _info(floor_tile)["color"])
-	var glyph_tile := floor_tile
+func _draw_preview() -> void:
+	if preview_cells.is_empty():
+		return
+	for y in preview_size.y:
+		for x in preview_size.x:
+			var cell := preview_origin + Vector2i(x, y)
+			if level.is_in_bounds(cell):
+				draw_cell(_cell_rect(cell), preview_cells[y * preview_size.x + x],
+					cell_size >= MIN_GLYPH_CELL, PREVIEW_ALPHA)
+	var rect := Rect2(Vector2(preview_origin * cell_size), Vector2(preview_size * cell_size))
+	draw_rect(rect, Color(SELECTION_COLOR, 0.9), false, 2.0)
+
+
+func _cell_rect(cell: Vector2i) -> Rect2:
+	return Rect2(cell.x * cell_size, cell.y * cell_size, cell_size, cell_size)
+
+
+## Draws a cell's layers (LevelData.get_cell) into `rect`, bottom up: the
+## arena floor, the floor tile, what stands on it (a little smaller if
+## there's a floor tile to show round it), then the mist over both.
+## Teleporter pads also show their id, spawns their number.
+func draw_cell(rect: Rect2, cell: Array, glyphs := true, alpha := 1.0, alt_floor := false) -> void:
+	var floor_tint := ArenaFloor.ALT_TILE_TINT if alt_floor else Color.WHITE
+	draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false, Color(floor_tint, alpha))
+	var floor_tile: int = cell[LevelData.Layer.FLOOR][0]
+	var solid: int = cell[LevelData.Layer.SOLID][0]
+	var mist: int = cell[LevelData.Layer.EFFECT][0]
+	_draw_tile(rect, floor_tile, cell[LevelData.Layer.FLOOR][1], alpha)
 	if solid != LevelData.Tile.EMPTY:
-		var inset := cell_size * SOLID_ON_FLOOR_INSET if floor_tile != LevelData.Tile.EMPTY else 0.0
-		draw_rect(rect.grow(-inset), _info(solid)["color"])
-		glyph_tile = solid if _info(solid).has("glyph") or floor_tile == LevelData.Tile.EMPTY else floor_tile
+		var inset := rect.size.x * SOLID_ON_FLOOR_INSET if floor_tile != LevelData.Tile.EMPTY else 0.0
+		_draw_tile(rect.grow(-inset), solid, cell[LevelData.Layer.SOLID][1], alpha)
 	if mist != LevelData.Tile.EMPTY:
-		var color: Color = _info(mist)["color"]
-		draw_rect(rect, Color(color, MIST_ALPHA * 0.5))
-		# Diagonal hatching, so the mist reads as over the tiles, not a tile.
-		for offset in range(-cell_size, cell_size, MIST_HATCH):
+		_draw_tile(rect, mist, {}, alpha)
+		# Hatched over too, so the mist reads as over the tiles, not a tile.
+		var color: Color = info(mist)["color"]
+		var size := rect.size.x
+		for offset in range(-int(size), int(size), MIST_HATCH * 2):
 			var from := Vector2(maxf(offset, 0.0), maxf(-offset, 0.0))
-			var to := Vector2(minf(offset + cell_size, cell_size), minf(cell_size - offset, cell_size))
-			draw_line(rect.position + from, rect.position + to, Color(color, MIST_ALPHA), 1.0)
-	if cell_size >= MIN_GLYPH_CELL:
-		draw_rect(rect, GRID_LINE_COLOR, false)
-		var info := _info(glyph_tile)
-		if info.has("glyph"):
-			var font_size := roundi(cell_size * 0.5)
-			draw_string(get_theme_default_font(), rect.position + Vector2(0, cell_size * 0.5 + font_size * 0.35),
-					info["glyph"], HORIZONTAL_ALIGNMENT_CENTER, cell_size, font_size, contrast_color(info["color"]))
+			var to := Vector2(minf(offset + size, size), minf(size - offset, size))
+			draw_line(rect.position + from, rect.position + to, Color(color, MIST_ALPHA * 0.6 * alpha), 1.0)
+	if not glyphs:
+		return
+	if floor_tile == LevelData.Tile.TELEPORTER:
+		# Its id on a badge in the corner, readable over the swirl.
+		var config: Dictionary = cell[LevelData.Layer.FLOOR][1]
+		var badge := Rect2(rect.position + rect.size * 0.52, rect.size * 0.46)
+		draw_circle(badge.get_center(), badge.size.x * 0.5, Color(0.05, 0.06, 0.1, 0.9 * alpha))
+		draw_arc(badge.get_center(), badge.size.x * 0.5, 0.0, TAU, 16, Color(Color(config.get("color", "ffffff")), alpha), 1.5, true)
+		_draw_glyph(badge, str(config.get("id", 1)), Color(1, 1, 1, alpha), 0.62)
+	elif LevelData.is_spawn(floor_tile):
+		var color: Color = info(floor_tile)["color"]
+		draw_circle(rect.get_center(), rect.size.x * 0.34, Color(color, 0.85 * alpha))
+		_draw_glyph(rect, info(floor_tile)["glyph"], Color(contrast_color(color), alpha), 0.5)
 
 
-static func _info(tile: int) -> Dictionary:
+## One tile: its game picture, or (with no picture) its editor color.
+func _draw_tile(rect: Rect2, tile: int, config: Dictionary, alpha: float) -> void:
+	if tile == LevelData.Tile.EMPTY or LevelData.is_spawn(tile):
+		return
+	var texture := looks.texture_for(tile, config) if looks else null
+	if texture:
+		draw_texture_rect(texture, rect, false, Color(1, 1, 1, alpha))
+	else:
+		draw_rect(rect, Color(info(tile)["color"], alpha))
+
+
+## Text centered in the cell (outlined: readable on any tile).
+func _draw_glyph(rect: Rect2, text: String, color: Color, scale: float, outlined := false) -> void:
+	var font := ThemeDB.fallback_font
+	var font_size := maxi(roundi(rect.size.x * scale), 6)
+	var at := rect.position + Vector2(0, rect.size.y * 0.5 + font_size * 0.35)
+	if outlined:
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size,
+			maxi(font_size / 5, 2), Color(0, 0, 0, color.a * 0.85))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
+
+
+## A tile's editor color and label.
+static func info(tile: int) -> Dictionary:
 	return TILE_INFO.get(tile, { "color": Color.MAGENTA, "label": "?" })
 
+
+# =============================================================================
+# INPUT
+# =============================================================================
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
-		if button.button_index != MOUSE_BUTTON_LEFT and button.button_index != MOUSE_BUTTON_RIGHT:
+		if button.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			return
-		_painting = button.pressed
-		_erasing = button.button_index == MOUSE_BUTTON_RIGHT
+		var cell := cell_at(button.position)
 		if button.pressed:
-			_last_cell = cell_at(button.position)
-			cell_painted.emit(_last_cell, _erasing, false)
-		accept_event()
-	elif event is InputEventMouseMotion and _painting:
-		var cell := cell_at((event as InputEventMouseMotion).position)
-		if cell != _last_cell:
+			_held_button = button.button_index
 			_last_cell = cell
-			cell_painted.emit(cell, _erasing, true)
+			cell_pressed.emit(cell, button.button_index, button.shift_pressed)
+		elif button.button_index == _held_button:
+			_held_button = MOUSE_BUTTON_NONE
+			released.emit(button.button_index)
+		accept_event()
+	elif event is InputEventMouseMotion:
+		var cell := cell_at((event as InputEventMouseMotion).position)
+		if cell != hover_cell:
+			hover_cell = cell
+			hovered.emit(cell)
+			queue_redraw()
+		if _held_button != MOUSE_BUTTON_NONE and cell != _last_cell:
+			_last_cell = cell
+			cell_dragged.emit(cell, _held_button)

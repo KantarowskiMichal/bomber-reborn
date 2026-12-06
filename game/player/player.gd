@@ -744,7 +744,7 @@ func _check_passage(came_from: Vector2i, direction: Vector2i) -> bool:
 		else Grid.grid_to_world(grid_pos) - half
 	grid_pos = exit
 	arena.show_teleport(from, Grid.grid_to_world(exit) - half, self)
-	if arena.get_teleporter_pair(exit) >= 0:
+	if arena.get_teleporter_id(exit) >= 0:
 		_arrived_at = exit
 	return true
 

@@ -18,7 +18,12 @@ extends RefCounted
 ##
 ##   { "width": 13, "height": 11,
 ##     "solid": [[...column 0...], [...column 1...], ...],
-##     "floor": [[...]...], "effect": [[...]...] }
+##     "floor": [[...]...], "effect": [[...]...],
+##     "config": [{ "x": 3, "y": 1, "layer": "floor", "id": 2, "color": "2ec4f1" }, ...] }
+##
+## Some tiles have settings (see is_configurable, default_config): a
+## teleporter pad its id and color, a placed power-up its type. They're in
+## "config", one entry per configured tile, by cell and layer.
 ##
 ## Layers are stored column-major: layers[layer][x][y]. Values are Tile enum
 ## ints. The numeric values are part of the file format - never renumber them.
@@ -51,8 +56,11 @@ enum Tile {
 	STICKY = 21,
 	## Walk in, come straight out the other side of the field.
 	WARP = 22,
-	## Teleporter pads: each takes you to its twin of the same color.
-	TELEPORTER_1 = 23,
+	## Teleporter pad (config: "id", "color"): takes you to another pad with
+	## the same id - a random one, when there are more than two.
+	TELEPORTER = 23,
+	## Older files' pads, one tile per color: read as TELEPORTER with ids 2-4
+	## (and their old colors) - see set_tile. TELEPORTER was the first.
 	TELEPORTER_2 = 24,
 	TELEPORTER_3 = 25,
 	TELEPORTER_4 = 26,
@@ -62,11 +70,20 @@ enum Tile {
 	SPEED_MIST = 28,
 	## ...or breathe it in too long and die.
 	POISON_MIST = 29,
+	## A power-up or curse lying there from the start (config: "type", a
+	## Powerup.Type). Stands on the floor, like a crate.
+	POWERUP = 30,
 }
+
+## Teleporter colors to pick from first - and the old one-tile-per-color
+## pads' colors (TELEPORTER, TELEPORTER_2, ...).
+const TELEPORTER_COLORS: Array[Color] = [Color("ff9f1c"), Color("2ec4f1"), Color("ff4fa3"), Color("7bd84a")]
+## Highest teleporter id.
+const MAX_TELEPORTER_ID := 99
 
 ## The three layers of a cell (see the top of this file).
 enum Layer {
-	## Walls, crates and warp fields - what stands on the floor.
+	## Walls, crates, warp fields and placed power-ups - what stands on the floor.
 	SOLID,
 	## Plain floor, ice, holes, belts, arrows, goo, pads, launchers - and spawns.
 	FLOOR,
@@ -98,6 +115,9 @@ var width: int
 var height: int
 ## layers[Layer][x][y] = Tile value (EMPTY = nothing in that layer).
 var layers: Array[Array] = []
+## Settings of configurable tiles: Vector3i(x, y, layer) -> { key: value }.
+## Every configurable tile has an entry (its defaults at least).
+var configs: Dictionary = {}
 
 
 func _init(w: int = DEFAULT_WIDTH, h: int = DEFAULT_HEIGHT) -> void:
@@ -139,16 +159,26 @@ func get_tile(pos: Vector2i, layer: int = -1) -> int:
 ## layers it covers goes - including a tile from another layer that covers
 ## one of them (a crate put on a belt takes the belt out). The rest of the
 ## cell stays. EMPTY clears the whole cell. Does nothing when out of bounds.
-func set_tile(pos: Vector2i, tile: int) -> void:
+##
+## A configurable tile gets `config` over its defaults (see default_config).
+## The old per-color teleporter tiles become TELEPORTER with their id.
+func set_tile(pos: Vector2i, tile: int, config: Dictionary = {}) -> void:
 	if not is_in_bounds(pos):
 		return
 	if tile == Tile.EMPTY:
 		for layer in Layer.size():
-			layers[layer][pos.x][pos.y] = Tile.EMPTY
+			clear_layer(pos, layer)
 		return
+	if tile >= Tile.TELEPORTER_2 and tile <= Tile.TELEPORTER_4:
+		var index := tile - Tile.TELEPORTER
+		config = { "id": index + 1, "color": TELEPORTER_COLORS[index].to_html(false) }.merged(config, true)
+		tile = Tile.TELEPORTER
 	for layer: int in covers(tile):
 		clear_layer(pos, layer)
-	layers[layer_of(tile)][pos.x][pos.y] = tile
+	var own := layer_of(tile)
+	layers[own][pos.x][pos.y] = tile
+	if is_configurable(tile):
+		configs[Vector3i(pos.x, pos.y, own)] = default_config(tile).merged(normalized_config(tile, config), true)
 
 
 ## Empties one layer of a cell: the tile in it, or a tile from another layer
@@ -159,11 +189,45 @@ func clear_layer(pos: Vector2i, layer: int) -> void:
 	for other in Layer.size():
 		if layer in covers(layers[other][pos.x][pos.y]):
 			layers[other][pos.x][pos.y] = Tile.EMPTY
+			configs.erase(Vector3i(pos.x, pos.y, other))
 
+
+## The settings of the tile in `layer` at pos (a copy; empty if it has none).
+func get_config(pos: Vector2i, layer: int) -> Dictionary:
+	return (configs.get(Vector3i(pos.x, pos.y, layer), {}) as Dictionary).duplicate()
+
+
+## Changes some settings of the configurable tile in `layer` at pos.
+func set_config(pos: Vector2i, layer: int, changes: Dictionary) -> void:
+	var key := Vector3i(pos.x, pos.y, layer)
+	if configs.has(key):
+		var tile := get_tile(pos, layer)
+		configs[key] = (configs[key] as Dictionary).merged(normalized_config(tile, changes), true)
+
+
+## Everything in a cell, all layers: [[tile, config], ...] by Layer - to copy
+## it somewhere else with set_cell.
+func get_cell(pos: Vector2i) -> Array:
+	var cell := []
+	for layer in Layer.size():
+		cell.append([get_tile(pos, layer), get_config(pos, layer)])
+	return cell
+
+
+## Makes the cell at pos what get_cell gave (everything in it replaced). A
+## spawn in it is moved here (spawns are unique, see paint).
+func set_cell(pos: Vector2i, cell: Array) -> void:
+	if not is_in_bounds(pos):
+		return
+	set_tile(pos, Tile.EMPTY)
+	for layer: int in [Layer.FLOOR, Layer.SOLID, Layer.EFFECT]:
+		var entry: Array = cell[layer]
+		if entry[0] != Tile.EMPTY:
+			paint(pos, entry[0], entry[1])
 
 ## Editor-style write: like set_tile, but spawn tiles are unique, so placing
 ## SPAWN_n removes any other SPAWN_n already on the map.
-func paint(pos: Vector2i, tile: int) -> void:
+func paint(pos: Vector2i, tile: int, config: Dictionary = {}) -> void:
 	if not is_in_bounds(pos):
 		return
 	if is_spawn(tile):
@@ -172,7 +236,7 @@ func paint(pos: Vector2i, tile: int) -> void:
 			for y in range(height):
 				if floors[x][y] == tile:
 					floors[x][y] = Tile.EMPTY
-	set_tile(pos, tile)
+	set_tile(pos, tile, config)
 
 
 ## Returns a copy resized to new_w x new_h. Overlapping tiles are kept.
@@ -182,6 +246,9 @@ func resized(new_w: int, new_h: int) -> LevelData:
 		for x in range(mini(width, new_w)):
 			for y in range(mini(height, new_h)):
 				result.layers[layer][x][y] = layers[layer][x][y]
+	for key: Vector3i in configs:
+		if key.x < new_w and key.y < new_h:
+			result.configs[key] = (configs[key] as Dictionary).duplicate()
 	return result
 
 
@@ -203,7 +270,7 @@ func get_spawn_points() -> Dictionary:
 ## Which layer a tile goes in.
 static func layer_of(tile: int) -> Layer:
 	match tile:
-		Tile.HARD_BLOCK, Tile.SOFT_BLOCK, Tile.WARP:
+		Tile.HARD_BLOCK, Tile.SOFT_BLOCK, Tile.WARP, Tile.POWERUP:
 			return Layer.SOLID
 		Tile.SPEED_MIST, Tile.POISON_MIST:
 			return Layer.EFFECT
@@ -223,6 +290,55 @@ static func covers(tile: int) -> Array[int]:
 	return [layer_of(tile)]
 
 
+## Turned `turns` quarter turns clockwise (negative: anticlockwise): belts
+## and kick arrows point the new way; other tiles stay as they are.
+static func rotated(tile: int, turns: int) -> int:
+	var directions := CONVEYOR_DIRECTIONS if is_conveyor(tile) else ARROW_DIRECTIONS if is_arrow(tile) else {}
+	if directions.is_empty():
+		return tile
+	var direction: Vector2i = directions[tile]
+	for i in posmod(turns, 4):
+		direction = Vector2i(-direction.y, direction.x)
+	return directions.find_key(direction)
+
+
+static func is_directional(tile: int) -> bool:
+	return is_conveyor(tile) or is_arrow(tile)
+
+
+## True for tiles with settings (see default_config).
+static func is_configurable(tile: int) -> bool:
+	return tile == Tile.TELEPORTER or tile == Tile.POWERUP
+
+
+## A configurable tile's settings before anyone changes them.
+static func default_config(tile: int) -> Dictionary:
+	match tile:
+		Tile.TELEPORTER:
+			return { "id": 1, "color": TELEPORTER_COLORS[0].to_html(false) }
+		Tile.POWERUP:
+			return { "type": 0 }
+	return {}
+
+
+## Settings as they're kept (JSON gives numbers as floats, colors as text):
+## only the tile's own keys, ids and types as whole numbers in range.
+static func normalized_config(tile: int, config: Dictionary) -> Dictionary:
+	var result := {}
+	for key: String in default_config(tile):
+		if not config.has(key):
+			continue
+		var value: Variant = config[key]
+		match key:
+			"id":
+				result[key] = clampi(int(value), 0, MAX_TELEPORTER_ID)
+			"type":
+				result[key] = maxi(int(value), 0)
+			"color":
+				result[key] = (value as Color).to_html(false) if value is Color else str(value)
+	return result
+
+
 static func is_mist(tile: int) -> bool:
 	return tile == Tile.SPEED_MIST or tile == Tile.POISON_MIST
 
@@ -240,12 +356,7 @@ static func is_arrow(tile: int) -> bool:
 
 
 static func is_teleporter(tile: int) -> bool:
-	return tile >= Tile.TELEPORTER_1 and tile <= Tile.TELEPORTER_4
-
-
-## Which teleporter pair (0..3) a teleporter tile belongs to.
-static func teleporter_pair(tile: int) -> int:
-	return tile - Tile.TELEPORTER_1
+	return tile >= Tile.TELEPORTER and tile <= Tile.TELEPORTER_4
 
 
 ## Zero-based player index for a spawn tile (SPAWN_1 -> 0).
@@ -262,8 +373,16 @@ func to_dict() -> Dictionary:
 	for layer: int in LAYER_KEYS:
 		var columns: Array = []
 		for x in range(width):
-			columns.append(Array(layers[layer][x]))
+			columns.append(Array(layers[layer][x]).duplicate())  # a copy: not changed by later edits
 		out[LAYER_KEYS[layer]] = columns
+	var entries: Array = []
+	var keys := configs.keys()
+	keys.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return [a.y, a.x, a.z] < [b.y, b.x, b.z])
+	for key: Vector3i in keys:
+		var entry := { "x": key.x, "y": key.y, "layer": LAYER_KEYS[key.z] }
+		entry.merge(configs[key])
+		entries.append(entry)
+	out["config"] = entries
 	return out
 
 
@@ -284,6 +403,11 @@ static func from_dict(data: Dictionary) -> LevelData:
 	# Floor last: a hole or belt in it takes out what it overlaps.
 	for layer: int in [Layer.EFFECT, Layer.SOLID, Layer.FLOOR]:
 		level._read_columns(data.get(LAYER_KEYS[layer], []))
+	for entry: Variant in data.get("config", []):
+		if entry is Dictionary:
+			var layer: Variant = LAYER_KEYS.find_key(entry.get("layer", ""))
+			if layer != null:
+				level.set_config(Vector2i(int(entry.get("x", -1)), int(entry.get("y", -1))), layer, entry)
 	return level
 
 

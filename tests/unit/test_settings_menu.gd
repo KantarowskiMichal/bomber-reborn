@@ -256,6 +256,21 @@ func test_level_browser_tabs_switch_with_shoulder_buttons() -> void:
 	assert_eq(tabs.current_tab, 0, "wraps round")
 
 
+func test_the_new_level_dialog_fits_a_720_high_screen() -> void:
+	var viewport: SubViewport = add_temp(SubViewport.new())
+	viewport.size = Vector2i(1280, 720)  # the game's base size
+	var browser: Control = load("res://ui/level_browser/level_browser.tscn").instantiate()
+	viewport.add_child(browser)
+	await get_tree().process_frame
+	var dialog: AcceptDialog = browser._show_new_level_dialog()
+	for i in 3:
+		await get_tree().process_frame
+	assert_true(dialog.size.y <= 720 and dialog.position.y >= 0, "on screen: %s at %s" % [dialog.size, dialog.position])
+	var buttons := dialog.find_child("CopyList", true, false).find_children("*", "Button", true, false)
+	assert_true(buttons.size() >= LevelLibrary.PRESETS.size(), "every level can be copied (scrolling)")
+	dialog.hide()
+
+
 # --- Scrolling with a controller ------------------------------------------------------------
 
 ## A settings screen too short to show everything at once.

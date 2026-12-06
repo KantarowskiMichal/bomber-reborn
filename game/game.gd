@@ -273,6 +273,8 @@ func round_data_for_rejoin() -> Dictionary:
 			if level.get_tile(cell, LevelData.Layer.SOLID) == LevelData.Tile.SOFT_BLOCK \
 					and _arena.get_cell_type(cell) != Arena.CellType.SOFT_BLOCK:
 				level.clear_layer(cell, LevelData.Layer.SOLID)  # broken: its floor's left
+			if level.get_tile(cell, LevelData.Layer.SOLID) == LevelData.Tile.POWERUP:
+				level.clear_layer(cell, LevelData.Layer.SOLID)  # the power-ups now are in "state"
 			if _arena.is_hole(cell) and level.get_tile(cell, LevelData.Layer.FLOOR) != LevelData.Tile.HOLE:
 				level.set_tile(cell, LevelData.Tile.EMPTY)  # fallen into the void, and all on it
 				level.set_tile(cell, LevelData.Tile.HOLE)

@@ -1,22 +1,23 @@
 class_name Teleporter
 extends Node2D
 ## Teleporter pad: step onto it (or a bomb lands, slides or is carried onto
-## it) and you come out on its twin - the other pad of the same color (see
-## Arena.teleporter_exit). A glowing ring with a swirl turning inside.
+## it) and you come out on another pad with the same id - a random one if
+## there are more than two (see Arena.passage_exit). A glowing ring with a
+## swirl turning inside, in the pad's own color (set in the level editor).
 
-## The pads' colors, one per pair.
-const COLORS: Array[Color] = [Color("ff9f1c"), Color("2ec4f1"), Color("ff4fa3"), Color("7bd84a")]
 const PLATE_COLOR := Color("1c2133")
 const ARMS := 3
 
-## Which pair it belongs to (0..COLORS.size() - 1).
-var pair := 0
+## Pads with the same id lead to each other.
+var pad_id := 1
+var color := LevelData.TELEPORTER_COLORS[0]
 
 var _time := 0.0
 
 
-func set_pair(value: int) -> void:
-	pair = value
+func setup(id: int, pad_color: Color) -> void:
+	pad_id = id
+	color = pad_color
 	queue_redraw()
 
 
@@ -32,7 +33,6 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var size := float(Grid.TILE_SIZE)
 	var center := Vector2.ONE * size * 0.5
-	var color := COLORS[pair % COLORS.size()]
 	draw_rect(Rect2(0, 0, size, size), PLATE_COLOR)
 	var pulse := 0.5 + 0.5 * sin(_time * 4.0)
 	draw_circle(center, size * 0.42, Color(color, 0.12 + 0.1 * pulse))

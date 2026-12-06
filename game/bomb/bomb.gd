@@ -345,7 +345,7 @@ func _continue_moving() -> void:
 		_step_to(next_pos, delay, leaving, stopping)
 	if _arena.is_sticky(next_pos):
 		_ripple_goo.call_deferred(next_pos)
-	if _arena.is_warp(next_pos) or _arena.get_teleporter_pair(next_pos) >= 0:
+	if _arena.is_warp(next_pos) or _arena.get_teleporter_id(next_pos) >= 0:
 		pass_through_later(next_pos, came_from, _move_direction, delay, _arena)
 	else:
 		_after(delay, _continue_moving)

@@ -108,7 +108,7 @@ var _ice_positions: Dictionary = {}  # Vector2i -> true
 var _arrow_directions: Dictionary = {}  # Vector2i -> Vector2i
 var _sticky_positions: Dictionary = {}  # Vector2i -> true
 var _warp_positions: Dictionary = {}  # Vector2i -> true
-var _teleporters: Dictionary = {}  # Vector2i -> pair (0..3)
+var _teleporters: Dictionary = {}  # Vector2i -> Teleporter
 var _launchers: Dictionary = {}  # Vector2i -> LauncherTile
 ## Mists over cells (the effect layer): LevelData.Tile.SPEED_MIST or POISON_MIST.
 var _mists: Dictionary = {}  # Vector2i -> int
@@ -173,7 +173,7 @@ func build(level: LevelData) -> void:
 				var pos := Vector2i(x, y)
 				var tile := level.get_tile(pos, layer)
 				if tile != LevelData.Tile.EMPTY:
-					_place_level_tile(tile, pos)
+					_place_level_tile(tile, pos, level.get_config(pos, layer))
 	_connect_tiles()
 	# Belt arrows and stains go above the floor tiles; effects above everything.
 	var arrows := ConveyorArrows.new()
@@ -358,9 +358,10 @@ func get_mist(pos: Vector2i) -> int:
 	return _mists.get(pos, LevelData.Tile.EMPTY)
 
 
-## The teleporter pair (0..3) of the pad at pos, or -1 if there's none.
-func get_teleporter_pair(pos: Vector2i) -> int:
-	return _teleporters.get(pos, -1)
+## The id of the teleporter pad at pos, or -1 if there's none.
+func get_teleporter_id(pos: Vector2i) -> int:
+	var pad: Teleporter = _teleporters.get(pos)
+	return pad.pad_id if pad else -1
 
 
 const NO_EXIT := Vector2i(-1, -1)
@@ -370,21 +371,25 @@ const NO_EXIT := Vector2i(-1, -1)
 ## `direction`) comes out, or NO_EXIT if it stays put:
 ## - a warp field: where a straight line in its direction leaves the field
 ##   (only when it came in from outside the field),
-## - a teleporter pad: on its twin (the next pad of the same color),
+## - a teleporter pad: on another pad with the same id - picked at random
+##   from those with room, when there are more than two,
 ## - either way, only if there's room there (`for_bomb`: room for a bomb to
 ##   slide in; otherwise for a player: no bomb, wall or crate).
 func passage_exit(cell: Vector2i, came_from: Vector2i, direction: Vector2i, for_bomb: bool) -> Vector2i:
-	var exit := NO_EXIT
 	if is_warp(cell) and not is_warp(came_from) and direction != Vector2i.ZERO:
-		exit = cell
+		var exit := cell
 		while is_warp(exit):
 			exit += direction
-	elif get_teleporter_pair(cell) >= 0:
-		exit = teleporter_twin(cell)
-	if exit == NO_EXIT or exit == cell:
-		return NO_EXIT
-	var room := can_bomb_move_to(exit) if for_bomb else is_tile_walkable(exit) and not has_bomb_at(exit)
-	return exit if room else NO_EXIT
+		return exit if exit != cell and _has_room(exit, for_bomb) else NO_EXIT
+	if get_teleporter_id(cell) >= 0:
+		var exits := teleporter_exits(cell).filter(func(pad: Vector2i) -> bool: return _has_room(pad, for_bomb))
+		if not exits.is_empty():
+			return exits[rng.randi_range(0, exits.size() - 1)]
+	return NO_EXIT
+
+
+func _has_room(cell: Vector2i, for_bomb: bool) -> bool:
+	return can_bomb_move_to(cell) if for_bomb else is_tile_walkable(cell) and not has_bomb_at(cell)
 
 
 ## Free movement through a warp field: follows a line from `start` (a
@@ -416,18 +421,16 @@ func warp_exit_point(start: Vector2, direction: Vector2, clearance: float) -> Ve
 	return Vector2.INF
 
 
-## The pad a teleporter sends you to: the next one of the same color
-## (reading order, wrapping round) - its twin when there are two.
-func teleporter_twin(cell: Vector2i) -> Vector2i:
-	var pair := get_teleporter_pair(cell)
+## The pads a teleporter at `cell` can send you to: every other pad with
+## its id (in reading order).
+func teleporter_exits(cell: Vector2i) -> Array[Vector2i]:
+	var id := get_teleporter_id(cell)
 	var pads: Array[Vector2i] = []
 	for pad: Vector2i in _teleporters:
-		if _teleporters[pad] == pair:
+		if pad != cell and get_teleporter_id(pad) == id:
 			pads.append(pad)
-	if pads.size() < 2:
-		return NO_EXIT
 	pads.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
-	return pads[(pads.find(cell) + 1) % pads.size()]
+	return pads
 
 
 ## Shows something going through, from `from` to `to` (arena pixels: where
@@ -436,8 +439,8 @@ func teleporter_twin(cell: Vector2i) -> Vector2i:
 ## warp field also the field rippling and a bolt of lightning along the way
 ## through (WarpTrail). Tells clients too.
 func show_teleport(from: Vector2, to: Vector2, traveller: Node2D = null) -> void:
-	var pair := get_teleporter_pair(Grid.world_to_grid(from))
-	var color := Teleporter.COLORS[pair] if pair >= 0 else WarpTile.GLOW.lightened(0.25)
+	var pad: Teleporter = _teleporters.get(Grid.world_to_grid(from))
+	var color := pad.color if pad else WarpTile.GLOW.lightened(0.25)
 	var leaving := TeleportFlash.new()
 	leaving.setup(from, color, false)
 	add_child(leaving)
@@ -448,7 +451,7 @@ func show_teleport(from: Vector2, to: Vector2, traveller: Node2D = null) -> void
 	else:
 		arriving.setup(to, color, true)
 		add_child(arriving)
-	if pair < 0:
+	if not pad:
 		var trail := WarpTrail.new()
 		trail.setup(from, to, color)
 		add_child(trail)
@@ -730,7 +733,7 @@ func on_bomb_lob_landed(bomb: Bomb, cell: Vector2i) -> void:
 		powerups[cell].force_destroy()  # it came down on a power-up
 	grid[cell.x][cell.y] = CellType.BOMB
 	bombs[cell] = bomb
-	if get_teleporter_pair(cell) >= 0:
+	if get_teleporter_id(cell) >= 0:
 		var exit := passage_exit(cell, cell, Vector2i.ZERO, true)
 		if exit != NO_EXIT:
 			bomb.teleport_to(exit, self, bomb.position, Grid.grid_to_world(exit))
@@ -753,6 +756,15 @@ func on_bomb_landed(pos: Vector2i, bomb: Bomb) -> void:
 
 ## Spawns a specific power-up type at pos.
 func spawn_powerup(pos: Vector2i, type: Powerup.Type) -> Powerup:
+	var powerup := _add_powerup(pos, type)
+	report("powerup", { "cell": pos, "type": type })
+	Log.info(LOG_TAG, "Spawned %s power-up at %s" % [powerup.get_type_name(), pos])
+	return powerup
+
+
+## A power-up lying at pos - without telling clients (a level's placed
+## power-ups: every machine builds them from the level).
+func _add_powerup(pos: Vector2i, type: Powerup.Type) -> Powerup:
 	var powerup: Powerup = PowerupScene.instantiate()
 	powerup.setup(pos, type)
 	powerup.collected.connect(_on_powerup_removed.bind(pos))
@@ -760,8 +772,6 @@ func spawn_powerup(pos: Vector2i, type: Powerup.Type) -> Powerup:
 	add_child(powerup)
 	powerups[pos] = powerup
 	grid[pos.x][pos.y] = CellType.POWERUP
-	report("powerup", { "cell": pos, "type": type })
-	Log.info(LOG_TAG, "Spawned %s power-up at %s" % [powerup.get_type_name(), pos])
 	return powerup
 
 
@@ -769,7 +779,7 @@ func spawn_powerup(pos: Vector2i, type: Powerup.Type) -> Powerup:
 # PRIVATE - BUILDING TILES
 # =============================================================================
 
-func _place_level_tile(tile: int, pos: Vector2i) -> void:
+func _place_level_tile(tile: int, pos: Vector2i, config: Dictionary = {}) -> void:
 	if LevelData.is_spawn(tile):
 		_spawn_overrides[LevelData.spawn_index(tile)] = pos
 	elif LevelData.is_conveyor(tile):
@@ -800,10 +810,14 @@ func _place_level_tile(tile: int, pos: Vector2i) -> void:
 					_launchers[pos] = _add_floor_node(LauncherTile.new(), pos)
 					_connected_tiles[pos] = _launchers[pos]
 				elif LevelData.is_teleporter(tile):
+					config = LevelData.default_config(LevelData.Tile.TELEPORTER).merged(config, true)
 					var pad := Teleporter.new()
-					pad.set_pair(LevelData.teleporter_pair(tile))
+					pad.setup(int(config["id"]), Color(config["color"]))
 					_connected_tiles[pos] = _add_floor_node(pad, pos)
-					_teleporters[pos] = pad.pair
+					_teleporters[pos] = pad
+				elif tile == LevelData.Tile.POWERUP:
+					var type := int(config.get("type", 0))
+					_add_powerup(pos, (type if Powerup.INFO.has(type) else 0) as Powerup.Type)
 				elif LevelData.is_mist(tile):
 					_place_mist(pos, tile)
 
@@ -1188,7 +1202,7 @@ func _process_special_floors() -> void:
 		elif arrow != Vector2i.ZERO:
 			if can_bomb_move_to(pos + arrow):
 				kick_bomb(pos, arrow)
-		elif get_teleporter_pair(pos) >= 0 and bomb.arrived_at != pos:
+		elif get_teleporter_id(pos) >= 0 and bomb.arrived_at != pos:
 			var exit := passage_exit(pos, pos, Vector2i.ZERO, true)
 			if exit != NO_EXIT:
 				_track_bomb_movement(bomb)

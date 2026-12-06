@@ -63,7 +63,7 @@ size_flags_vertical = 3
 theme_override_constants/separation = 16
 
 [node name="Sidebar" type="PanelContainer" parent="Margin/Layout/Main"]
-custom_minimum_size = Vector2(300, 0)
+custom_minimum_size = Vector2(350, 0)
 layout_mode = 2
 theme_type_variation = &"Card"
 
@@ -76,20 +76,16 @@ layout_mode = 2
 theme_type_variation = &"SectionLabel"
 text = "TILES"
 
-[node name="PaletteScroll" type="ScrollContainer" parent="Margin/Layout/Main/Sidebar/Content"]
+[node name="EraserButton" type="Button" parent="Margin/Layout/Main/Sidebar/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Eraser (clears whole cells)"
+
+[node name="Palette" type="TabContainer" parent="Margin/Layout/Main/Sidebar/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
-follow_focus = true
-horizontal_scroll_mode = 0
-
-[node name="Palette" type="GridContainer" parent="Margin/Layout/Main/Sidebar/Content/PaletteScroll"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/h_separation = 6
-theme_override_constants/v_separation = 4
-columns = 2
 
 [node name="SizeLabel" type="Label" parent="Margin/Layout/Main/Sidebar/Content"]
 layout_mode = 2
@@ -181,6 +177,23 @@ text = "Save"
 unique_name_in_owner = true
 layout_mode = 2
 text = "Load..."
+
+[node name="ImportButton" type="Button" parent="Margin/Layout/Footer/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Open a level file from anywhere on this computer"
+text = "Import..."
+
+[node name="ExportButton" type="Button" parent="Margin/Layout/Footer/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Save this level as a file anywhere on this computer"
+text = "Export..."
+
+[node name="HelpButton" type="Button" parent="Margin/Layout/Footer/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Shortcuts"
 
 [node name="PlayButton" type="Button" parent="Margin/Layout/Footer/Row"]
 unique_name_in_owner = true

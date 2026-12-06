@@ -202,22 +202,15 @@ func test_poison_only_works_once_the_round_is_on() -> void:
 
 # --- Editor ---------------------------------------------------------------------------
 
-func test_the_editor_paints_into_layers_and_erases_one() -> void:
+func test_the_editor_paints_into_layers() -> void:
 	var editor: Control = add_temp(EditorScene.instantiate())
 	await get_tree().process_frame
 	var cell := Vector2i(2, 2)
 	for tile in [LevelData.Tile.ICE, LevelData.Tile.SOFT_BLOCK, LevelData.Tile.POISON_MIST]:
-		editor._select_tile(tile)
-		editor._on_cell_painted(cell, false, false)
+		editor._select_brush(tile, {})
+		editor._on_cell_pressed(cell, MOUSE_BUTTON_LEFT, false)
+		editor._on_released(MOUSE_BUTTON_LEFT)
 	var level: LevelData = editor._level
 	assert_eq(level.get_tile(cell, LevelData.Layer.FLOOR), LevelData.Tile.ICE)
 	assert_eq(level.get_tile(cell, LevelData.Layer.SOLID), LevelData.Tile.SOFT_BLOCK)
 	assert_eq(level.get_tile(cell, LevelData.Layer.EFFECT), LevelData.Tile.POISON_MIST)
-	editor._select_tile(LevelData.Tile.HARD_BLOCK)
-	editor._on_cell_painted(cell, true, false)
-	assert_eq(level.get_tile(cell, LevelData.Layer.SOLID), LevelData.Tile.EMPTY, "erases what stands there")
-	assert_eq(level.get_tile(cell, LevelData.Layer.FLOOR), LevelData.Tile.ICE, "not the floor")
-	assert_eq(level.get_tile(cell, LevelData.Layer.EFFECT), LevelData.Tile.POISON_MIST, "nor the mist")
-	editor._select_tile(LevelData.Tile.EMPTY)
-	editor._on_cell_painted(cell, true, false)
-	assert_eq(level.get_tile(cell), LevelData.Tile.EMPTY, "Empty erases the lot")

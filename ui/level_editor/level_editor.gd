@@ -1,27 +1,100 @@
 extends Control
 ## In-game level editor. The level being edited is a LevelData; LevelCanvas
-## draws it and reports clicks. Levels are saved as JSON in user://levels.
+## draws it (with the game's own tile pictures, TileLooks) and reports the
+## mouse. Levels are saved as JSON in user://levels, and can be exported to
+## and imported from anywhere.
 ## Levels can be up to MAX_SIZE tiles each way; the canvas zooms out to show
 ## the whole level (and the game zooms its camera out the same way).
 ##
 ## A cell holds a floor, something solid on it and a mist over it (see
 ## LevelData.Layer): painting a tile only replaces what it overlaps (its own
-## layer - and for a hole the whole cell, for a belt what stands on it too),
-## and erasing clears only the selected tile's layer (with Empty selected,
-## the whole cell).
+## layer - and for a hole the whole cell, for a belt what stands on it too).
+##
+## Mouse:   left paints (Shift+drag selects), middle deletes the top tile
+##          (Shift: the whole cell), right sets up a tile (teleporter,
+##          power-up). Pasting: left pastes, right cancels.
+## Keys:    see SHORTCUTS.
 
 const DEFAULT_TILE := LevelData.Tile.HARD_BLOCK
-const PAINT_HELP := "Left-click: paint   ·   Right-click: erase that layer (Empty: the whole cell)"
 ## Biggest level width and height, in tiles.
 const MAX_SIZE := 99
+## How many steps Undo goes back.
+const HISTORY_LIMIT := 100
+
+const PAINT_HELP := "Left: paint · Shift+drag: select · Middle: delete · Right: tile settings · R: rotate"
+const PASTE_HELP := "Pasting - left-click: paste here · R / Shift+R: rotate · right-click or Esc: done"
+const SHORTCUTS := [
+	["Left mouse", "Paint the selected tile (drag to paint more)"],
+	["Shift + drag", "Select an area"],
+	["Middle mouse", "Delete the top tile in a cell (drag to delete more)"],
+	["Shift + middle", "Clear whole cells"],
+	["Right mouse", "Tile settings: a teleporter's ID and color, a power-up's type"],
+	["R / Shift + R", "Rotate clockwise / anticlockwise: what you're pasting, the selection, belts and arrows under the mouse, or the selected tile"],
+	["Ctrl + C / Ctrl + X", "Copy / cut the selection (or the cell under the mouse) - then left-click to paste"],
+	["Ctrl + V", "Paste again"],
+	["Delete", "Clear the selection"],
+	["Ctrl + A", "Select everything"],
+	["Esc", "Stop pasting / clear the selection"],
+	["Ctrl + Z / Ctrl + Y", "Undo / redo"],
+	["Ctrl + S", "Save"],
+]
+
+## The palette: tabs (by layer), sections in them, tiles in those. A tile is
+## [tile] or [tile, its settings] (each power-up type is its own button).
+const POWERUPS: Array[int] = [Powerup.Type.EXTRA_BOMB, Powerup.Type.FIRE_RANGE, Powerup.Type.SPEED,
+	Powerup.Type.KICK, Powerup.Type.THROW]
+const CURSES: Array[int] = [Powerup.Type.CURSE_SPEED, Powerup.Type.CURSE_INVERT, Powerup.Type.CURSE_BOMBS]
+static var PALETTE: Array = [
+	{ "tab": "Floor", "sections": [
+		{ "title": "Surfaces", "tiles": [[LevelData.Tile.ICE], [LevelData.Tile.STICKY], [LevelData.Tile.HOLE]] },
+		{ "title": "Movers · R turns them", "tiles": [[LevelData.Tile.CONVEYOR_RIGHT], [LevelData.Tile.ARROW_RIGHT]] },
+		{ "title": "Devices · right-click a pad to set it up",
+			"tiles": [[LevelData.Tile.TELEPORTER], [LevelData.Tile.LAUNCHER]] },
+	]},
+	{ "tab": "Blocks", "sections": [
+		{ "title": "Blocks", "tiles": [[LevelData.Tile.HARD_BLOCK], [LevelData.Tile.SOFT_BLOCK], [LevelData.Tile.WARP]] },
+		{ "title": "Power-ups", "tiles": POWERUPS.map(func(type: int) -> Array:
+			return [LevelData.Tile.POWERUP, { "type": type }]) },
+		{ "title": "Curses", "tiles": CURSES.map(func(type: int) -> Array:
+			return [LevelData.Tile.POWERUP, { "type": type }]) },
+	]},
+	{ "tab": "Mists", "sections": [
+		{ "title": "Hanging over the cell", "tiles": [[LevelData.Tile.SPEED_MIST], [LevelData.Tile.POISON_MIST]] },
+	]},
+	{ "tab": "Spawns", "sections": [
+		{ "title": "Where each player starts", "tiles": range(LevelData.Tile.SPAWN_1, LevelData.Tile.SPAWN_8 + 1).map(
+			func(tile: int) -> Array: return [tile]) },
+	]},
+]
 
 var _level := LevelData.new()
-var _selected_tile: int = DEFAULT_TILE
-## Palette tile -> its button.
-var _palette_buttons: Dictionary = {}
+## The brush: the tile painted, and its settings.
+var _brush_tile: int = DEFAULT_TILE
+var _brush_config: Dictionary = {}
+## Palette buttons: [button, tile, config] (a belt or arrow button's tile
+## turns with the brush).
+var _palette_buttons: Array[Array] = []
+var _brush_group := ButtonGroup.new()
+
+## The selected area (no area: none) and, while Shift-dragging, where it began.
+var _selection := Rect2i()
+var _select_from := Vector2i(-1, -1)
+var _selecting := false
+## What a mouse button is doing while held: "paint", "erase", "clear" or "".
+var _stroke := ""
+## Copied cells: a block of `size` cells, row by row (LevelData.get_cell).
+var _clipboard := { "size": Vector2i.ZERO, "cells": [] }
+var _pasting := false
+## Undo / redo: the level before each change, and after undone ones.
+var _history: Array[Dictionary] = []
+var _future: Array[Dictionary] = []
+
+var _looks := TileLooks.new()
+var _config_popup := TileConfigPopup.new()
 
 @onready var _canvas: LevelCanvas = %Canvas
-@onready var _palette: GridContainer = %Palette
+@onready var _palette: TabContainer = %Palette
+@onready var _eraser: Button = %EraserButton
 @onready var _width_spin: SpinBox = %WidthSpin
 @onready var _height_spin: SpinBox = %HeightSpin
 @onready var _name_edit: LineEdit = %NameEdit
@@ -30,16 +103,26 @@ var _palette_buttons: Dictionary = {}
 
 
 func _ready() -> void:
+	add_child(_looks)
+	add_child(_config_popup)
+	_config_popup.changed.connect(_on_tile_config_changed)
+	_canvas.looks = _looks
 	_build_palette()
 	_width_spin.max_value = MAX_SIZE
 	_height_spin.max_value = MAX_SIZE
-	_canvas.cell_painted.connect(_on_cell_painted)
+	_canvas.cell_pressed.connect(_on_cell_pressed)
+	_canvas.cell_dragged.connect(_on_cell_dragged)
+	_canvas.released.connect(_on_released)
+	_canvas.hovered.connect(_on_hovered)
 	# Zoom the canvas to fit whenever the space for it changes.
 	_canvas_scroll.resized.connect(_fit_canvas)
 	%ApplySizeButton.pressed.connect(_on_apply_size)
 	%ClearButton.pressed.connect(_on_clear)
 	%SaveButton.pressed.connect(_on_save)
 	%LoadButton.pressed.connect(_show_load_dialog)
+	%ImportButton.pressed.connect(_show_file_dialog.bind(false))
+	%ExportButton.pressed.connect(_show_file_dialog.bind(true))
+	%HelpButton.pressed.connect(_show_shortcuts)
 	%PlayButton.pressed.connect(_on_play)
 	%BackButton.pressed.connect(SceneRouter.goto_level_browser)
 
@@ -58,6 +141,7 @@ func _ready() -> void:
 func _set_level(level: LevelData) -> void:
 	_level = level
 	_canvas.level = level
+	_set_selection(Rect2i())
 	_fit_canvas()
 	_width_spin.value = level.width
 	_height_spin.value = level.height
@@ -87,32 +171,399 @@ func _fit_canvas() -> void:
 	_canvas.fit_size = _canvas_scroll.size
 
 
-func _on_cell_painted(cell: Vector2i, erase: bool, is_drag: bool) -> void:
-	# Spawns are unique, so dragging with a spawn tile selected would just move it around.
-	if is_drag and not erase and LevelData.is_spawn(_selected_tile):
-		return
-	if not erase:
-		_level.paint(cell, _selected_tile)
-	elif _selected_tile == LevelData.Tile.EMPTY:
-		_level.set_tile(cell, LevelData.Tile.EMPTY)
-	else:
-		_level.clear_layer(cell, LevelData.layer_of(_selected_tile))
-	_canvas.queue_redraw()
-	Audio.play(&"editor_paint")
-
-
 func _on_apply_size() -> void:
+	_record()
 	_set_level(_level.resized(int(_width_spin.value), int(_height_spin.value)))
 	_set_status("Resized to %d × %d" % [_level.width, _level.height])
 
 
 func _on_clear() -> void:
+	_record()
 	_set_level(LevelData.new(_level.width, _level.height))
 	_set_status("Grid cleared")
 
 
+## Something changed in the level: show it.
+func _changed() -> void:
+	_canvas.queue_redraw()
+
+
 # =============================================================================
-# SAVE / LOAD / PLAY
+# UNDO
+# =============================================================================
+
+## Remembers the level as it is, before a change (call once per change: a
+## whole stroke of painting is one).
+func _record() -> void:
+	_history.append(_level.to_dict())
+	if _history.size() > HISTORY_LIMIT:
+		_history.pop_front()
+	_future.clear()
+
+
+func undo() -> void:
+	if _history.is_empty():
+		_set_status("Nothing to undo")
+		return
+	_future.append(_level.to_dict())
+	_restore(_history.pop_back())
+	_set_status("Undone")
+
+
+func redo() -> void:
+	if _future.is_empty():
+		_set_status("Nothing to redo")
+		return
+	_history.append(_level.to_dict())
+	_restore(_future.pop_back())
+	_set_status("Redone")
+
+
+func _restore(data: Dictionary) -> void:
+	var selection := _selection
+	_set_level(LevelData.from_dict(data))
+	_set_selection(selection.intersection(Rect2i(0, 0, _level.width, _level.height)))
+
+
+# =============================================================================
+# MOUSE
+# =============================================================================
+
+func _on_cell_pressed(cell: Vector2i, button: MouseButton, shift: bool) -> void:
+	if _pasting:
+		if button == MOUSE_BUTTON_LEFT:
+			_paste_at(_paste_origin(cell))
+		elif button == MOUSE_BUTTON_RIGHT:
+			_stop_pasting()
+		return
+	match button:
+		MOUSE_BUTTON_LEFT:
+			if shift:
+				_selecting = true
+				_select_from = cell
+				_set_selection(_rect_between(cell, cell))
+				return
+			_set_selection(Rect2i())
+			_record()
+			_stroke = "paint"
+			_paint(cell)
+		MOUSE_BUTTON_MIDDLE:
+			_record()
+			_stroke = "clear" if shift else "erase"
+			_erase(cell, shift)
+		MOUSE_BUTTON_RIGHT:
+			configure(cell)
+
+
+func _on_cell_dragged(cell: Vector2i, button: MouseButton) -> void:
+	if _selecting and button == MOUSE_BUTTON_LEFT:
+		_set_selection(_rect_between(_select_from, cell))
+	elif _stroke == "paint" and button == MOUSE_BUTTON_LEFT:
+		# Spawns are unique: dragging one would only move it along.
+		if not LevelData.is_spawn(_brush_tile):
+			_paint(cell)
+	elif _stroke != "" and button == MOUSE_BUTTON_MIDDLE:
+		_erase(cell, _stroke == "clear")
+
+
+func _on_released(_button: MouseButton) -> void:
+	_selecting = false
+	_stroke = ""
+
+
+func _on_hovered(cell: Vector2i) -> void:
+	if _pasting and cell != LevelCanvas.NO_CELL:
+		_canvas.preview_origin = _paste_origin(cell)
+
+
+func _paint(cell: Vector2i) -> void:
+	if not _level.is_in_bounds(cell):
+		return
+	if _brush_tile == LevelData.Tile.EMPTY:
+		_level.set_tile(cell, LevelData.Tile.EMPTY)
+	else:
+		_level.paint(cell, _brush_tile, _brush_config)
+	_changed()
+	Audio.play(&"editor_paint")
+
+
+## Deletes the cell's top tile - the mist, else what stands there, else the
+## floor - or (`whole_cell`) everything in it.
+func _erase(cell: Vector2i, whole_cell := false) -> void:
+	if not _level.is_in_bounds(cell):
+		return
+	if whole_cell:
+		_level.set_tile(cell, LevelData.Tile.EMPTY)
+	else:
+		for layer: int in [LevelData.Layer.EFFECT, LevelData.Layer.SOLID, LevelData.Layer.FLOOR]:
+			if _level.get_tile(cell, layer) != LevelData.Tile.EMPTY:
+				_level.clear_layer(cell, layer)
+				break
+	_changed()
+	Audio.play(&"editor_paint")
+
+
+## Opens the settings of the cell's configurable tiles (if it has any).
+func configure(cell: Vector2i) -> void:
+	if not _level.is_in_bounds(cell) or not TileConfigPopup.has_settings(_level, cell):
+		_set_status("Nothing to set up here - right-click a teleporter pad or a power-up")
+		return
+	_record()
+	_config_popup.edit(_level, cell)
+	_config_popup.show_at(Vector2i(get_global_mouse_position()))
+
+
+## A tile's settings changed in the popup. A teleporter's also become the
+## brush's: the next pad painted is its twin.
+func _on_tile_config_changed(layer: int, config: Dictionary) -> void:
+	_changed()
+	if layer == LevelData.Layer.FLOOR and _brush_tile == LevelData.Tile.TELEPORTER:
+		_brush_config = config
+		_refresh_palette()
+
+
+# =============================================================================
+# SELECTION, COPY & PASTE
+# =============================================================================
+
+## The cells from `a` to `b` (either way round), inside the level.
+func _rect_between(a: Vector2i, b: Vector2i) -> Rect2i:
+	var rect := Rect2i(a.min(b), (a - b).abs() + Vector2i.ONE)
+	return rect.intersection(Rect2i(0, 0, _level.width, _level.height))
+
+
+func _set_selection(rect: Rect2i) -> void:
+	_selection = rect
+	_canvas.selection = rect
+
+
+func select_all() -> void:
+	_set_selection(Rect2i(0, 0, _level.width, _level.height))
+
+
+## What copy and cut work on: the selection, or else the cell under the mouse.
+func _copy_area() -> Rect2i:
+	if _selection.has_area():
+		return _selection
+	if _level.is_in_bounds(_canvas.hover_cell):
+		return Rect2i(_canvas.hover_cell, Vector2i.ONE)
+	return Rect2i()
+
+
+## Every cell of `rect`, with all its tiles and their settings.
+func _read_block(rect: Rect2i) -> Dictionary:
+	var cells := []
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			cells.append(_level.get_cell(Vector2i(x, y)))
+	return { "size": rect.size, "cells": cells }
+
+
+## Puts a block's cells in with its top-left at `origin` (what falls outside
+## the level is left out).
+func _write_block(block: Dictionary, origin: Vector2i) -> void:
+	var size: Vector2i = block["size"]
+	for y in size.y:
+		for x in size.x:
+			_level.set_cell(origin + Vector2i(x, y), block["cells"][y * size.x + x])
+
+
+func _clear_area(rect: Rect2i) -> void:
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			_level.set_tile(Vector2i(x, y), LevelData.Tile.EMPTY)
+
+
+## A block turned `turns` quarter turns clockwise - its cells moved round,
+## and the belts and arrows in them turned too.
+static func rotated_block(block: Dictionary, turns: int) -> Dictionary:
+	var result := block
+	for i in posmod(turns, 4):
+		var size: Vector2i = result["size"]
+		var cells := []
+		cells.resize(size.x * size.y)
+		for y in size.y:
+			for x in size.x:
+				# (x, y) goes to (size.y - 1 - y, x) in the turned block, size.y wide.
+				var cell: Array = (result["cells"][y * size.x + x] as Array).duplicate(true)
+				for layer in cell.size():
+					cell[layer][0] = LevelData.rotated(cell[layer][0], 1)
+				cells[x * size.y + (size.y - 1 - y)] = cell
+		result = { "size": Vector2i(size.y, size.x), "cells": cells }
+	return result
+
+
+func copy() -> void:
+	var area := _copy_area()
+	if not area.has_area():
+		_set_status("Select something to copy first (Shift+drag)")
+		return
+	_clipboard = _read_block(area)
+	_start_pasting()
+	_set_status("Copied %d × %d. %s" % [area.size.x, area.size.y, PASTE_HELP])
+
+
+func cut() -> void:
+	var area := _copy_area()
+	if not area.has_area():
+		_set_status("Select something to cut first (Shift+drag)")
+		return
+	_clipboard = _read_block(area)
+	_record()
+	_clear_area(area)
+	_set_selection(Rect2i())
+	_changed()
+	_start_pasting()
+	_set_status("Cut %d × %d. %s" % [area.size.x, area.size.y, PASTE_HELP])
+
+
+func paste() -> void:
+	if (_clipboard["cells"] as Array).is_empty():
+		_set_status("Nothing copied yet (Ctrl+C)")
+		return
+	_start_pasting()
+	_set_status(PASTE_HELP)
+
+
+func _start_pasting() -> void:
+	_pasting = true
+	_set_selection(Rect2i())
+	_canvas.show_preview(_clipboard["cells"], _clipboard["size"])
+	var hover := _canvas.hover_cell
+	_canvas.preview_origin = _paste_origin(hover if hover != LevelCanvas.NO_CELL else Vector2i.ZERO)
+
+
+func _stop_pasting() -> void:
+	_pasting = false
+	_canvas.show_preview([], Vector2i.ZERO)
+	_set_status(PAINT_HELP)
+
+
+func is_pasting() -> bool:
+	return _pasting
+
+
+## Where a paste goes with the mouse over `cell`: the block centered on it.
+func _paste_origin(cell: Vector2i) -> Vector2i:
+	return cell - (_clipboard["size"] as Vector2i - Vector2i.ONE) / 2
+
+
+## Pastes the copied cells (still pasting after: click again for another).
+func _paste_at(origin: Vector2i) -> void:
+	_record()
+	_write_block(_clipboard, origin)
+	_changed()
+	Audio.play(&"editor_paint")
+
+
+func delete_selection() -> void:
+	if not _selection.has_area():
+		return
+	_record()
+	_clear_area(_selection)
+	_changed()
+
+
+# =============================================================================
+# ROTATING
+# =============================================================================
+
+## Turns what you're working with, `turns` quarter turns clockwise: what's
+## being pasted, else the selection (in place, round its middle), else the
+## belts and arrows in the cell under the mouse, else the brush.
+func rotate(turns: int) -> void:
+	if _pasting:
+		var hover_origin := _canvas.preview_origin + (_clipboard["size"] as Vector2i - Vector2i.ONE) / 2
+		_clipboard = rotated_block(_clipboard, turns)
+		_canvas.show_preview(_clipboard["cells"], _clipboard["size"])
+		_canvas.preview_origin = _paste_origin(hover_origin)
+	elif _selection.has_area():
+		_rotate_selection(turns)
+	elif _level.is_in_bounds(_canvas.hover_cell) and _has_directional_tile(_canvas.hover_cell):
+		_record()
+		var cell := _canvas.hover_cell
+		for layer in LevelData.Layer.size():
+			var tile := _level.get_tile(cell, layer)
+			if LevelData.is_directional(tile):
+				_level.set_tile(cell, LevelData.rotated(tile, turns))
+		_changed()
+	elif LevelData.is_directional(_brush_tile):
+		_brush_tile = LevelData.rotated(_brush_tile, turns)
+		_refresh_palette()
+	else:
+		return
+	Audio.play(&"editor_paint")
+
+
+func _has_directional_tile(cell: Vector2i) -> bool:
+	for layer in LevelData.Layer.size():
+		if LevelData.is_directional(_level.get_tile(cell, layer)):
+			return true
+	return false
+
+
+func _rotate_selection(turns: int) -> void:
+	_record()
+	var block := rotated_block(_read_block(_selection), turns)
+	_clear_area(_selection)
+	var size: Vector2i = block["size"]
+	var origin := _selection.position + (_selection.size - size) / 2
+	_write_block(block, origin)
+	_set_selection(Rect2i(origin, size).intersection(Rect2i(0, 0, _level.width, _level.height)))
+	_changed()
+
+
+# =============================================================================
+# KEYS
+# =============================================================================
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if handle_key(event):
+		get_viewport().set_input_as_handled()
+
+
+## Runs the shortcut for a key press (see SHORTCUTS). True if it was one.
+func handle_key(event: InputEvent) -> bool:
+	var key := event as InputEventKey
+	if not key or not key.pressed or key.echo and key.keycode != KEY_R:
+		return false
+	var ctrl := key.ctrl_pressed or key.meta_pressed
+	match key.keycode:
+		KEY_R when not ctrl:
+			rotate(-1 if key.shift_pressed else 1)
+		KEY_C when ctrl:
+			copy()
+		KEY_X when ctrl:
+			cut()
+		KEY_V when ctrl:
+			paste()
+		KEY_A when ctrl:
+			select_all()
+		KEY_Z when ctrl:
+			if key.shift_pressed:
+				redo()
+			else:
+				undo()
+		KEY_Y when ctrl:
+			redo()
+		KEY_S when ctrl:
+			_save()
+		KEY_DELETE, KEY_BACKSPACE:
+			delete_selection()
+		KEY_ESCAPE:
+			if _pasting:
+				_stop_pasting()
+			elif _selection.has_area():
+				_set_selection(Rect2i())
+			else:
+				return false
+		_:
+			return false
+	return true
+
+
+# =============================================================================
+# SAVE / LOAD / IMPORT / EXPORT / PLAY
 # =============================================================================
 
 ## Returns the saved path, or "" on failure.
@@ -143,6 +594,54 @@ func _on_play() -> void:
 	SceneRouter.playtest_level(path)
 
 
+## Opens a level file from anywhere. It's named after the file - saving
+## then makes it one of your levels.
+func import_level(path: String) -> bool:
+	var level := LevelData.load_file(path)
+	if level == null:
+		_set_status("Could not read a level from %s" % path)
+		return false
+	_record()
+	_set_level(level)
+	_name_edit.text = path.get_file().get_basename()
+	_set_status("Imported %s - save to add it to your levels" % path.get_file())
+	return true
+
+
+## Saves the level as a file anywhere (to share it, or keep a copy).
+func export_level(path: String) -> bool:
+	if path.get_extension() != "json":
+		path += ".json"
+	var err := _level.save_file(path)
+	if err != OK:
+		_set_status("Could not export to %s (error %d)" % [path, err])
+		return false
+	_set_status("Exported to %s" % path)
+	return true
+
+
+func _show_file_dialog(exporting: bool) -> void:
+	var dialog := FileDialog.new()
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if exporting else FileDialog.FILE_MODE_OPEN_FILE
+	dialog.title = "Export Level" if exporting else "Import Level"
+	dialog.filters = PackedStringArray(["*.json ; Level files"])
+	dialog.use_native_dialog = true
+	if exporting:
+		var level_name := _name_edit.text.strip_edges()
+		dialog.current_file = LevelLibrary.sanitize_name(level_name if level_name != "" else "level") + ".json"
+	dialog.file_selected.connect(func(path: String) -> void:
+		if exporting:
+			export_level(path)
+		else:
+			import_level(path))
+	dialog.visibility_changed.connect(func() -> void:
+		if not dialog.visible:
+			dialog.queue_free())
+	add_child(dialog)
+	dialog.popup_centered_ratio(0.6)
+
+
 func _show_load_dialog() -> void:
 	var dialog := AcceptDialog.new()
 	dialog.title = "Load Level"
@@ -171,6 +670,7 @@ func _show_load_dialog() -> void:
 			button.text = entry["name"]
 			button.pressed.connect(func() -> void:
 				dialog.hide()
+				_record()
 				_open_level(entry["path"], false)
 			)
 			box.add_child(button)
@@ -183,26 +683,145 @@ func _show_load_dialog() -> void:
 	dialog.popup_centered()
 
 
+func _show_shortcuts() -> void:
+	var dialog := AcceptDialog.new()
+	dialog.title = "Editor Shortcuts"
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 6)
+	for entry: Array in SHORTCUTS:
+		var keys := Label.new()
+		keys.text = entry[0]
+		keys.theme_type_variation = &"SectionLabel"
+		var what := Label.new()
+		what.text = entry[1]
+		what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		what.custom_minimum_size = Vector2(420, 0)
+		grid.add_child(keys)
+		grid.add_child(what)
+	dialog.add_child(grid)
+	dialog.visibility_changed.connect(func() -> void:
+		if not dialog.visible:
+			dialog.queue_free())
+	add_child(dialog)
+	dialog.popup_centered()
+
+
 # =============================================================================
 # PALETTE
 # =============================================================================
 
+## A tab per layer (see PALETTE), sections in each, a button per tile with
+## its game picture. The eraser sits above them all.
 func _build_palette() -> void:
-	for tile: int in LevelCanvas.TILE_INFO:
-		var info: Dictionary = LevelCanvas.TILE_INFO[tile]
-		var button := Button.new()
-		button.text = info["label"]
-		button.add_theme_font_size_override("font_size", 13)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_color_override("font_color", LevelCanvas.contrast_color(info["color"]))
-		button.add_theme_color_override("font_hover_color", LevelCanvas.contrast_color(info["color"]))
-		button.add_theme_stylebox_override("hover", _tile_style(info["color"], true))
-		button.add_theme_stylebox_override("pressed", _tile_style(info["color"], true))
-		button.tooltip_text = _layer_hint(tile)
-		button.pressed.connect(_select_tile.bind(tile))
-		_palette.add_child(button)
-		_palette_buttons[tile] = button
-	_select_tile(_selected_tile)
+	# Its own row of tab buttons, all the same width (the theme's tabs are
+	# too wide for four in the sidebar).
+	_palette.tabs_visible = false
+	var tab_row := HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 4)
+	_palette.get_parent().add_child(tab_row)
+	_palette.get_parent().move_child(tab_row, _palette.get_index())
+	var tab_group := ButtonGroup.new()
+	for i in PALETTE.size():
+		var tab_button := Button.new()
+		tab_button.text = PALETTE[i]["tab"]
+		tab_button.toggle_mode = true
+		tab_button.button_group = tab_group
+		tab_button.button_pressed = i == 0
+		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab_button.add_theme_font_size_override("font_size", 14)
+		tab_button.pressed.connect(func() -> void: _palette.current_tab = i)
+		tab_row.add_child(tab_button)
+	_eraser.button_group = _brush_group
+	_eraser.pressed.connect(_select_brush.bind(LevelData.Tile.EMPTY, {}))
+	for tab: Dictionary in PALETTE:
+		var scroll := ScrollContainer.new()
+		scroll.name = tab["tab"]
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var box := VBoxContainer.new()
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_theme_constant_override("separation", 6)
+		scroll.add_child(box)
+		for section: Dictionary in tab["sections"]:
+			var title := Label.new()
+			title.theme_type_variation = &"SectionLabel"
+			title.text = (section["title"] as String).to_upper()
+			title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			title.custom_minimum_size = Vector2(1, 0)  # wraps instead of widening the sidebar
+			box.add_child(title)
+			var grid := GridContainer.new()
+			grid.columns = 1
+			grid.add_theme_constant_override("h_separation", 6)
+			grid.add_theme_constant_override("v_separation", 4)
+			box.add_child(grid)
+			for entry: Array in section["tiles"]:
+				var tile: int = entry[0]
+				var config: Dictionary = entry[1] if entry.size() > 1 else {}
+				var button := Button.new()
+				button.toggle_mode = true
+				button.button_group = _brush_group
+				button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				button.custom_minimum_size = Vector2(0, 38)
+				button.add_theme_font_size_override("font_size", 15)
+				button.add_theme_constant_override("icon_max_width", 28)
+				button.clip_text = true
+				var slot := [button, tile, config]
+				button.pressed.connect(func() -> void: _select_brush(slot[1], slot[2]))
+				grid.add_child(button)
+				_palette_buttons.append(slot)
+		_palette.add_child(scroll)
+	_select_brush(_brush_tile, {})
+	_looks.updated.connect(_refresh_palette)
+
+
+## Paint with `tile` (EMPTY: the eraser) and those settings.
+func _select_brush(tile: int, config: Dictionary) -> void:
+	_brush_tile = tile
+	_brush_config = config.duplicate()
+	if _pasting:
+		_stop_pasting()
+	_refresh_palette()
+
+
+## Keeps the palette showing the brush: which button is down, belt and
+## arrow buttons pointing the brush's way, the teleporter in its settings.
+func _refresh_palette() -> void:
+	_eraser.set_pressed_no_signal(_brush_tile == LevelData.Tile.EMPTY)
+	for slot: Array in _palette_buttons:
+		var button: Button = slot[0]
+		var tile: int = slot[1]
+		if LevelData.is_directional(tile) and _same_kind(tile, _brush_tile):
+			tile = _brush_tile
+			slot[1] = tile
+		var config: Dictionary = slot[2]
+		if tile == LevelData.Tile.TELEPORTER and _brush_tile == LevelData.Tile.TELEPORTER:
+			config = _brush_config
+			slot[2] = config
+		button.text = _label(tile, config)
+		button.icon = _looks.texture_for(tile, config)
+		var full_name: String = Powerup.INFO[int(config.get("type", 0))]["name"] if tile == LevelData.Tile.POWERUP \
+			else button.text
+		button.tooltip_text = "%s\n%s" % [full_name, _layer_hint(tile)]
+		button.set_pressed_no_signal(tile == _brush_tile and (config == _brush_config or tile != LevelData.Tile.POWERUP))
+
+
+static func _same_kind(a: int, b: int) -> bool:
+	return (LevelData.is_conveyor(a) and LevelData.is_conveyor(b)) or (LevelData.is_arrow(a) and LevelData.is_arrow(b))
+
+
+static func _label(tile: int, config: Dictionary) -> String:
+	if tile == LevelData.Tile.POWERUP:
+		# (Curses are in their own section: "Speed", not "Curse: Speed".)
+		return (Powerup.INFO[int(config.get("type", 0))]["name"] as String).trim_prefix("Curse: ")
+	if tile == LevelData.Tile.TELEPORTER:
+		return "Teleporter %d" % int(config.get("id", 1))
+	if LevelData.is_conveyor(tile):
+		return "Belt " + LevelCanvas.info(tile)["glyph"]
+	if LevelData.is_arrow(tile):
+		return "Kick Arrow " + LevelCanvas.info(tile)["glyph"]
+	return LevelCanvas.info(tile)["label"].trim_suffix(" (over)")
 
 
 ## Which layer a palette tile goes in, for its tooltip.
@@ -212,30 +831,15 @@ static func _layer_hint(tile: int) -> String:
 	if tile == LevelData.Tile.HOLE:
 		return "Takes the whole cell - nothing can stand on it or hang over it"
 	if LevelData.is_conveyor(tile):
-		return "Floor nothing can stand on - a mist can hang over it"
+		return "Floor nothing can stand on - a mist can hang over it. R turns it."
+	if LevelData.is_arrow(tile):
+		return "Floor - something can stand on it, a mist hang over it. R turns it."
 	match LevelData.layer_of(tile):
 		LevelData.Layer.SOLID:
 			return "Stands on the floor - can go on ice, goo, pads, ..."
 		LevelData.Layer.EFFECT:
 			return "Hangs over the cell - can go over any floor and anything on it"
 	return "Floor - something solid and a mist can go on top"
-
-
-func _select_tile(tile: int) -> void:
-	_selected_tile = tile
-	for t: int in _palette_buttons:
-		var color: Color = LevelCanvas.TILE_INFO[t]["color"]
-		_palette_buttons[t].add_theme_stylebox_override("normal", _tile_style(color, t == tile))
-
-
-func _tile_style(color: Color, selected: bool) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color.lightened(0.25) if selected else color
-	style.set_corner_radius_all(6)
-	style.set_border_width_all(3 if selected else 1)
-	style.border_color = Color(1, 0.69, 0.35) if selected else color.darkened(0.3)
-	style.set_content_margin_all(4)
-	return style
 
 
 func _set_status(message: String) -> void:

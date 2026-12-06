@@ -48,7 +48,7 @@ static func level_from_rows(rows: Array[String], over: Array[String] = []) -> Le
 		"↑": LevelData.Tile.ARROW_UP, "↓": LevelData.Tile.ARROW_DOWN,
 		"←": LevelData.Tile.ARROW_LEFT, "→": LevelData.Tile.ARROW_RIGHT,
 		"g": LevelData.Tile.STICKY, "w": LevelData.Tile.WARP,
-		"A": LevelData.Tile.TELEPORTER_1, "B": LevelData.Tile.TELEPORTER_2,
+		"A": LevelData.Tile.TELEPORTER, "B": LevelData.Tile.TELEPORTER_2,
 		"C": LevelData.Tile.TELEPORTER_3, "D": LevelData.Tile.TELEPORTER_4,
 		"L": LevelData.Tile.LAUNCHER,
 		"+": LevelData.Tile.SPEED_MIST, "x": LevelData.Tile.POISON_MIST,

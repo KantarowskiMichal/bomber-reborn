@@ -127,10 +127,46 @@ func test_arriving_on_a_pad_doesnt_send_you_back() -> void:
 	assert_eq(player.grid_pos, Vector2i(6, 1))
 
 
-func test_pads_pair_up_by_color() -> void:
+func test_pads_lead_to_pads_with_the_same_id() -> void:
 	_build(["#########", "#AB...BA#", "#########"])
-	assert_eq(arena.teleporter_twin(Vector2i(1, 1)), Vector2i(7, 1))
-	assert_eq(arena.teleporter_twin(Vector2i(2, 1)), Vector2i(6, 1))
+	assert_eq(arena.teleporter_exits(Vector2i(1, 1)), [Vector2i(7, 1)] as Array[Vector2i])
+	assert_eq(arena.teleporter_exits(Vector2i(2, 1)), [Vector2i(6, 1)] as Array[Vector2i])
+	assert_eq(arena.get_teleporter_id(Vector2i(2, 1)), 2)
+
+
+func test_with_more_than_two_pads_you_go_to_a_random_other_one() -> void:
+	var level := level_from_rows(["#########", "#.......#", "#########"])
+	for x in [2, 4, 6]:
+		level.set_tile(Vector2i(x, 1), LevelData.Tile.TELEPORTER, { "id": 7, "color": "ff00ff" })
+	arena = add_temp(ArenaScene.instantiate())
+	arena.build(level)
+	arena.rng.seed = 1
+	var seen := {}
+	for i in 40:
+		var exit := arena.passage_exit(Vector2i(2, 1), Vector2i(1, 1), Vector2i.RIGHT, false)
+		assert_ne(exit, Vector2i(2, 1), "never the pad you stepped on")
+		seen[exit] = true
+	assert_eq(seen.keys().size(), 2, "both other pads come up: %s" % [seen.keys()])
+
+
+func test_a_pad_with_no_room_isnt_picked() -> void:
+	var level := level_from_rows(["#########", "#.......#", "#########"])
+	for x in [2, 4, 6]:
+		level.set_tile(Vector2i(x, 1), LevelData.Tile.TELEPORTER, { "id": 3 })
+	arena = add_temp(ArenaScene.instantiate())
+	arena.build(level)
+	arena.place_bomb(Vector2i(4, 1), 1)
+	for i in 20:
+		assert_eq(arena.passage_exit(Vector2i(2, 1), Vector2i(1, 1), Vector2i.RIGHT, false), Vector2i(6, 1))
+
+
+func test_pads_show_their_own_color() -> void:
+	var level := level_from_rows(["#####", "#...#", "#####"])
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.TELEPORTER, { "id": 1, "color": Color.RED })
+	arena = add_temp(ArenaScene.instantiate())
+	arena.build(level)
+	var pad: Teleporter = arena._teleporters[Vector2i(1, 1)]
+	assert_eq(pad.color.to_html(false), Color.RED.to_html(false))
 
 
 func test_a_bomb_on_a_pad_goes_to_its_twin() -> void:
@@ -166,7 +202,7 @@ func test_special_tiles_fall_into_the_void() -> void:
 	assert_eq(arena.get_arrow_direction(Vector2i(1, 1)), Vector2i.ZERO)
 	assert_false(arena.is_sticky(Vector2i(2, 1)))
 	assert_false(arena.is_warp(Vector2i(3, 1)))
-	assert_eq(arena.get_teleporter_pair(Vector2i(4, 1)), -1)
+	assert_eq(arena.get_teleporter_id(Vector2i(4, 1)), -1)
 
 
 func test_free_movement_warps_at_an_angle() -> void:

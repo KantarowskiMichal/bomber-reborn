@@ -113,7 +113,13 @@ func _delete_level(path: String) -> void:
 	focus_first_button()  # the focused Delete button is gone
 
 
-func _show_new_level_dialog() -> void:
+## How much of the screen's height the list of levels to copy may take.
+const NEW_LEVEL_LIST_SHARE := 0.55
+
+
+## Start blank, or from a copy of any level - presets and your own, in two
+## columns, scrolling when there are more than fit on the screen.
+func _show_new_level_dialog() -> AcceptDialog:
 	var dialog := AcceptDialog.new()
 	dialog.title = "New Level"
 	dialog.ok_button_text = "Cancel"
@@ -127,19 +133,45 @@ func _show_new_level_dialog() -> void:
 	blank.theme_type_variation = &"PrimaryButton"
 	box.add_child(blank)
 
-	var sources: Array[Dictionary] = []
-	sources.append_array(LevelLibrary.PRESETS)
-	sources.append_array(LevelLibrary.list_user_levels())
 	var header := Label.new()
 	header.theme_type_variation = &"SectionLabel"
 	header.text = "OR START FROM A COPY OF"
 	box.add_child(header)
-	for entry in sources:
-		box.add_child(_make_button(entry["name"], SceneRouter.open_level_editor.bind(entry["path"], true)))
+
+	var scroll := ScrollContainer.new()
+	scroll.name = "CopyList"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true  # a controller scrolls along as it moves down the list
+	scroll.custom_minimum_size = Vector2(520, get_viewport_rect().size.y * NEW_LEVEL_LIST_SHARE)
+	box.add_child(scroll)
+	var groups := VBoxContainer.new()
+	groups.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	groups.add_theme_constant_override("separation", 6)
+	scroll.add_child(groups)
+	for group: Array in [["PRESETS", LevelLibrary.PRESETS], ["MY LEVELS", LevelLibrary.list_user_levels()]]:
+		if (group[1] as Array).is_empty():
+			continue
+		var title := Label.new()
+		title.theme_type_variation = &"MutedLabel"
+		title.text = group[0]
+		groups.add_child(title)
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 6)
+		grid.add_theme_constant_override("v_separation", 6)
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		groups.add_child(grid)
+		for entry: Dictionary in group[1]:
+			var button := _make_button(entry["name"], SceneRouter.open_level_editor.bind(entry["path"], true))
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.clip_text = true
+			grid.add_child(button)
 
 	dialog.visibility_changed.connect(func() -> void:
 		if not dialog.visible:
 			dialog.queue_free()
 	)
 	add_child(dialog)
-	dialog.popup_centered(Vector2i(380, 0))
+	dialog.popup_centered()
+	blank.grab_focus()
+	return dialog

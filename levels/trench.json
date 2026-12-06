@@ -69,5 +69,11 @@
 		[0,0,0,0,0,0,0,0,0,0,0],
 		[0,0,0,0,0,0,0,0,0,0,0],
 		[0,0,0,0,0,0,0,0,0,0,0]
+	],
+	"config": [
+		{"x": 8, "y": 1, "layer": "floor", "id": 1, "color": "ff9f1c"},
+		{"x": 12, "y": 1, "layer": "floor", "id": 1, "color": "ff9f1c"},
+		{"x": 8, "y": 9, "layer": "floor", "id": 1, "color": "ff9f1c"},
+		{"x": 12, "y": 9, "layer": "floor", "id": 1, "color": "ff9f1c"}
 	]
 }

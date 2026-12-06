@@ -34,7 +34,7 @@ func test_each_tile_goes_in_its_layer() -> void:
 	assert_eq(LevelData.layer_of(LevelData.Tile.SOFT_BLOCK), LevelData.Layer.SOLID)
 	assert_eq(LevelData.layer_of(LevelData.Tile.WARP), LevelData.Layer.SOLID)
 	for tile in [LevelData.Tile.ICE, LevelData.Tile.HOLE, LevelData.Tile.CONVEYOR_UP, LevelData.Tile.LAUNCHER,
-			LevelData.Tile.TELEPORTER_1, LevelData.Tile.STICKY, LevelData.Tile.ARROW_LEFT, LevelData.Tile.SPAWN_3]:
+			LevelData.Tile.TELEPORTER, LevelData.Tile.STICKY, LevelData.Tile.ARROW_LEFT, LevelData.Tile.SPAWN_3]:
 		assert_eq(LevelData.layer_of(tile), LevelData.Layer.FLOOR, str(tile))
 	assert_eq(LevelData.layer_of(LevelData.Tile.SPEED_MIST), LevelData.Layer.EFFECT)
 	assert_eq(LevelData.layer_of(LevelData.Tile.POISON_MIST), LevelData.Layer.EFFECT)

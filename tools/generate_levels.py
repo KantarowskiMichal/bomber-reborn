@@ -24,9 +24,10 @@ through mirror()/rot180()/spin() the same way.
     #  wall         s  crate (breaks, may drop a power-up)
     .  floor        o  hole (bottomless)       i  ice
     ^ v < >  belt pushing that way     ↑ ↓ ← →  arrow kicking bombs that way
-    g  sticky goo   w  warp field      A B C D  teleporter pads (each to its twin)
+    g  sticky goo   w  warp field      A B C D  teleporter pads, ids 1-4 (to the others with that id)
     L  bomb launcher (shoots bombs dropped in out onto a random tile)
     +  speed mist (over anything)      x  poison mist (over anything)
+    *  a power-up lying there (an extra bomb)
     P  corner spawn, Q  spawn in the middle of the top/bottom edge,
     R  spawn in the middle of the left/right edge (quarter drawings), or
     1-8  numbered spawns (whole maps)
@@ -43,17 +44,26 @@ import sys
 LEVEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "levels")
 
 TILE = {".": 0, "#": 1, "s": 2, "o": 3, "i": 4, "^": 5, "v": 6, "<": 7, ">": 8,
-        "↑": 17, "↓": 18, "←": 19, "→": 20, "g": 21, "w": 22, "A": 23, "B": 24, "C": 25, "D": 26, "L": 27,
-        "+": 28, "x": 29}
+        "↑": 17, "↓": 18, "←": 19, "→": 20, "g": 21, "w": 22, "A": 23, "B": 23, "C": 23, "D": 23, "L": 27,
+        "+": 28, "x": 29, "*": 30}
+TELEPORTER = 23
+# Pads A-D: teleporter ids 1-4, in the editor's first colors.
+PADS = "ABCD"
+PAD_COLORS = ["ff9f1c", "2ec4f1", "ff4fa3", "7bd84a"]
+OLD_PADS = {24: "B", 25: "C", 26: "D"}  # older files: one tile per color
 # The layers (LevelData.Layer) and their keys in the file; anything not
 # solid or a mist is floor.
 LAYERS = ("solid", "floor", "effect")
-SOLID = set("#sw")
+SOLID = set("#sw*")
 MIST = set("+x")
 
 
 def layer_of(c):
     return "solid" if c in SOLID else "effect" if c in MIST else "floor"
+
+
+def is_pad(c):
+    return c in PADS or "\u2460" <= c <= "\u24ff"
 
 
 def covers(c):
@@ -65,7 +75,7 @@ def covers(c):
     return {layer_of(c)}
 
 SPAWN_BASE = 9  # SPAWN_1
-WALKABLE = set(".i^v<>12345678↑↓←→gwABCDL")
+WALKABLE = set(".i^v<>12345678↑↓←→gwABCDL*")
 FLIP_X = {"<": ">", ">": "<", "←": "→", "→": "←"}
 FLIP_Y = {"^": "v", "v": "^", "↑": "↓", "↓": "↑"}
 MIN_CRATES = 12
@@ -478,7 +488,7 @@ def check(name, rows, mists=None):
     count = sum(c in "12345678" for r in rows for c in r)
     if count != len(spawns) or sorted(spawns) != list(range(1, count + 1)) or count not in (2, 4, 8):
         problems.append("spawns should be numbered 1..4 or 1..8, got %s" % sorted(spawns))
-    for pad in "ABCD":
+    for pad in {c for r in rows for c in r if is_pad(c)}:
         if sum(r.count(pad) for r in rows) == 1:
             problems.append("teleporter %s has no twin" % pad)
     crates = sum(r.count("s") for r in rows)
@@ -506,17 +516,17 @@ def check(name, rows, mists=None):
 
     # Everything you could walk on (once the crates are gone) is reachable.
     open_cells = {(x, y) for y in range(h) for x in range(w) if rows[y][x] in WALKABLE or rows[y][x] == "s"}
-    # Teleporter pads take you to the others of their color too.
+    # Teleporter pads take you to the others with their id too.
     pads = {}
     for y in range(h):
         for x in range(w):
-            if rows[y][x] in "ABCD":
+            if is_pad(rows[y][x]):
                 pads.setdefault(rows[y][x], []).append((x, y))
     start = next(iter(spawns.values()))
     seen, todo = {start}, [start]
     while todo:
         x, y = todo.pop()
-        links = pads.get(rows[y][x], []) if rows[y][x] in "ABCD" else []
+        links = pads.get(rows[y][x], []) if is_pad(rows[y][x]) else []
         for n in list(neighbors(x, y)) + links:
             if n in open_cells and n not in seen:
                 seen.add(n)
@@ -536,6 +546,7 @@ def to_json(*drawings):
     h, w = len(drawings[0]), len(drawings[0][0])
     layers = {key: [[0] * h for _ in range(w)] for key in LAYERS}
     taken = {}  # (x, y) -> {layer: the tile taking it up}
+    config = []
     for rows in drawings:
         if len(rows) != h or any(len(r) != w for r in rows):
             raise ValueError("a drawing laid over another must be the same size")
@@ -551,16 +562,29 @@ def to_json(*drawings):
                 for layer in covers(c):
                     cell[layer] = c
                 layers[layer_of(c)][x][y] = tile_value(c)
-    return {"width": w, "height": h, **layers}
+                if c in PADS:
+                    i = PADS.index(c)
+                    config.append({"x": x, "y": y, "layer": "floor", "id": i + 1, "color": PAD_COLORS[i]})
+    config.sort(key=lambda e: (e["y"], e["x"]))
+    return {"width": w, "height": h, **layers, "config": config}
 
 
 def from_json(data):
     """(rows, mists): what stands in each cell or else its floor, and the
     mists over them. Reads older one-layer files too."""
-    names = {v: k for k, v in TILE.items()}
+    names = {v: k for k, v in TILE.items() if k not in PADS}
+    names.update(OLD_PADS)
+    names[TELEPORTER] = "A"
     for spawn in range(8):
         names[SPAWN_BASE + spawn] = str(spawn + 1)
     w, h = data["width"], data["height"]
+    # Pads by id: A-D for 1-4, other symbols for the rest (only twins matter).
+    pad_ids = {(e["x"], e["y"]): int(e.get("id", 1)) for e in data.get("config", [])
+               if e.get("layer") == "floor" and "id" in e}
+
+    def pad(x, y):
+        i = pad_ids.get((x, y), 1)
+        return PADS[i - 1] if 1 <= i <= 4 else chr(0x2460 + i)
     cells = {key: [["."] * w for _ in range(h)] for key in LAYERS}
     sources = [data["tiles"]] if "tiles" in data else []
     sources += [data[key] for key in LAYERS if key in data]
@@ -568,6 +592,8 @@ def from_json(data):
         for x in range(w):
             for y in range(h):
                 c = names[columns[x][y]]
+                if columns[x][y] == TELEPORTER:
+                    c = pad(x, y)
                 if c != ".":
                     cells[layer_of(c)][y][x] = c
     for y in range(h):
@@ -585,13 +611,18 @@ def from_json(data):
 def write_json(path, data):
     # One column per line, one layer after another.
     lines = ['{', '\t"width": %d,' % data["width"], '\t"height": %d,' % data["height"]]
-    for i, key in enumerate(LAYERS):
+    for key in LAYERS:
         lines.append('\t"%s": [' % key)
         columns = data[key]
         for j, column in enumerate(columns):
             lines.append("\t\t[" + ",".join(str(t) for t in column) + "]" + ("," if j < len(columns) - 1 else ""))
-        lines.append("\t]" + ("," if i < len(LAYERS) - 1 else ""))
-    lines += ["}", ""]
+        lines.append("\t],")
+    # One tile's settings per line.
+    entries = data.get("config", [])
+    lines.append('\t"config": [')
+    for j, entry in enumerate(entries):
+        lines.append("\t\t" + json.dumps(entry) + ("," if j < len(entries) - 1 else ""))
+    lines += ["\t]", "}", ""]
     with open(path, "w") as f:
         f.write("\n".join(lines))
 
@@ -609,7 +640,7 @@ def main():
         with open(path) as f:
             data = json.load(f)
         rows, mists = from_json(data)
-        if "tiles" in data and "--check" not in sys.argv:
+        if ("tiles" in data or "config" not in data) and "--check" not in sys.argv:
             # An older one-layer file (drawn by hand): saved in layers.
             write_json(path, to_json(rows, mists))
             print("upgraded %s to layers" % file_name)
