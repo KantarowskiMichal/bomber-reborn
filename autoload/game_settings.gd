@@ -56,6 +56,12 @@ const DEFAULTS := {
 	"conveyor_player_push": 1.5,
 	"sticky_slowdown": 50.0,
 	"sticky_bomb_slowdown": 50.0,
+	# Mists (see Player): speed mist's boost and how long it lasts after
+	# leaving; how long poison mist takes to kill, and to recover from fully
+	"speed_mist_boost": 60.0,
+	"speed_mist_linger": 2.0,
+	"poison_mist_time": 3.0,
+	"poison_recovery_time": 3.0,
 	# Display
 	"show_player_hud": true,
 	"player_hud_position": HudPosition.ABOVE_PLAYER,
@@ -172,6 +178,14 @@ var conveyor_player_push: float = DEFAULTS.conveyor_player_push
 var sticky_slowdown: float = DEFAULTS.sticky_slowdown
 ## ...and kicked bombs sliding through it (100 = they stop in it).
 var sticky_bomb_slowdown: float = DEFAULTS.sticky_bomb_slowdown
+## Speed mist: percent faster while in it, and for this many seconds after
+## walking out of it.
+var speed_mist_boost: float = DEFAULTS.speed_mist_boost
+var speed_mist_linger: float = DEFAULTS.speed_mist_linger
+## Poison mist: seconds in it (all told - see Player.poison) until it kills,
+## and seconds out of it to get over a full dose.
+var poison_mist_time: float = DEFAULTS.poison_mist_time
+var poison_recovery_time: float = DEFAULTS.poison_recovery_time
 
 ## Show the small HUD above each player (bombs, reload, curse, step cooldown).
 ## Local games show everyone's; online games will get a choice between

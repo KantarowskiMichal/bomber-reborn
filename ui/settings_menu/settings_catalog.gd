@@ -79,6 +79,12 @@ const MENUS := {
 				{ "key": "sticky_slowdown", "label": "Sticky goo slows players by (%)", "min": 0.0, "max": 90.0, "step": 5.0 },
 				{ "key": "sticky_bomb_slowdown", "label": "Sticky goo slows kicked bombs by (%, 100 = stops them)", "min": 0.0, "max": 100.0, "step": 5.0 },
 			]},
+			{ "title": "Mists", "items": [
+				{ "key": "speed_mist_boost", "label": "Speed mist makes players faster by (%)", "min": 0.0, "max": 200.0, "step": 5.0 },
+				{ "key": "speed_mist_linger", "label": "Speed boost lasts after leaving the mist (s)", "min": 0.0, "max": 10.0, "step": 0.25 },
+				{ "key": "poison_mist_time", "label": "Poison mist kills after (s inside)", "min": 0.5, "max": 15.0, "step": 0.25 },
+				{ "key": "poison_recovery_time", "label": "Full recovery from poison takes (s outside)", "min": 0.25, "max": 15.0, "step": 0.25 },
+			]},
 			{ "title": "Conveyors", "items": [
 				{ "key": "conveyor_move_interval", "label": "Conveyor step time for bombs (s)", "min": 0.05, "max": 1.0, "step": 0.05, "advanced": true },
 				{ "key": "conveyor_player_push", "label": "Conveyor push on players and bodies (tiles/s)", "min": 0.0, "max": 5.0, "step": 0.25, "advanced": true },

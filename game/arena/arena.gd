@@ -3,7 +3,8 @@ extends Node2D
 ## The playing field: owns the tile grid and everything that lives on it.
 ##
 ## Responsibilities:
-## - building tiles (blocks, holes, ice, conveyors) from a LevelData,
+## - building tiles from a LevelData - every cell's floor (ice, holes,
+##   conveyors, ...), what stands on it (blocks) and any mist over it,
 ## - tracking what occupies each cell (the `grid`),
 ## - spawning and tracking bombs, explosions and power-ups,
 ## - answering "can X move/be placed here?" questions for players and bombs,
@@ -109,6 +110,9 @@ var _sticky_positions: Dictionary = {}  # Vector2i -> true
 var _warp_positions: Dictionary = {}  # Vector2i -> true
 var _teleporters: Dictionary = {}  # Vector2i -> pair (0..3)
 var _launchers: Dictionary = {}  # Vector2i -> LauncherTile
+## Mists over cells (the effect layer): LevelData.Tile.SPEED_MIST or POISON_MIST.
+var _mists: Dictionary = {}  # Vector2i -> int
+var _mist_nodes: Dictionary = {}  # Vector2i -> MistTile
 ## Hole, ice and conveyor tiles, which join up with their neighbors.
 var _connected_tiles: Dictionary = {}  # Vector2i -> Node2D
 ## The side each conveyor is fed from (see Conveyor.entry).
@@ -162,10 +166,14 @@ func build(level: LevelData) -> void:
 		grid.append(column)
 	_floor.setup(width, height)
 
-	for x in range(width):
-		for y in range(height):
-			var pos := Vector2i(x, y)
-			_place_level_tile(level.get_tile(pos), pos)
+	# Floors first, then what stands on them, then the mists over it all.
+	for layer: int in [LevelData.Layer.FLOOR, LevelData.Layer.SOLID, LevelData.Layer.EFFECT]:
+		for x in range(width):
+			for y in range(height):
+				var pos := Vector2i(x, y)
+				var tile := level.get_tile(pos, layer)
+				if tile != LevelData.Tile.EMPTY:
+					_place_level_tile(tile, pos)
 	_connect_tiles()
 	# Belt arrows and stains go above the floor tiles; effects above everything.
 	var arrows := ConveyorArrows.new()
@@ -343,6 +351,11 @@ func is_warp(pos: Vector2i) -> bool:
 
 func is_launcher(pos: Vector2i) -> bool:
 	return _launchers.has(pos)
+
+
+## The mist over pos (LevelData.Tile.SPEED_MIST / POISON_MIST), or EMPTY.
+func get_mist(pos: Vector2i) -> int:
+	return _mists.get(pos, LevelData.Tile.EMPTY)
 
 
 ## The teleporter pair (0..3) of the pad at pos, or -1 if there's none.
@@ -538,7 +551,7 @@ func can_become_void(pos: Vector2i) -> bool:
 
 
 ## The tile at `pos` falls away into the void (the arena's outer wall
-## stays). Blocks, ice and belts go; a power-up is lost; on the host a bomb
+## stays). Blocks, ice, belts and mist go; a power-up is lost; on the host a bomb
 ## there drops in and a player standing there falls.
 func make_void(pos: Vector2i) -> void:
 	if not is_in_bounds(pos) or is_hole(pos):
@@ -569,7 +582,7 @@ func make_void(pos: Vector2i) -> void:
 			player.fall_if_on_hole()
 
 
-## Takes away whatever tile is at `pos` (blocks, ice, belts), leaving floor.
+## Takes away whatever tiles are at `pos` (blocks, ice, belts, mist), leaving floor.
 func _remove_tile_nodes(pos: Vector2i) -> void:
 	if _soft_blocks.has(pos):
 		var block: SoftBlock = _soft_blocks[pos]
@@ -592,6 +605,10 @@ func _remove_tile_nodes(pos: Vector2i) -> void:
 	_warp_positions.erase(pos)
 	_teleporters.erase(pos)
 	_launchers.erase(pos)
+	_mists.erase(pos)
+	if _mist_nodes.has(pos):
+		(_mist_nodes[pos] as Node).queue_free()
+		_mist_nodes.erase(pos)
 	var corner := Grid.grid_to_world_corner(pos)
 	for child in get_children():
 		if child.scene_file_path == HardBlockScene.resource_path and (child as Node2D).position == corner:
@@ -621,7 +638,7 @@ func throw_bomb(pos: Vector2i, direction: Vector2i) -> void:
 
 	var bomb: Bomb = bombs[pos]
 	if is_in_bounds(pos):
-		grid[pos.x][pos.y] = CellType.EMPTY
+		grid[pos.x][pos.y] = floor_cell_type(pos)
 	bombs.erase(pos)
 
 	_track_bomb_movement(bomb)
@@ -678,7 +695,7 @@ func launch_bomb(bomb: Bomb, pos: Vector2i) -> void:
 	if bombs.get(pos) == bomb:
 		bombs.erase(pos)
 		if is_in_bounds(pos) and grid[pos.x][pos.y] == CellType.BOMB:
-			grid[pos.x][pos.y] = CellType.EMPTY
+			grid[pos.x][pos.y] = floor_cell_type(pos)
 	_track_bomb_movement(bomb)
 	show_launch(pos)
 	bomb.lob_to(target, self)
@@ -787,6 +804,22 @@ func _place_level_tile(tile: int, pos: Vector2i) -> void:
 					pad.set_pair(LevelData.teleporter_pair(tile))
 					_connected_tiles[pos] = _add_floor_node(pad, pos)
 					_teleporters[pos] = pad.pair
+				elif LevelData.is_mist(tile):
+					_place_mist(pos, tile)
+
+
+## What the grid holds in a cell with nothing on its floor: the floor's own
+## type (ice, a hole, a belt) or plain EMPTY - e.g. once a crate standing
+## on ice breaks, or a bomb leaves a belt.
+func floor_cell_type(pos: Vector2i) -> CellType:
+	if is_hole(pos):
+		return CellType.HOLE
+	if is_ice(pos):
+		return CellType.ICE
+	var direction := get_conveyor_direction(pos)
+	if direction != Vector2i.ZERO:
+		return _CONVEYOR_CELLS[direction]
+	return CellType.EMPTY
 
 
 func _add_tile_node(scene: PackedScene, pos: Vector2i) -> Node2D:
@@ -801,6 +834,17 @@ func _add_floor_node(node: Node2D, pos: Vector2i) -> Node2D:
 	node.position = Grid.grid_to_world_corner(pos)
 	add_child(node)
 	return node
+
+
+## A mist over the cell: it doesn't change the grid (it's over whatever's
+## there), only how players fare in it (see Player).
+func _place_mist(pos: Vector2i, tile: int) -> void:
+	_mists[pos] = tile
+	var mist := MistTile.new()
+	mist.kind = tile
+	mist.position = Grid.grid_to_world_corner(pos)
+	add_child(mist)
+	_mist_nodes[pos] = mist
 
 
 func _place_hard_block(pos: Vector2i) -> void:
@@ -855,6 +899,10 @@ func _connect_tiles() -> void:
 			if not feeders.has(-direction) and feeders.size() == 1:
 				entry = feeders[0]
 			_conveyor_entries[pos] = entry
+	for pos: Vector2i in _mist_nodes:
+		var kind: int = _mists[pos]
+		(_mist_nodes[pos] as MistTile).set_neighbors(TileConnections.mask_for(pos,
+			func(cell: Vector2i) -> bool: return get_mist(cell) == kind))
 	# Ends, once every belt's entry is known.
 	for pos: Vector2i in _conveyor_entries:
 		var direction := get_conveyor_direction(pos)
@@ -888,12 +936,12 @@ func _is_conveyor(cell: int) -> bool:
 
 ## A soft block was destroyed: clear the cell and maybe drop a power-up.
 func _on_soft_block_destroyed(pos: Vector2i) -> void:
-	grid[pos.x][pos.y] = CellType.EMPTY
+	grid[pos.x][pos.y] = floor_cell_type(pos)  # whatever floor it stood on
 	_soft_blocks.erase(pos)
 	_splatter.clear_cell(pos)  # stains on the crate go with it
 	Audio.play(&"block_break")
 	report("block", { "cell": pos })
-	if authority and rng.randf() < GameSettings.powerup_drop_chance:
+	if authority and not is_hole(pos) and rng.randf() < GameSettings.powerup_drop_chance:
 		spawn_powerup(pos, Powerup.roll_type(rng.randf()))
 
 
@@ -902,7 +950,7 @@ func _on_powerup_removed(pos: Vector2i) -> void:
 	powerups.erase(pos)
 	report("powerup_gone", { "cell": pos })
 	if is_in_bounds(pos) and grid[pos.x][pos.y] == CellType.POWERUP:
-		grid[pos.x][pos.y] = CellType.EMPTY
+		grid[pos.x][pos.y] = floor_cell_type(pos)
 
 
 func _on_bomb_exploded(pos: Vector2i, explosion_range: int, bomb: Bomb) -> void:
@@ -914,7 +962,7 @@ func _on_bomb_exploded(pos: Vector2i, explosion_range: int, bomb: Bomb) -> void:
 	if bombs.get(pos) == bomb:
 		bombs.erase(pos)
 		if is_in_bounds(pos):
-			grid[pos.x][pos.y] = CellType.EMPTY
+			grid[pos.x][pos.y] = floor_cell_type(pos)
 	_create_explosion(pos, explosion_range)
 
 
@@ -930,7 +978,7 @@ func _on_bomb_moved(old_pos: Vector2i, new_pos: Vector2i, bomb: Bomb) -> void:
 		return
 
 	if is_in_bounds(old_pos) and grid[old_pos.x][old_pos.y] == CellType.BOMB:
-		grid[old_pos.x][old_pos.y] = CellType.EMPTY
+		grid[old_pos.x][old_pos.y] = floor_cell_type(old_pos)
 
 	if is_hole(new_pos):
 		Log.info(LOG_TAG, "Kicked bomb fell into hole at %s" % new_pos)
@@ -1046,6 +1094,16 @@ func _apply_cells_to_players() -> void:
 			powerups[player.grid_pos].try_collect(player)
 
 
+## Host: a player breathed in poison mist too long (see Player).
+func poison_player(player: Player) -> void:
+	if not player.is_alive or GameSettings.debug_invincible:
+		return
+	Log.info(LOG_TAG, "Poison mist got Player %d at %s" % [player.get_player_id(), player.grid_pos])
+	player.kill()
+	add_effect(PoisonDeathEffect.for_player(player))
+	report("death", { "player": player.get_player_id(), "kind": "poison", "cell": player.grid_pos })
+
+
 ## Plays a death or fall animation (DeathEffect, FallEffect). Newer effects
 ## are added last, so they draw over older ones that are still playing.
 func add_effect(effect: Node2D) -> void:
@@ -1150,8 +1208,8 @@ func _conveyor_move_bomb(bomb: Bomb, from_pos: Vector2i, to_pos: Vector2i) -> vo
 	if is_hole(to_pos):
 		Log.debug(LOG_TAG, "Conveyor pushed bomb into hole at %s" % to_pos)
 		bombs.erase(from_pos)
-		if is_in_bounds(from_pos):
-			grid[from_pos.x][from_pos.y] = CellType.EMPTY
+		if is_in_bounds(from_pos) and grid[from_pos.x][from_pos.y] == CellType.BOMB:
+			grid[from_pos.x][from_pos.y] = floor_cell_type(from_pos)
 		_drop_bomb_into_hole(bomb, to_pos)
 		return
 
@@ -1278,5 +1336,8 @@ func _apply_death(data: Dictionary) -> void:
 		"hole":
 			player.kill(true)
 			add_effect(FallEffect.for_player(player, data["cell"]))
+		"poison":
+			player.kill()
+			add_effect(PoisonDeathEffect.for_player(player))
 		"left":
 			player.leave_round()

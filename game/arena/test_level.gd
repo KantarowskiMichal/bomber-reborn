@@ -8,6 +8,8 @@ class_name TestLevel
 ##   right:  holes, two crossed teleporter pairs, an L-shaped warp field
 ##           between another pair of pads
 ##   bottom corners: bomb launchers
+##   layered on top (LAYERS): speed mist over the ice, poison mist over the
+##   crates round the middle pillar, and ice under the crates by the warp
 ## Players start in the default spots (corners and edges), which are open.
 
 ## Drawing key: # wall, s crate, . floor, o hole, i ice, g goo, w warp,
@@ -61,11 +63,25 @@ const ALL_POWERUPS: Array[Powerup.Type] = [
 ]
 
 
+## Tiles laid in another layer over (or under) what ROWS draws: [area, tile].
+const LAYERS: Array[Array] = [
+	[Rect2i(3, 4, 7, 3), LevelData.Tile.SPEED_MIST],
+	[Rect2i(11, 12, 7, 3), LevelData.Tile.POISON_MIST],
+	[Rect2i(11, 8, 1, 3), LevelData.Tile.ICE],
+	[Rect2i(17, 8, 1, 3), LevelData.Tile.ICE],
+]
+
+
 static func create() -> LevelData:
 	var level := LevelData.new(WIDTH, HEIGHT)
 	for y in HEIGHT:
 		for x in WIDTH:
 			level.set_tile(Vector2i(x, y), SYMBOLS[ROWS[y][x]])
+	for entry in LAYERS:
+		var area: Rect2i = entry[0]
+		for x in range(area.position.x, area.end.x):
+			for y in range(area.position.y, area.end.y):
+				level.set_tile(Vector2i(x, y), entry[1])
 	return level
 
 

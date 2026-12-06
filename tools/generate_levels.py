@@ -7,14 +7,26 @@ checks every level in levels/ is fair and playable.
 
 A drawing is either a whole map, or one quarter (top-left, including the
 middle row and column) that is mirrored into the other three - every corner
-then plays the same. Mirroring flips belts (> becomes < on the right, ^
-becomes v at the bottom), so belt loops are drawn on top with loop().
+then plays the same. rot180() turns a top half round onto the bottom, and
+spin() fills a four-armed map (cells drawn ?) from one arm. Mirroring
+flips belts (> becomes < on the right, ^ becomes v at the bottom), so belt
+loops are drawn on top with loop().
+
+Every cell has three layers (see LevelData): a floor, something solid
+standing on it, and a mist hanging over both. A drawing's character goes
+in its own layer; to put two or three things in one cell, give the level a
+second drawing laid over the first (. = nothing there) - e.g. "i" over "s"
+is a crate on ice, "x" over "s" a crate in poison mist. A hole takes the
+whole cell and a belt the solid layer too (nothing stands on a belt, but a
+mist can hang over it); drawing over those is an error. Both drawings go
+through mirror()/rot180()/spin() the same way.
 
     #  wall         s  crate (breaks, may drop a power-up)
     .  floor        o  hole (bottomless)       i  ice
     ^ v < >  belt pushing that way     ↑ ↓ ← →  arrow kicking bombs that way
     g  sticky goo   w  warp field      A B C D  teleporter pads (each to its twin)
     L  bomb launcher (shoots bombs dropped in out onto a random tile)
+    +  speed mist (over anything)      x  poison mist (over anything)
     P  corner spawn, Q  spawn in the middle of the top/bottom edge,
     R  spawn in the middle of the left/right edge (quarter drawings), or
     1-8  numbered spawns (whole maps)
@@ -31,12 +43,36 @@ import sys
 LEVEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "levels")
 
 TILE = {".": 0, "#": 1, "s": 2, "o": 3, "i": 4, "^": 5, "v": 6, "<": 7, ">": 8,
-        "↑": 17, "↓": 18, "←": 19, "→": 20, "g": 21, "w": 22, "A": 23, "B": 24, "C": 25, "D": 26, "L": 27}
+        "↑": 17, "↓": 18, "←": 19, "→": 20, "g": 21, "w": 22, "A": 23, "B": 24, "C": 25, "D": 26, "L": 27,
+        "+": 28, "x": 29}
+# The layers (LevelData.Layer) and their keys in the file; anything not
+# solid or a mist is floor.
+LAYERS = ("solid", "floor", "effect")
+SOLID = set("#sw")
+MIST = set("+x")
+
+
+def layer_of(c):
+    return "solid" if c in SOLID else "effect" if c in MIST else "floor"
+
+
+def covers(c):
+    """The layers a tile takes up (LevelData.covers)."""
+    if c == "o":
+        return set(LAYERS)
+    if c in "^v<>":
+        return {"solid", "floor"}
+    return {layer_of(c)}
+
 SPAWN_BASE = 9  # SPAWN_1
 WALKABLE = set(".i^v<>12345678↑↓←→gwABCDL")
 FLIP_X = {"<": ">", ">": "<", "←": "→", "→": "←"}
 FLIP_Y = {"^": "v", "v": "^", "↑": "↓", "↓": "↑"}
 MIN_CRATES = 12
+# A quarter turn clockwise: belts, arrows - and spawns, so each turned copy
+# of a spawn gets the next number round (corners 1 3 2 4, edges 5 8 6 7).
+SPUN = {"^": ">", ">": "v", "v": "<", "<": "^", "↑": "→", "→": "↓", "↓": "←", "←": "↑",
+        "1": "3", "3": "2", "2": "4", "4": "1", "5": "8", "8": "6", "6": "7", "7": "5"}
 
 
 def mirror(quarter):
@@ -60,6 +96,35 @@ def mirror(quarter):
             elif c == "R":
                 grid[y][x] = "7" if left else "8"
     return ["".join(r) for r in grid]
+
+
+def rot180(top):
+    """The full map from its top half (middle row included), turned round
+    onto the bottom half - for maps that play the same from either end
+    without being mirror images (belts and arrows keep flowing round)."""
+    def turned(c):
+        return SPUN.get(SPUN.get(c, c), SPUN.get(c, c))
+    return top + ["".join(turned(c) for c in reversed(row)) for row in reversed(top[:-1])]
+
+
+def spin(rows):
+    """Fills in the cells drawn as ? by turning the rest of a square map a
+    quarter round (and round again): draw one arm of a four-armed map and
+    the other three are the same, each a quarter turn on."""
+    n = len(rows)
+    out = [list(r) for r in rows]
+    for y in range(n):
+        for x in range(n):
+            if rows[y][x] != "?":
+                continue
+            sx, sy, turns = x, y, 0
+            while rows[sy][sx] == "?":
+                sx, sy, turns = sy, n - 1 - sx, turns + 1  # a quarter turn back
+            c = rows[sy][sx]
+            for _ in range(turns):
+                c = SPUN.get(c, c)
+            out[y][x] = c
+    return ["".join(r) for r in out]
 
 
 def loop(rows, x0, y0, x1, y1, clockwise=True):
@@ -236,11 +301,167 @@ LEVELS["Glacier Rift"] = ("glacier_rift", mirror([
 ]))
 
 
+# --- Gimmick maps, all shapes and sizes -------------------------------------------
+
+# Kick a bomb and watch it go: arrows turn it as it slides, round and round
+# the roundabout in each corner, or down a rail into the launcher in the
+# middle - which lobs it anywhere.
+LEVELS["Pinball"] = ("pinball", mirror([
+    "########",
+    "#P.ssss.",
+    "#.#s#s#s",
+    "#ss→→↓s↓",
+    "#s#↑#↓#s",
+    "#ss↑←←s.",
+    "#.ss.→.L",
+]))
+
+# Four rooms walled off from each other (crates in the doorways). The red
+# pads hop you on round the rooms one way, the blue ones the other way.
+LEVELS["Switchboard"] = ("switchboard", [
+    "###############",
+    "#1.ssss#ssss.3#",
+    "#.#sAss#ssAs#.#",
+    "#ss.s#sss#s.ss#",
+    "#s#s.s.#.s.sBs#",
+    "#sBs.ss#ss.sss#",
+    "###s#######s###",
+    "#sss.ss#ss.sBs#",
+    "#sBs.s.#.s.s#s#",
+    "#ss.s#sss#s.ss#",
+    "#.#sAss#ssAs#.#",
+    "#4.ssss#ssss.2#",
+    "###############",
+])
+
+# Two banks with a chasm between: one slow goo bridge across, pads that
+# take you over (each to the next one round), and launchers to shell the
+# other side.
+LEVELS["Trench"] = ("trench", mirror([
+    "###########",
+    "#P.ssss.Aoo",
+    "#.#s#s#s.oo",
+    "#ss.ss.sLoo",
+    "#s#s#.#s.oo",
+    "#ss.ss.sggg",
+]))
+
+# A racetrack: a belt lane round an ice lane round a pit. Out in the middle
+# of the pit is a little island with a launcher on it - only the pads at
+# the top and bottom of the track get you there.
+LEVELS["Speedway"] = ("speedway", loop([
+    "###################",
+    "#1.sss.ssAss.sss.3#",
+    "#.#s#s#s#.#s#s#s#.#",
+    "#ss.............ss#",
+    "#s#.iiiiiiiiiii.#s#",
+    "#ss.ioooooooooi.ss#",
+    "#.s.ioooALBoooi.s.#",
+    "#ss.ioooooooooi.ss#",
+    "#s#.iiiiiiiiiii.#s#",
+    "#ss.............ss#",
+    "#.#s#s#s#.#s#s#s#.#",
+    "#4.sss.ssBss.sss.2#",
+    "###################",
+], 3, 3, 15, 9))
+
+# Four arms and a warp field where they meet: walk in and you're out the
+# far side. The pads at the arms' ends go on round to the next arm.
+LEVELS["Compass"] = ("compass", spin([
+    "#################",
+    "######1.s.5######",
+    "######.#s#.######",
+    "######ssAss######",
+    "######s#s#s######",
+    "######s.s.s######",
+    "#?????.s.s.?????#",
+    "#?????swwws?????#",
+    "#?????.www.?????#",
+    "#?????swwws?????#",
+    "#?????.s.s.?????#",
+    "######?????######",
+    "######?????######",
+    "######?????######",
+    "######?????######",
+    "######?????######",
+    "#################",
+]))
+
+# Small and sticky: a goo pit round a launcher, and no room to run.
+LEVELS["Tar Pit"] = ("tar_pit", mirror([
+    "######",
+    "#P.ss.",
+    "#.#s#g",
+    "#ssggg",
+    "#s.ggL",
+]))
+
+# Two chambers joined by a narrow neck: a belt down one side, a belt up the
+# other, a warp down the middle - and a pad in each chamber to the other.
+LEVELS["Hourglass"] = ("hourglass", rot180([
+    "#############",
+    "#1.sssssss.3#",
+    "#.#s#s#s#s#.#",
+    "#sss.sAs.sss#",
+    "#s#s#s#s#s#s#",
+    "#ss.ssgss.ss#",
+    "##ss.v.^.ss##",
+    "#####vw^#####",
+    "#####vw^#####",
+]))
+
+# Two warp bands fold the arena: step into one and you're straight out the
+# far side. Arrows either side of a band bat a bomb back and forth across
+# it until it goes off.
+LEVELS["Fold"] = ("fold", mirror([
+    "###########",
+    "#P.sswwwss.",
+    "#.#s.www.#s",
+    "#ss→.www←s.",
+    "#s#s.www.#s",
+    "#ss.swwwss.",
+]))
+
+
+# --- Layered maps -----------------------------------------------------------------
+
+# A poison cloud hangs over the crates in the middle - dig in quick, get out
+# before it gets you. Speed mist blows along the edges, and some of the
+# crates round the cloud stand on ice.
+LEVELS["Miasma"] = ("miasma", mirror([
+    "########",
+    "#P.ssss.",
+    "#.#s#s#s",
+    "#ss.ss.s",
+    "#s#s#.#s",
+    "#sss.ss.",
+    "#.s.s.s.",
+]), mirror([
+    "........",
+    "...++++.",
+    "........",
+    "........",
+    ".....xxx",
+    "....xxxx",
+    "....xxxx",
+]), mirror([
+    "........",
+    "........",
+    "........",
+    "....ii..",
+    "........",
+    ".iii....",
+    "........",
+]))
+
+
 # =============================================================================
 # CHECKS
 # =============================================================================
 
-def check(name, rows):
+def check(name, rows, mists=None):
+    """rows: each cell's solid tile, or its floor if nothing stands on it.
+    mists: the effect layer, drawn the same way."""
     problems = []
     h, w = len(rows), len(rows[0])
     if any(len(r) != w for r in rows):
@@ -280,13 +501,23 @@ def check(name, rows):
         xs, ys = {c[0] for c in seen}, {c[1] for c in seen}
         if len(seen) < 3 or len(xs) < 2 or len(ys) < 2:
             problems.append("spawn %d has no room to dodge its own first bomb" % number)
+        if mists and mists[sy][sx] == "x":
+            problems.append("spawn %d is in poison mist" % number)
 
     # Everything you could walk on (once the crates are gone) is reachable.
     open_cells = {(x, y) for y in range(h) for x in range(w) if rows[y][x] in WALKABLE or rows[y][x] == "s"}
+    # Teleporter pads take you to the others of their color too.
+    pads = {}
+    for y in range(h):
+        for x in range(w):
+            if rows[y][x] in "ABCD":
+                pads.setdefault(rows[y][x], []).append((x, y))
     start = next(iter(spawns.values()))
     seen, todo = {start}, [start]
     while todo:
-        for n in neighbors(*todo.pop()):
+        x, y = todo.pop()
+        links = pads.get(rows[y][x], []) if rows[y][x] in "ABCD" else []
+        for n in list(neighbors(x, y)) + links:
             if n in open_cells and n not in seen:
                 seen.add(n)
                 todo.append(n)
@@ -296,48 +527,93 @@ def check(name, rows):
     return problems
 
 
-def to_json(rows):
-    h, w = len(rows), len(rows[0])
-    tiles = []
-    for x in range(w):
-        column = []
+def tile_value(c):
+    return SPAWN_BASE + int(c) - 1 if c in "12345678" else TILE[c]
+
+
+def to_json(*drawings):
+    """The level file's data from a drawing and any drawings laid over it."""
+    h, w = len(drawings[0]), len(drawings[0][0])
+    layers = {key: [[0] * h for _ in range(w)] for key in LAYERS}
+    taken = {}  # (x, y) -> {layer: the tile taking it up}
+    for rows in drawings:
+        if len(rows) != h or any(len(r) != w for r in rows):
+            raise ValueError("a drawing laid over another must be the same size")
         for y in range(h):
-            c = rows[y][x]
-            column.append(SPAWN_BASE + int(c) - 1 if c in "12345678" else TILE[c])
-        tiles.append(column)
-    return {"width": w, "height": h, "tiles": tiles}
+            for x in range(w):
+                c = rows[y][x]
+                if c == ".":
+                    continue
+                cell = taken.setdefault((x, y), {})
+                clash = [cell[layer] for layer in covers(c) if layer in cell]
+                if clash:
+                    raise ValueError("%s at %d,%d overlaps %s" % (c, x, y, clash[0]))
+                for layer in covers(c):
+                    cell[layer] = c
+                layers[layer_of(c)][x][y] = tile_value(c)
+    return {"width": w, "height": h, **layers}
 
 
 def from_json(data):
+    """(rows, mists): what stands in each cell or else its floor, and the
+    mists over them. Reads older one-layer files too."""
     names = {v: k for k, v in TILE.items()}
     for spawn in range(8):
         names[SPAWN_BASE + spawn] = str(spawn + 1)
-    return ["".join(names[data["tiles"][x][y]] for x in range(data["width"])) for y in range(data["height"])]
+    w, h = data["width"], data["height"]
+    cells = {key: [["."] * w for _ in range(h)] for key in LAYERS}
+    sources = [data["tiles"]] if "tiles" in data else []
+    sources += [data[key] for key in LAYERS if key in data]
+    for columns in sources:
+        for x in range(w):
+            for y in range(h):
+                c = names[columns[x][y]]
+                if c != ".":
+                    cells[layer_of(c)][y][x] = c
+    for y in range(h):
+        for x in range(w):
+            here = [cells[key][y][x] for key in LAYERS if cells[key][y][x] != "."]
+            for i, a in enumerate(here):
+                for b in here[i + 1:]:
+                    if covers(a) & covers(b):
+                        raise ValueError("%s and %s overlap at %d,%d" % (a, b, x, y))
+    rows = ["".join(cells["solid"][y][x] if cells["solid"][y][x] != "." else cells["floor"][y][x]
+                    for x in range(w)) for y in range(h)]
+    return rows, ["".join(r) for r in cells["effect"]]
 
 
 def write_json(path, data):
-    # One column per line, like the editor writes it.
-    lines = ['{', '\t"width": %d,' % data["width"], '\t"height": %d,' % data["height"], '\t"tiles": [']
-    columns = data["tiles"]
-    for i, column in enumerate(columns):
-        lines.append("\t\t[" + ",".join(str(t) for t in column) + "]" + ("," if i < len(columns) - 1 else ""))
-    lines += ["\t]", "}", ""]
+    # One column per line, one layer after another.
+    lines = ['{', '\t"width": %d,' % data["width"], '\t"height": %d,' % data["height"]]
+    for i, key in enumerate(LAYERS):
+        lines.append('\t"%s": [' % key)
+        columns = data[key]
+        for j, column in enumerate(columns):
+            lines.append("\t\t[" + ",".join(str(t) for t in column) + "]" + ("," if j < len(columns) - 1 else ""))
+        lines.append("\t]" + ("," if i < len(LAYERS) - 1 else ""))
+    lines += ["}", ""]
     with open(path, "w") as f:
         f.write("\n".join(lines))
 
 
 def main():
     if "--check" not in sys.argv:
-        for name, (file_name, rows) in LEVELS.items():
-            write_json(os.path.join(LEVEL_DIR, file_name + ".json"), to_json(rows))
-            print("wrote %-15s %dx%d" % (name, len(rows[0]), len(rows)))
+        for name, (file_name, *drawings) in LEVELS.items():
+            write_json(os.path.join(LEVEL_DIR, file_name + ".json"), to_json(*drawings))
+            print("wrote %-15s %dx%d" % (name, len(drawings[0][0]), len(drawings[0])))
     failed = False
     for file_name in sorted(os.listdir(LEVEL_DIR)):
         if not file_name.endswith(".json"):
             continue
-        with open(os.path.join(LEVEL_DIR, file_name)) as f:
-            rows = from_json(json.load(f))
-        problems = check(file_name, rows)
+        path = os.path.join(LEVEL_DIR, file_name)
+        with open(path) as f:
+            data = json.load(f)
+        rows, mists = from_json(data)
+        if "tiles" in data and "--check" not in sys.argv:
+            # An older one-layer file (drawn by hand): saved in layers.
+            write_json(path, to_json(rows, mists))
+            print("upgraded %s to layers" % file_name)
+        problems = check(file_name, rows, mists)
         players = sum(c in "12345678" for r in rows for c in r)
         print("%-22s %dx%-3d %d players  %s" % (file_name, len(rows[0]), len(rows), players,
                                                "ok" if not problems else "PROBLEMS"))

@@ -16,6 +16,12 @@ const MAX_CELL_SIZE := 40
 const MIN_CELL_SIZE := 6
 ## Arrows and spawn numbers are hidden on cells smaller than this.
 const MIN_GLYPH_CELL := 14
+## A solid tile standing on a floor tile is drawn this much smaller, so the
+## floor shows round it.
+const SOLID_ON_FLOOR_INSET := 0.18
+## Mists: how see-through, and the gap between their hatching lines.
+const MIST_ALPHA := 0.45
+const MIST_HATCH := 6
 const GRID_LINE_COLOR := Color(0.45, 0.48, 0.6, 0.35)
 
 ## Editor color and label for every tile type.
@@ -40,6 +46,8 @@ const TILE_INFO := {
 	LevelData.Tile.TELEPORTER_3: { "color": Color(1.00, 0.31, 0.64), "label": "Teleporter (pink)", "glyph": "◎" },
 	LevelData.Tile.TELEPORTER_4: { "color": Color(0.48, 0.85, 0.29), "label": "Teleporter (green)", "glyph": "◎" },
 	LevelData.Tile.LAUNCHER: { "color": Color(0.85, 0.42, 0.12), "label": "Bomb Launcher", "glyph": "◉" },
+	LevelData.Tile.SPEED_MIST: { "color": Color(0.60, 0.95, 1.00), "label": "Speed Mist (over)" },
+	LevelData.Tile.POISON_MIST: { "color": Color(0.45, 0.85, 0.15), "label": "Poison Mist (over)" },
 	LevelData.Tile.SPAWN_1: { "color": Color(0.20, 0.70, 0.30), "label": "Spawn P1", "glyph": "1" },
 	LevelData.Tile.SPAWN_2: { "color": Color(0.30, 0.50, 1.00), "label": "Spawn P2", "glyph": "2" },
 	LevelData.Tile.SPAWN_3: { "color": Color(0.90, 0.30, 0.30), "label": "Spawn P3", "glyph": "3" },
@@ -102,25 +110,49 @@ func _update_size() -> void:
 func _draw() -> void:
 	if not level:
 		return
-	var font := get_theme_default_font()
 	for x in range(level.width):
 		for y in range(level.height):
-			var tile := level.get_tile(Vector2i(x, y))
-			var info: Dictionary = TILE_INFO.get(tile, { "color": Color.MAGENTA })
-			var rect := Rect2(x * cell_size, y * cell_size, cell_size, cell_size)
-			draw_rect(rect, info["color"])
-			if cell_size >= MIN_GLYPH_CELL:
-				draw_rect(rect, GRID_LINE_COLOR, false)
-			if info.has("glyph") and cell_size >= MIN_GLYPH_CELL:
-				var font_size := roundi(cell_size * 0.5)
-				draw_string(font, rect.position + Vector2(0, cell_size * 0.5 + font_size * 0.35), info["glyph"],
-						HORIZONTAL_ALIGNMENT_CENTER, cell_size, font_size, contrast_color(info["color"]))
+			_draw_cell(Vector2i(x, y))
 	if cell_size < MIN_GLYPH_CELL:
 		# Small cells: a lighter grid every 5 cells instead of around each one.
 		for x in range(0, level.width + 1, 5):
 			draw_line(Vector2(x * cell_size, 0), Vector2(x * cell_size, level.height * cell_size), GRID_LINE_COLOR)
 		for y in range(0, level.height + 1, 5):
 			draw_line(Vector2(0, y * cell_size), Vector2(level.width * cell_size, y * cell_size), GRID_LINE_COLOR)
+
+
+## A cell's layers, bottom up: the floor, what stands on it (smaller, if
+## there's a floor to show round it), then a mist hatched over both.
+func _draw_cell(cell: Vector2i) -> void:
+	var rect := Rect2(cell.x * cell_size, cell.y * cell_size, cell_size, cell_size)
+	var floor_tile := level.get_tile(cell, LevelData.Layer.FLOOR)
+	var solid := level.get_tile(cell, LevelData.Layer.SOLID)
+	var mist := level.get_tile(cell, LevelData.Layer.EFFECT)
+	draw_rect(rect, _info(floor_tile)["color"])
+	var glyph_tile := floor_tile
+	if solid != LevelData.Tile.EMPTY:
+		var inset := cell_size * SOLID_ON_FLOOR_INSET if floor_tile != LevelData.Tile.EMPTY else 0.0
+		draw_rect(rect.grow(-inset), _info(solid)["color"])
+		glyph_tile = solid if _info(solid).has("glyph") or floor_tile == LevelData.Tile.EMPTY else floor_tile
+	if mist != LevelData.Tile.EMPTY:
+		var color: Color = _info(mist)["color"]
+		draw_rect(rect, Color(color, MIST_ALPHA * 0.5))
+		# Diagonal hatching, so the mist reads as over the tiles, not a tile.
+		for offset in range(-cell_size, cell_size, MIST_HATCH):
+			var from := Vector2(maxf(offset, 0.0), maxf(-offset, 0.0))
+			var to := Vector2(minf(offset + cell_size, cell_size), minf(cell_size - offset, cell_size))
+			draw_line(rect.position + from, rect.position + to, Color(color, MIST_ALPHA), 1.0)
+	if cell_size >= MIN_GLYPH_CELL:
+		draw_rect(rect, GRID_LINE_COLOR, false)
+		var info := _info(glyph_tile)
+		if info.has("glyph"):
+			var font_size := roundi(cell_size * 0.5)
+			draw_string(get_theme_default_font(), rect.position + Vector2(0, cell_size * 0.5 + font_size * 0.35),
+					info["glyph"], HORIZONTAL_ALIGNMENT_CENTER, cell_size, font_size, contrast_color(info["color"]))
+
+
+static func _info(tile: int) -> Dictionary:
+	return TILE_INFO.get(tile, { "color": Color.MAGENTA, "label": "?" })
 
 
 func _gui_input(event: InputEvent) -> void:

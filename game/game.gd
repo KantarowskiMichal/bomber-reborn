@@ -270,10 +270,12 @@ func round_data_for_rejoin() -> Dictionary:
 	for x in level.width:
 		for y in level.height:
 			var cell := Vector2i(x, y)
-			if level.get_tile(cell) == LevelData.Tile.SOFT_BLOCK and _arena.get_cell_type(cell) != Arena.CellType.SOFT_BLOCK:
-				level.set_tile(cell, LevelData.Tile.EMPTY)
-			if _arena.is_hole(cell):
-				level.set_tile(cell, LevelData.Tile.HOLE)  # fallen into the void
+			if level.get_tile(cell, LevelData.Layer.SOLID) == LevelData.Tile.SOFT_BLOCK \
+					and _arena.get_cell_type(cell) != Arena.CellType.SOFT_BLOCK:
+				level.clear_layer(cell, LevelData.Layer.SOLID)  # broken: its floor's left
+			if _arena.is_hole(cell) and level.get_tile(cell, LevelData.Layer.FLOOR) != LevelData.Tile.HOLE:
+				level.set_tile(cell, LevelData.Tile.EMPTY)  # fallen into the void, and all on it
+				level.set_tile(cell, LevelData.Tile.HOLE)
 	data["level"] = level.to_dict()
 	var bombs: Array = []
 	for child in _arena.get_children():

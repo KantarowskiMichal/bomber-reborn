@@ -33,6 +33,17 @@ func test_custom_level_spawns_are_used() -> void:
 	assert_eq(game.players[1].grid_pos, level.get_spawn_points()[1])
 
 
+func test_every_built_in_level_starts() -> void:
+	for preset in LevelLibrary.PRESETS:
+		GameSettings.custom_level_path = preset["path"]
+		var game := _start()
+		await get_tree().process_frame
+		var spawns := LevelData.load_file(preset["path"]).get_spawn_points()
+		assert_eq(game.players[0].grid_pos, spawns[0], preset["name"])
+		assert_eq(game.players[1].grid_pos, spawns[1], preset["name"])
+		game.free()
+
+
 func test_missing_level_falls_back_to_the_default_level() -> void:
 	GameSettings.custom_level_path = "user://levels/__missing__.json"
 	var game := _start()

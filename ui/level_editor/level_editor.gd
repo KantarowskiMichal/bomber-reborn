@@ -3,8 +3,15 @@ extends Control
 ## draws it and reports clicks. Levels are saved as JSON in user://levels.
 ## Levels can be up to MAX_SIZE tiles each way; the canvas zooms out to show
 ## the whole level (and the game zooms its camera out the same way).
+##
+## A cell holds a floor, something solid on it and a mist over it (see
+## LevelData.Layer): painting a tile only replaces what it overlaps (its own
+## layer - and for a hole the whole cell, for a belt what stands on it too),
+## and erasing clears only the selected tile's layer (with Empty selected,
+## the whole cell).
 
 const DEFAULT_TILE := LevelData.Tile.HARD_BLOCK
+const PAINT_HELP := "Left-click: paint   ·   Right-click: erase that layer (Empty: the whole cell)"
 ## Biggest level width and height, in tiles.
 const MAX_SIZE := 99
 
@@ -41,7 +48,7 @@ func _ready() -> void:
 		_open_level(request["path"], request["as_copy"])
 	else:
 		_set_level(LevelData.new())
-		_set_status("Left-click: paint   ·   Right-click: erase")
+		_set_status(PAINT_HELP)
 
 
 # =============================================================================
@@ -84,7 +91,12 @@ func _on_cell_painted(cell: Vector2i, erase: bool, is_drag: bool) -> void:
 	# Spawns are unique, so dragging with a spawn tile selected would just move it around.
 	if is_drag and not erase and LevelData.is_spawn(_selected_tile):
 		return
-	_level.paint(cell, LevelData.Tile.EMPTY if erase else _selected_tile)
+	if not erase:
+		_level.paint(cell, _selected_tile)
+	elif _selected_tile == LevelData.Tile.EMPTY:
+		_level.set_tile(cell, LevelData.Tile.EMPTY)
+	else:
+		_level.clear_layer(cell, LevelData.layer_of(_selected_tile))
 	_canvas.queue_redraw()
 	Audio.play(&"editor_paint")
 
@@ -186,10 +198,27 @@ func _build_palette() -> void:
 		button.add_theme_color_override("font_hover_color", LevelCanvas.contrast_color(info["color"]))
 		button.add_theme_stylebox_override("hover", _tile_style(info["color"], true))
 		button.add_theme_stylebox_override("pressed", _tile_style(info["color"], true))
+		button.tooltip_text = _layer_hint(tile)
 		button.pressed.connect(_select_tile.bind(tile))
 		_palette.add_child(button)
 		_palette_buttons[tile] = button
 	_select_tile(_selected_tile)
+
+
+## Which layer a palette tile goes in, for its tooltip.
+static func _layer_hint(tile: int) -> String:
+	if tile == LevelData.Tile.EMPTY:
+		return "Clears the whole cell"
+	if tile == LevelData.Tile.HOLE:
+		return "Takes the whole cell - nothing can stand on it or hang over it"
+	if LevelData.is_conveyor(tile):
+		return "Floor nothing can stand on - a mist can hang over it"
+	match LevelData.layer_of(tile):
+		LevelData.Layer.SOLID:
+			return "Stands on the floor - can go on ice, goo, pads, ..."
+		LevelData.Layer.EFFECT:
+			return "Hangs over the cell - can go over any floor and anything on it"
+	return "Floor - something solid and a mist can go on top"
 
 
 func _select_tile(tile: int) -> void:

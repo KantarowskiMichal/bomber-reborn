@@ -93,6 +93,7 @@ func make_snapshot() -> Dictionary:
 			player.position, player.grid_pos, player.facing_direction, player.active_curse,
 			player.max_bombs, player.bomb_range, player._bomb_reloads, player._curse_timer,
 			player._move_timer, player._last_move_cooldown, player.has_kick, player.has_throw,
+			player.poison, player.speed_boost_time,
 		]
 	return { "players": players, "bombs": _arena.bomb_snapshot() }
 
@@ -184,6 +185,8 @@ func on_snapshot(data: Dictionary) -> void:
 		player._last_move_cooldown = state[9]
 		player.has_kick = state[10]
 		player.has_throw = state[11]
+		player.poison = state[12]
+		player.speed_boost_time = state[13]
 	_arena.apply_bomb_snapshot(data.get("bombs", {}))
 
 

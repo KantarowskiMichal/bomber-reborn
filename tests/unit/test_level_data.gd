@@ -24,7 +24,101 @@ func test_set_and_get_tile() -> void:
 	var level := LevelData.new(5, 5)
 	level.set_tile(Vector2i(2, 3), LevelData.Tile.ICE)
 	assert_eq(level.get_tile(Vector2i(2, 3)), LevelData.Tile.ICE)
-	assert_eq(level.tiles[2][3], LevelData.Tile.ICE, "tiles are stored column-major")
+	assert_eq(level.layers[LevelData.Layer.FLOOR][2][3], LevelData.Tile.ICE, "layers are stored column-major")
+
+
+# --- Layers -------------------------------------------------------------------------
+
+func test_each_tile_goes_in_its_layer() -> void:
+	assert_eq(LevelData.layer_of(LevelData.Tile.HARD_BLOCK), LevelData.Layer.SOLID)
+	assert_eq(LevelData.layer_of(LevelData.Tile.SOFT_BLOCK), LevelData.Layer.SOLID)
+	assert_eq(LevelData.layer_of(LevelData.Tile.WARP), LevelData.Layer.SOLID)
+	for tile in [LevelData.Tile.ICE, LevelData.Tile.HOLE, LevelData.Tile.CONVEYOR_UP, LevelData.Tile.LAUNCHER,
+			LevelData.Tile.TELEPORTER_1, LevelData.Tile.STICKY, LevelData.Tile.ARROW_LEFT, LevelData.Tile.SPAWN_3]:
+		assert_eq(LevelData.layer_of(tile), LevelData.Layer.FLOOR, str(tile))
+	assert_eq(LevelData.layer_of(LevelData.Tile.SPEED_MIST), LevelData.Layer.EFFECT)
+	assert_eq(LevelData.layer_of(LevelData.Tile.POISON_MIST), LevelData.Layer.EFFECT)
+
+
+func test_a_cell_holds_one_tile_per_layer() -> void:
+	var level := LevelData.new(5, 5)
+	var cell := Vector2i(2, 2)
+	level.set_tile(cell, LevelData.Tile.ICE)
+	level.set_tile(cell, LevelData.Tile.SOFT_BLOCK)
+	level.set_tile(cell, LevelData.Tile.POISON_MIST)
+	assert_eq(level.get_tile(cell, LevelData.Layer.FLOOR), LevelData.Tile.ICE)
+	assert_eq(level.get_tile(cell, LevelData.Layer.SOLID), LevelData.Tile.SOFT_BLOCK)
+	assert_eq(level.get_tile(cell, LevelData.Layer.EFFECT), LevelData.Tile.POISON_MIST)
+	assert_eq(level.get_tile(cell), LevelData.Tile.POISON_MIST, "without a layer: the one on top")
+	level.set_tile(cell, LevelData.Tile.SPEED_MIST)
+	assert_eq(level.get_tile(cell, LevelData.Layer.EFFECT), LevelData.Tile.SPEED_MIST, "replaces its own layer")
+	assert_eq(level.get_tile(cell, LevelData.Layer.FLOOR), LevelData.Tile.ICE, "the others stay")
+	level.clear_layer(cell, LevelData.Layer.SOLID)
+	assert_eq(level.get_tile(cell, LevelData.Layer.SOLID), LevelData.Tile.EMPTY)
+	assert_eq(level.get_tile(cell, LevelData.Layer.FLOOR), LevelData.Tile.ICE)
+	level.set_tile(cell, LevelData.Tile.EMPTY)
+	for layer in LevelData.Layer.size():
+		assert_eq(level.get_tile(cell, layer), LevelData.Tile.EMPTY, "EMPTY clears the whole cell")
+
+
+func test_a_hole_takes_the_whole_cell() -> void:
+	var level := LevelData.new(5, 5)
+	var cell := Vector2i(2, 2)
+	level.set_tile(cell, LevelData.Tile.ICE)
+	level.set_tile(cell, LevelData.Tile.SOFT_BLOCK)
+	level.set_tile(cell, LevelData.Tile.SPEED_MIST)
+	level.set_tile(cell, LevelData.Tile.HOLE)
+	assert_eq(level.get_tile(cell, LevelData.Layer.FLOOR), LevelData.Tile.HOLE)
+	assert_eq(level.get_tile(cell, LevelData.Layer.SOLID), LevelData.Tile.EMPTY, "nothing stands on it")
+	assert_eq(level.get_tile(cell, LevelData.Layer.EFFECT), LevelData.Tile.EMPTY, "no mist over it")
+	level.set_tile(cell, LevelData.Tile.POISON_MIST)
+	assert_eq(level.get_tile(cell, LevelData.Layer.FLOOR), LevelData.Tile.EMPTY, "mist put there takes the hole out")
+	assert_eq(level.get_tile(cell, LevelData.Layer.EFFECT), LevelData.Tile.POISON_MIST)
+
+
+func test_nothing_stands_on_a_belt_but_mist_hangs_over_it() -> void:
+	var level := LevelData.new(5, 5)
+	var cell := Vector2i(2, 2)
+	level.set_tile(cell, LevelData.Tile.SOFT_BLOCK)
+	level.set_tile(cell, LevelData.Tile.CONVEYOR_UP)
+	assert_eq(level.get_tile(cell, LevelData.Layer.SOLID), LevelData.Tile.EMPTY, "the belt took the crate out")
+	level.set_tile(cell, LevelData.Tile.POISON_MIST)
+	assert_eq(level.get_tile(cell, LevelData.Layer.FLOOR), LevelData.Tile.CONVEYOR_UP, "mist goes over a belt")
+	assert_eq(level.get_tile(cell, LevelData.Layer.EFFECT), LevelData.Tile.POISON_MIST)
+	level.set_tile(cell, LevelData.Tile.HARD_BLOCK)
+	assert_eq(level.get_tile(cell, LevelData.Layer.FLOOR), LevelData.Tile.EMPTY, "a wall put there takes the belt out")
+	assert_eq(level.get_tile(cell, LevelData.Layer.EFFECT), LevelData.Tile.POISON_MIST, "the mist stays")
+	level.set_tile(cell, LevelData.Tile.CONVEYOR_DOWN)
+	level.clear_layer(cell, LevelData.Layer.SOLID)
+	assert_eq(level.get_tile(cell, LevelData.Layer.FLOOR), LevelData.Tile.EMPTY, "clearing what stands there clears the belt")
+
+
+func test_overlapping_tiles_in_a_file_cant_both_stay() -> void:
+	var level := LevelData.from_dict({ "width": 1, "height": 1, "solid": [[2]], "floor": [[5]], "effect": [[28]] })
+	assert_eq(level.get_tile(Vector2i.ZERO, LevelData.Layer.FLOOR), LevelData.Tile.CONVEYOR_UP, "the floor wins")
+	assert_eq(level.get_tile(Vector2i.ZERO, LevelData.Layer.SOLID), LevelData.Tile.EMPTY)
+	assert_eq(level.get_tile(Vector2i.ZERO, LevelData.Layer.EFFECT), LevelData.Tile.SPEED_MIST)
+
+
+func test_layers_survive_saving_and_resizing() -> void:
+	var level := LevelData.new(5, 5)
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.ICE)
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.HARD_BLOCK)
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.SPEED_MIST)
+	var copy := LevelData.from_json(level.to_json())
+	for layer in LevelData.Layer.size():
+		assert_eq(copy.get_tile(Vector2i(1, 1), layer), level.get_tile(Vector2i(1, 1), layer))
+	var bigger := level.resized(6, 6)
+	assert_eq(bigger.get_tile(Vector2i(1, 1), LevelData.Layer.EFFECT), LevelData.Tile.SPEED_MIST)
+
+
+func test_old_single_layer_files_still_load() -> void:
+	var level := LevelData.from_dict({ "width": 2, "height": 2, "tiles": [[1, 4], [9, 2]] })
+	assert_eq(level.get_tile(Vector2i(0, 0), LevelData.Layer.SOLID), LevelData.Tile.HARD_BLOCK)
+	assert_eq(level.get_tile(Vector2i(0, 1), LevelData.Layer.FLOOR), LevelData.Tile.ICE)
+	assert_eq(level.get_tile(Vector2i(1, 0), LevelData.Layer.FLOOR), LevelData.Tile.SPAWN_1)
+	assert_eq(level.get_tile(Vector2i(1, 1), LevelData.Layer.SOLID), LevelData.Tile.SOFT_BLOCK)
+	assert_eq(level.get_spawn_points(), { 0: Vector2i(1, 0) })
 
 
 func test_out_of_bounds_access_is_safe() -> void:
@@ -128,7 +222,8 @@ func test_presets_are_valid() -> void:
 		assert_not_null(level, preset["name"])
 		if level == null:
 			continue
-		assert_has([Vector2i(13, 11), Vector2i(17, 13)], Vector2i(level.width, level.height), preset["name"])
+		assert_true(level.width >= 9 and level.width <= 25 and level.height >= 9 and level.height <= 25,
+			"%s is a sensible size" % preset["name"])
 		var spawns := level.get_spawn_points()
 		assert_true(spawns.has(0) and spawns.has(1), "%s has spawns for both players" % preset["name"])
 		for x in range(level.width):

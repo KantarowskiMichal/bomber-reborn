@@ -139,6 +139,19 @@ func test_explosion_and_death_come_from_the_host() -> void:
 	assert_true(client_game.get_node("RoundResult").visible)
 
 
+func test_poison_shows_and_kills_on_the_client_too() -> void:
+	assert_true(await _start_round())
+	var hosted := host_game.players[1]
+	hosted.poison = 0.6
+	var shown := client_game.players[1]
+	assert_true(await _until(func() -> bool: return shown.poison > 0.5), "the client sees how poisoned they are")
+	_host_arena().poison_player(hosted)
+	assert_true(await _until(func() -> bool: return not shown.is_alive), "died on the client too")
+	assert_true(_client_arena()._effects.get_children().any(func(e: Node) -> bool: return e is PoisonDeathEffect),
+		"of poison")
+	assert_true(await _until(func() -> bool: return client_game.game_over, 8.0), "round over once it's played out")
+
+
 func test_blocks_and_powerups_follow_the_host() -> void:
 	assert_true(await _start_round())
 	var cell: Vector2i = _host_arena()._soft_blocks.keys()[0]

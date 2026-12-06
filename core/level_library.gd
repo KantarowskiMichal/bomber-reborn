@@ -11,8 +11,8 @@ const USER_LEVELS_DIR := "user://levels"
 const DEFAULT_LEVEL := "res://levels/classic.json"
 
 ## Built-in levels, shown in the match setup, level browser and editor.
-## Built by tools/generate_levels.py (which also checks they're fair): the
-## 13x11 ones fit 4 players, the 17x13 ones 8.
+## Built by tools/generate_levels.py (which also checks they're fair). They
+## come in all shapes and sizes; each fits 4 players or 8.
 const PRESETS: Array[Dictionary] = [
 	{ "name": "Classic", "path": "res://levels/classic.json" },
 	{ "name": "Open Arena", "path": "res://levels/open_arena.json" },
@@ -25,10 +25,19 @@ const PRESETS: Array[Dictionary] = [
 	{ "name": "Carousel", "path": "res://levels/carousel.json" },
 	{ "name": "Assembly Line", "path": "res://levels/assembly_line.json" },
 	{ "name": "Funhouse", "path": "res://levels/funhouse.json" },
+	{ "name": "Tar Pit", "path": "res://levels/tar_pit.json" },
+	{ "name": "Pinball", "path": "res://levels/pinball.json" },
+	{ "name": "Switchboard", "path": "res://levels/switchboard.json" },
+	{ "name": "Hourglass", "path": "res://levels/hourglass.json" },
+	{ "name": "Speedway", "path": "res://levels/speedway.json" },
+	{ "name": "Trench", "path": "res://levels/trench.json" },
+	{ "name": "Fold", "path": "res://levels/fold.json" },
+	{ "name": "Miasma", "path": "res://levels/miasma.json" },
 	{ "name": "Grand Arena", "path": "res://levels/grand_arena.json" },
 	{ "name": "Grand Carousel", "path": "res://levels/grand_carousel.json" },
 	{ "name": "Archipelago", "path": "res://levels/archipelago.json" },
 	{ "name": "Glacier Rift", "path": "res://levels/glacier_rift.json" },
+	{ "name": "Compass", "path": "res://levels/compass.json" },
 ]
 
 

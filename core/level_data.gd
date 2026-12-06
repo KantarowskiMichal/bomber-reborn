@@ -3,12 +3,26 @@ extends RefCounted
 ## In-memory representation of a level layout, plus JSON (de)serialization.
 ##
 ## This is the single source of truth for the level file format used by the
-## preset levels (res://levels/*.json), the level editor and the arena:
+## preset levels (res://levels/*.json), the level editor and the arena.
 ##
-##   { "width": 13, "height": 11, "tiles": [[...column 0...], [...column 1...], ...] }
+## Every cell has three layers, and can hold one tile in each (see Layer):
+## something solid (a wall, a crate, a warp field), a floor under it (ice,
+## a teleporter pad, goo...) and an effect hanging over both (a mist). E.g.
+## a crate on ice in poison mist.
 ##
-## Tiles are stored column-major: tiles[x][y]. Values are Tile enum ints.
-## The numeric values are part of the file format - never renumber them.
+## Some tiles take up more than their own layer (see covers): a hole (the
+## void) takes the whole cell - nothing stands on it, no mist hangs over it;
+## a belt takes the solid layer too - nothing stands on it, but a mist can
+## hang over it. A tile is stored in its own layer (layer_of) and putting
+## one in a cell takes out whatever it overlaps. The file:
+##
+##   { "width": 13, "height": 11,
+##     "solid": [[...column 0...], [...column 1...], ...],
+##     "floor": [[...]...], "effect": [[...]...] }
+##
+## Layers are stored column-major: layers[layer][x][y]. Values are Tile enum
+## ints. The numeric values are part of the file format - never renumber them.
+## Older files have one "tiles" grid instead; each tile goes to its layer.
 
 enum Tile {
 	EMPTY = 0,
@@ -44,7 +58,22 @@ enum Tile {
 	TELEPORTER_4 = 26,
 	## A hole that shoots a bomb dropped in it out onto a random tile.
 	LAUNCHER = 27,
+	## Mists (the effect layer): walk through to speed up for a while...
+	SPEED_MIST = 28,
+	## ...or breathe it in too long and die.
+	POISON_MIST = 29,
 }
+
+## The three layers of a cell (see the top of this file).
+enum Layer {
+	## Walls, crates and warp fields - what stands on the floor.
+	SOLID,
+	## Plain floor, ice, holes, belts, arrows, goo, pads, launchers - and spawns.
+	FLOOR,
+	## Mists hanging over the cell.
+	EFFECT,
+}
+const LAYER_KEYS := { Layer.SOLID: "solid", Layer.FLOOR: "floor", Layer.EFFECT: "effect" }
 
 const DEFAULT_WIDTH := 13
 const DEFAULT_HEIGHT := 11
@@ -67,19 +96,22 @@ const CONVEYOR_DIRECTIONS := {
 
 var width: int
 var height: int
-## tiles[x][y] = Tile value.
-var tiles: Array[Array] = []
+## layers[Layer][x][y] = Tile value (EMPTY = nothing in that layer).
+var layers: Array[Array] = []
 
 
 func _init(w: int = DEFAULT_WIDTH, h: int = DEFAULT_HEIGHT) -> void:
 	width = w
 	height = h
-	tiles.clear()
-	for x in range(w):
-		var column: Array[int] = []
-		column.resize(h)
-		column.fill(Tile.EMPTY)
-		tiles.append(column)
+	layers.clear()
+	for layer in Layer.size():
+		var grid: Array[Array] = []
+		for x in range(w):
+			var column: Array[int] = []
+			column.resize(h)
+			column.fill(Tile.EMPTY)
+			grid.append(column)
+		layers.append(grid)
 
 
 # =============================================================================
@@ -90,47 +122,75 @@ func is_in_bounds(pos: Vector2i) -> bool:
 	return pos.x >= 0 and pos.x < width and pos.y >= 0 and pos.y < height
 
 
-## Returns the tile at pos, or EMPTY when out of bounds.
-func get_tile(pos: Vector2i) -> int:
+## The tile at pos in `layer`; with no layer, the one on top (a mist over
+## a crate over ice: the mist). EMPTY when out of bounds or nothing's there.
+func get_tile(pos: Vector2i, layer: int = -1) -> int:
 	if not is_in_bounds(pos):
 		return Tile.EMPTY
-	return tiles[pos.x][pos.y]
+	if layer >= 0:
+		return layers[layer][pos.x][pos.y]
+	for top: int in [Layer.EFFECT, Layer.SOLID, Layer.FLOOR]:
+		if layers[top][pos.x][pos.y] != Tile.EMPTY:
+			return layers[top][pos.x][pos.y]
+	return Tile.EMPTY
 
 
-## Raw write. Does nothing when out of bounds.
+## Puts the tile in its own layer (see layer_of). Whatever was in the
+## layers it covers goes - including a tile from another layer that covers
+## one of them (a crate put on a belt takes the belt out). The rest of the
+## cell stays. EMPTY clears the whole cell. Does nothing when out of bounds.
 func set_tile(pos: Vector2i, tile: int) -> void:
-	if is_in_bounds(pos):
-		tiles[pos.x][pos.y] = tile
+	if not is_in_bounds(pos):
+		return
+	if tile == Tile.EMPTY:
+		for layer in Layer.size():
+			layers[layer][pos.x][pos.y] = Tile.EMPTY
+		return
+	for layer: int in covers(tile):
+		clear_layer(pos, layer)
+	layers[layer_of(tile)][pos.x][pos.y] = tile
 
 
-## Editor-style write: spawn tiles are unique, so placing SPAWN_n removes any
-## other SPAWN_n already on the map.
+## Empties one layer of a cell: the tile in it, or a tile from another layer
+## that covers it (clearing the solid layer over a belt takes the belt out).
+func clear_layer(pos: Vector2i, layer: int) -> void:
+	if not is_in_bounds(pos):
+		return
+	for other in Layer.size():
+		if layer in covers(layers[other][pos.x][pos.y]):
+			layers[other][pos.x][pos.y] = Tile.EMPTY
+
+
+## Editor-style write: like set_tile, but spawn tiles are unique, so placing
+## SPAWN_n removes any other SPAWN_n already on the map.
 func paint(pos: Vector2i, tile: int) -> void:
 	if not is_in_bounds(pos):
 		return
 	if is_spawn(tile):
+		var floors: Array[Array] = layers[Layer.FLOOR]
 		for x in range(width):
 			for y in range(height):
-				if tiles[x][y] == tile:
-					tiles[x][y] = Tile.EMPTY
-	tiles[pos.x][pos.y] = tile
+				if floors[x][y] == tile:
+					floors[x][y] = Tile.EMPTY
+	set_tile(pos, tile)
 
 
 ## Returns a copy resized to new_w x new_h. Overlapping tiles are kept.
 func resized(new_w: int, new_h: int) -> LevelData:
 	var result := LevelData.new(new_w, new_h)
-	for x in range(mini(width, new_w)):
-		for y in range(mini(height, new_h)):
-			result.tiles[x][y] = tiles[x][y]
+	for layer in Layer.size():
+		for x in range(mini(width, new_w)):
+			for y in range(mini(height, new_h)):
+				result.layers[layer][x][y] = layers[layer][x][y]
 	return result
 
 
-## Returns { player_index (0-3): Vector2i } for every spawn tile on the map.
+## Returns { player_index (0-7): Vector2i } for every spawn tile on the map.
 func get_spawn_points() -> Dictionary:
 	var spawns := {}
 	for x in range(width):
 		for y in range(height):
-			var tile: int = tiles[x][y]
+			var tile: int = layers[Layer.FLOOR][x][y]
 			if is_spawn(tile):
 				spawns[spawn_index(tile)] = Vector2i(x, y)
 	return spawns
@@ -139,6 +199,33 @@ func get_spawn_points() -> Dictionary:
 # =============================================================================
 # TILE CLASSIFICATION
 # =============================================================================
+
+## Which layer a tile goes in.
+static func layer_of(tile: int) -> Layer:
+	match tile:
+		Tile.HARD_BLOCK, Tile.SOFT_BLOCK, Tile.WARP:
+			return Layer.SOLID
+		Tile.SPEED_MIST, Tile.POISON_MIST:
+			return Layer.EFFECT
+	return Layer.FLOOR
+
+
+## The layers a tile takes up: its own (layer_of), and for some more - a
+## hole is the whole cell, a belt leaves no room to stand anything on it.
+## EMPTY takes up none.
+static func covers(tile: int) -> Array[int]:
+	if tile == Tile.EMPTY:
+		return []
+	if tile == Tile.HOLE:
+		return [Layer.SOLID, Layer.FLOOR, Layer.EFFECT]
+	if is_conveyor(tile):
+		return [Layer.SOLID, Layer.FLOOR]
+	return [layer_of(tile)]
+
+
+static func is_mist(tile: int) -> bool:
+	return tile == Tile.SPEED_MIST or tile == Tile.POISON_MIST
+
 
 static func is_spawn(tile: int) -> bool:
 	return tile >= Tile.SPAWN_1 and tile <= Tile.SPAWN_8
@@ -171,10 +258,13 @@ static func spawn_index(tile: int) -> int:
 # =============================================================================
 
 func to_dict() -> Dictionary:
-	var out_tiles: Array = []
-	for x in range(width):
-		out_tiles.append(Array(tiles[x]))
-	return { "width": width, "height": height, "tiles": out_tiles }
+	var out := { "width": width, "height": height }
+	for layer: int in LAYER_KEYS:
+		var columns: Array = []
+		for x in range(width):
+			columns.append(Array(layers[layer][x]))
+		out[LAYER_KEYS[layer]] = columns
+	return out
 
 
 func to_json() -> String:
@@ -182,18 +272,29 @@ func to_json() -> String:
 
 
 ## Builds a level from parsed JSON. Missing width/height fall back to the
-## defaults; missing or short tile columns are left EMPTY.
+## defaults; missing layers or short columns are left EMPTY. An older file's
+## single "tiles" grid is sorted into the layers. Tiles that overlap (a
+## crate on a belt, written by hand) can't both stay: the floor wins.
 static func from_dict(data: Dictionary) -> LevelData:
 	var level := LevelData.new(
 		int(data.get("width", DEFAULT_WIDTH)),
 		int(data.get("height", DEFAULT_HEIGHT))
 	)
-	var src: Array = data.get("tiles", [])
-	for x in range(mini(src.size(), level.width)):
-		var column: Array = src[x]
-		for y in range(mini(column.size(), level.height)):
-			level.tiles[x][y] = int(column[y])
+	level._read_columns(data.get("tiles", []))
+	# Floor last: a hole or belt in it takes out what it overlaps.
+	for layer: int in [Layer.EFFECT, Layer.SOLID, Layer.FLOOR]:
+		level._read_columns(data.get(LAYER_KEYS[layer], []))
 	return level
+
+
+## Puts tile columns from JSON into the level (each tile into its own layer).
+func _read_columns(src: Array) -> void:
+	for x in range(mini(src.size(), width)):
+		var column: Array = src[x]
+		for y in range(mini(column.size(), height)):
+			var tile := int(column[y])
+			if tile != Tile.EMPTY:
+				set_tile(Vector2i(x, y), tile)
 
 
 ## Returns null if the text is not a JSON object.

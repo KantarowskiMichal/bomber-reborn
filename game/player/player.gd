@@ -87,6 +87,14 @@ var has_kick := false
 var has_throw := false
 ## Extra speed from SPEED power-ups, in tiles per second (stacks by adding).
 var speed_bonus := 0.0
+## Speed mist: seconds the boost lasts once out of it (topped up to
+## GameSettings.speed_mist_linger while in it).
+var speed_boost_time := 0.0
+## Poison mist: 0 (fine) to 1 (dead). Breathing it in raises it (to 1 in
+## GameSettings.poison_mist_time); out of the mist it goes back down (from 1
+## to 0 in poison_recovery_time). So a player who gets out in time and
+## comes back before they're over it has less time left.
+var poison := 0.0
 
 ## Current grid cell: the logical position used for game rules (explosion
 ## hits, power-up pickups, bomb placement, holes). In FREE mode it is the
@@ -120,6 +128,13 @@ var _arrived_at := Vector2i(-1, -1)
 const GOO_RIPPLE_EVERY := 18.0
 var _goo_travel := 0.0
 var _last_goo_position := Vector2.ZERO
+
+## Which way the player is going, as a unit vector at any angle (for the
+## speed boost's streaks), and where they were last frame to work it out.
+var _motion_direction := Vector2.ZERO
+var _last_shown_position := Vector2.ZERO
+## Moves shorter than this (px per frame) are jitter, not a direction.
+const MIN_MOTION := 0.05
 
 ## Movement cooldown remaining.
 var _move_timer := 0.0
@@ -165,6 +180,10 @@ func _process(delta: float) -> void:
 	_move_timer = maxf(0.0, _move_timer - delta)
 	_tick_bomb_reloads(delta)
 	_tick_curse(delta)
+	if controls_enabled:
+		_tick_mists(delta)
+		if not is_alive:
+			return  # the poison got us
 
 	if controls_enabled:
 		# Our own controls, or (online, on the host) another machine's inputs.
@@ -181,9 +200,29 @@ func _process(delta: float) -> void:
 	if GameSettings.movement_mode == GameSettings.MovementMode.SMOOTH:
 		_update_smooth_movement(delta)
 
+	_show_state()
+
+
+## Keeps the sprite showing how the player is: facing, curse, mists.
+func _show_state() -> void:
+	_update_motion_direction()
 	_sprite.look(facing_direction)
 	_sprite.set_curse(active_curse)
+	_sprite.set_poison(poison)
+	_sprite.set_speed_boost(get_speed_boost_left(), _motion_direction)
 	_cell_marker.show_cell(grid_pos)
+
+
+## The way the player is actually going (any angle, from how they moved
+## since last frame) - kept while they stand still. A jump further than a
+## tile (a teleport, a respawn) doesn't count.
+func _update_motion_direction() -> void:
+	var moved := position - _last_shown_position
+	_last_shown_position = position
+	if moved.length() > MIN_MOTION and moved.length() <= Grid.TILE_SIZE:  # (a snap step is a tile)
+		_motion_direction = moved.normalized()
+	elif _motion_direction == Vector2.ZERO:
+		_motion_direction = Vector2(facing_direction)
 
 
 # =============================================================================
@@ -201,9 +240,7 @@ func _follow_host(delta: float) -> void:
 		position = target_position
 	else:
 		position = position.lerp(target_position, 1.0 - exp(-CATCH_UP_RATE * delta))
-	_sprite.look(facing_direction)
-	_sprite.set_curse(active_curse)
-	_cell_marker.show_cell(grid_pos)
+	_show_state()
 
 
 ## 1-based id (Player 1 = 1). Used for scores, spawn order and logs.
@@ -231,6 +268,7 @@ func set_model(model_index: int) -> void:
 func spawn_at(cell: Vector2i) -> void:
 	grid_pos = cell
 	position = Grid.grid_to_world(cell)
+	_last_shown_position = position
 	velocity = Vector2.ZERO
 	_passable_bombs.clear()
 	_has_pending_step = false
@@ -375,7 +413,22 @@ func get_speed() -> float:
 		else GameSettings.player_speed + speed_bonus
 	if arena and arena.is_sticky(grid_pos):
 		speed *= 1.0 - GameSettings.sticky_slowdown / 100.0  # wading through goo
+	if is_speed_boosted():
+		speed *= 1.0 + GameSettings.speed_mist_boost / 100.0
 	return maxf(speed, 0.1)
+
+
+## True while speed mist speeds us up: in it, or not long out of it.
+func is_speed_boosted() -> bool:
+	return speed_boost_time > 0.0 or _mist_here() == LevelData.Tile.SPEED_MIST
+
+
+## For the sprite: how much of the speed boost is left, 1 (in the mist, or
+## just out) to 0 (gone).
+func get_speed_boost_left() -> float:
+	if _mist_here() == LevelData.Tile.SPEED_MIST:
+		return 1.0
+	return clampf(speed_boost_time / maxf(GameSettings.speed_mist_linger, 0.001), 0.0, 1.0)
 
 
 ## Seconds per tile (the wait between grid steps), including ice sliding.
@@ -821,6 +874,35 @@ static func _stop_along_axis(pos: Vector2, rect: Rect2, motion: Vector2, r: floa
 	var result := pos
 	result[axis] = edge - signf(motion[axis]) * along
 	return result
+
+
+# =============================================================================
+# PRIVATE - MISTS
+# =============================================================================
+
+const POISON_EPSILON := 0.0001
+
+
+func _mist_here() -> int:
+	return arena.get_mist(grid_pos) if arena else LevelData.Tile.EMPTY
+
+
+## The mist in our cell (grid_pos, like every other rule): speed mist tops
+## up the boost, poison mist poisons us more, and out of it we get better.
+func _tick_mists(delta: float) -> void:
+	var mist := _mist_here()
+	if mist == LevelData.Tile.SPEED_MIST:
+		speed_boost_time = GameSettings.speed_mist_linger
+	else:
+		speed_boost_time = maxf(0.0, speed_boost_time - delta)
+	if mist == LevelData.Tile.POISON_MIST:
+		poison += delta / maxf(GameSettings.poison_mist_time, 0.01)
+	else:
+		poison -= delta / maxf(GameSettings.poison_recovery_time, 0.01)
+	# Snapped at the ends, so adding up small steps can't fall just short.
+	poison = 1.0 if poison > 1.0 - POISON_EPSILON else 0.0 if poison < POISON_EPSILON else poison
+	if poison >= 1.0 and arena:
+		arena.poison_player(self)
 
 
 # =============================================================================
