@@ -25,6 +25,11 @@ extends RefCounted
 ## teleporter pad its id and color, a placed power-up its type. They're in
 ## "config", one entry per configured tile, by cell and layer.
 ##
+## A level can also bring its own match rules (`settings`, see
+## level_settings): e.g. a gimmick level where everyone starts with kick.
+## They're in "settings": { "starting_has_kick": true, ... } - only there if
+## it has any.
+##
 ## Layers are stored column-major: layers[layer][x][y]. Values are Tile enum
 ## ints. The numeric values are part of the file format - never renumber them.
 ## Older files have one "tiles" grid instead; each tile goes to its layer.
@@ -134,6 +139,11 @@ var layers: Array[Array] = []
 ## Settings of configurable tiles: Vector3i(x, y, layer) -> { key: value }.
 ## Every configurable tile has an entry (its defaults at least).
 var configs: Dictionary = {}
+## The level's own match rules: GameSettings keys (match rules only, see
+## SettingsCatalog.MATCH) -> values, played by instead of the players' own
+## when the level is played (see GameSettings.apply_level_rules). Usually
+## empty.
+var settings: Dictionary = {}
 
 
 func _init(w: int = DEFAULT_WIDTH, h: int = DEFAULT_HEIGHT) -> void:
@@ -265,6 +275,7 @@ func resized(new_w: int, new_h: int) -> LevelData:
 	for key: Vector3i in configs:
 		if key.x < new_w and key.y < new_h:
 			result.configs[key] = (configs[key] as Dictionary).duplicate()
+	result.settings = settings.duplicate()
 	return result
 
 
@@ -404,6 +415,8 @@ func to_dict() -> Dictionary:
 		entry.merge(configs[key])
 		entries.append(entry)
 	out["config"] = entries
+	if not settings.is_empty():
+		out["settings"] = settings.duplicate()
 	return out
 
 
@@ -429,7 +442,24 @@ static func from_dict(data: Dictionary) -> LevelData:
 			var layer: Variant = LAYER_KEYS.find_key(entry.get("layer", ""))
 			if layer != null:
 				level.set_config(Vector2i(int(entry.get("x", -1)), int(entry.get("y", -1))), layer, entry)
+	var rules: Variant = data.get("settings", {})
+	if rules is Dictionary:
+		level.settings = level_settings(rules)
 	return level
+
+
+## The match rules in `rules` a level may bring along: only match-rule keys
+## (not e.g. a player's volume), each value of the setting's type (JSON
+## numbers come as floats). Anything else is dropped.
+static func level_settings(rules: Dictionary) -> Dictionary:
+	var allowed := SettingsCatalog.keys(SettingsCatalog.MATCH)
+	var result := {}
+	for key: Variant in rules:
+		if key is String and key in allowed:
+			var value: Variant = GameSettings.typed_value(key, rules[key])
+			if value != null:
+				result[key] = value
+	return result
 
 
 ## Puts tile columns from JSON into the level (each tile into its own layer).

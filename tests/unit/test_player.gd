@@ -701,7 +701,58 @@ func test_curse_animation_follows_curse() -> void:
 	assert_eq(sprite._curse, Player.CurseType.INVERT)
 	sprite._process(0.2)
 	assert_true(sprite._body.rotation != 0.0, "spinning")
-	player.active_curse = Player.CurseType.NONE
+	player.clear_curses()
 	player._process(0.0)
 	sprite._process(0.0)
 	assert_eq(sprite._body.rotation, 0.0, "stops when the curse ends")
+
+
+# --- Curses spread ---------------------------------------------------------------------
+
+func _second_player(cell: Vector2i) -> Player:
+	var other: Player = PlayerScene.instantiate()
+	other.arena = arena
+	other.player_id = 2
+	add_temp(other)
+	other.spawn_at(cell)
+	arena.register_player(other)
+	return other
+
+
+func test_a_curse_spreads_to_a_player_you_touch() -> void:
+	GameSettings.curses_spread = true
+	_setup(["1...."])
+	var other := _second_player(Vector2i(3, 0))
+	player.apply_curse(Player.CurseType.INVERT)
+	player.curses[Player.CurseType.INVERT] = 4.0
+	arena._spread_curses()
+	assert_false(other.has_active_curse(), "not touching yet")
+	other.position = player.position + Vector2(GameSettings.player_hitbox_size - 2.0, 0)
+	arena._spread_curses()
+	assert_eq(other.active_curse, Player.CurseType.INVERT, "caught it")
+	assert_eq(other.get_curse_time_left(), GameSettings.curse_duration, "on a full timer of their own")
+	assert_eq(player.active_curse, Player.CurseType.INVERT, "the carrier keeps it")
+
+
+func test_a_cursed_player_cant_be_infected() -> void:
+	GameSettings.curses_spread = true
+	_setup(["1...."])
+	var other := _second_player(Vector2i(0, 0))
+	player.apply_curse(Player.CurseType.INVERT)
+	other.apply_curse(Player.CurseType.SPEED)
+	arena._spread_curses()
+	assert_eq(other.active_curse, Player.CurseType.SPEED)
+	assert_eq(player.active_curse, Player.CurseType.INVERT)
+
+
+func test_curses_dont_spread_when_turned_off() -> void:
+	GameSettings.curses_spread = false
+	_setup(["1...."])
+	var other := _second_player(Vector2i(0, 0))
+	player.apply_curse(Player.CurseType.BOMBS)
+	arena._spread_curses()
+	assert_false(other.has_active_curse())
+	other.kill()
+	GameSettings.curses_spread = true
+	arena._spread_curses()
+	assert_false(other.has_active_curse(), "nor to the dead")

@@ -106,12 +106,26 @@ var controls_enabled := true
 ## Last movement direction, snapped to the grid - used as throw direction.
 var facing_direction := Vector2i.DOWN
 var is_alive := true
+## Left the round (leave_round) rather than died.
+var has_left := false
 var player_color: Color = Color.WHITE
 ## The arena this player moves in. Set by the game before the round starts.
 var arena: Arena = null
 
-var active_curse: CurseType = CurseType.NONE
-var _curse_timer := 0.0
+## The curses on the player and the seconds each has left, oldest first.
+## Usually one at most - several only when picking up another stacks it
+## (GameSettings.curse_when_cursed).
+var curses: Dictionary = {}  # CurseType -> float
+## The newest curse (NONE without one): what the player's look shows.
+var active_curse: CurseType:
+	get:
+		return curses.keys().back() if not curses.is_empty() else CurseType.NONE
+## The sound of catching each curse (the same as picking it up).
+const _CURSE_SOUNDS := {
+	CurseType.SPEED: &"pickup_curse_speed",
+	CurseType.INVERT: &"pickup_curse_invert",
+	CurseType.BOMBS: &"pickup_curse_bombs",
+}
 var _curse_bomb_timer := 0.0
 
 ## FREE mode: bombs the hitbox was overlapping when they appeared (just
@@ -286,6 +300,25 @@ func spawn_at(cell: Vector2i) -> void:
 
 
 ## Applies starting stats from the settings.
+## The power-ups picked up this round, one entry each (for dropping them
+## when the player dies - see Arena._drop_powerups_of): what they have
+## beyond the starting stats. Curses aren't in it.
+func collected_powerups() -> Array[Powerup.Type]:
+	var result: Array[Powerup.Type] = []
+	for i in maxi(max_bombs - GameSettings.starting_max_bombs, 0):
+		result.append(Powerup.Type.EXTRA_BOMB)
+	for i in maxi(bomb_range - GameSettings.starting_bomb_range, 0):
+		result.append(Powerup.Type.FIRE_RANGE)
+	if GameSettings.speed_powerup_bonus > 0.0:
+		for i in roundi(speed_bonus / GameSettings.speed_powerup_bonus):
+			result.append(Powerup.Type.SPEED)
+	if has_kick and not GameSettings.starting_has_kick:
+		result.append(Powerup.Type.KICK)
+	if has_throw and not GameSettings.starting_has_throw:
+		result.append(Powerup.Type.THROW)
+	return result
+
+
 func apply_starting_stats() -> void:
 	max_bombs = GameSettings.starting_max_bombs
 	bomb_range = GameSettings.starting_bomb_range
@@ -323,9 +356,12 @@ func get_bomb_reload_progress() -> Array[float]:
 	return progress
 
 
-## For the HUD: seconds left on the active curse (0 if none).
-func get_curse_time_left() -> float:
-	return _curse_timer if has_active_curse() else 0.0
+## For the HUD: seconds left on a curse - the newest, by default (0 if
+## it isn't on the player).
+func get_curse_time_left(curse_type: CurseType = CurseType.NONE) -> float:
+	if curse_type == CurseType.NONE:
+		curse_type = active_curse
+	return curses.get(curse_type, 0.0)
 
 
 ## For the HUD: fraction of the current step cooldown still to wait (0 = can move).
@@ -338,6 +374,7 @@ func get_move_cooldown_left() -> float:
 func leave_round() -> void:
 	if not is_alive:
 		return
+	has_left = true
 	is_alive = false
 	visible = false
 	Log.info(_tag(), "Left the round")
@@ -357,15 +394,50 @@ func kill(by_falling := false) -> void:
 	died.emit(self)
 
 
+## The curse, instead of any the player had (for GameSettings.curse_duration).
 func apply_curse(curse_type: CurseType) -> void:
-	active_curse = curse_type
-	_curse_timer = GameSettings.curse_duration
-	_curse_bomb_timer = 0.0
+	curses.clear()
+	add_curse(curse_type)
+
+
+## The curse on top of any the player has (stacking - see
+## GameSettings.curse_when_cursed). The same curse again lasts longer: its
+## time adds up.
+func add_curse(curse_type: CurseType, seconds := -1.0) -> void:
+	if seconds < 0.0:
+		seconds = GameSettings.curse_duration
+	var left: float = curses.get(curse_type, 0.0)
+	curses.erase(curse_type)  # (it's the newest now)
+	curses[curse_type] = left + seconds
+	if curse_type == CurseType.BOMBS and left <= 0.0:
+		_curse_bomb_timer = 0.0
 	Log.info(_tag(), "Curse applied: %s" % CurseType.keys()[curse_type])
 
 
+## Takes every curse off the player.
+func clear_curses() -> void:
+	curses.clear()
+	_curse_bomb_timer = 0.0
+
+
+## Touched a cursed player (see Arena._spread_curses): their curses, each on
+## a timer of our own - the full GameSettings.curse_duration, however long
+## the carrier has left.
+func catch_curse(carrier: Player) -> void:
+	curses.clear()
+	for curse_type: CurseType in carrier.curses:
+		curses[curse_type] = GameSettings.curse_duration
+	_curse_bomb_timer = 0.0
+	Audio.play(_CURSE_SOUNDS[active_curse])
+	Log.info(_tag(), "Caught the curse from Player %d" % carrier.get_player_id())
+
+
 func has_active_curse() -> bool:
-	return active_curse != CurseType.NONE
+	return not curses.is_empty()
+
+
+func has_curse(curse_type: CurseType) -> bool:
+	return curses.has(curse_type)
 
 
 ## Tries to step one tile in direction. Kicks a bomb if one is in the way and
@@ -423,7 +495,7 @@ func _try_place_bomb() -> void:
 ## Movement speed in tiles per second: base speed plus SPEED power-ups, or
 ## the fixed curse speed while the speed curse is active.
 func get_speed() -> float:
-	var speed := GameSettings.curse_speed if active_curse == CurseType.SPEED \
+	var speed := GameSettings.curse_speed if has_curse(CurseType.SPEED) \
 		else GameSettings.player_speed + speed_bonus
 	if arena and arena.is_sticky(grid_pos):
 		speed *= 1.0 - GameSettings.sticky_slowdown / 100.0  # wading through goo
@@ -455,7 +527,7 @@ func get_move_cooldown() -> float:
 
 ## Applies the invert curse to an input vector.
 func apply_curse_to_direction(direction: Vector2) -> Vector2:
-	if active_curse == CurseType.INVERT:
+	if has_curse(CurseType.INVERT):
 		return -direction
 	return direction
 
@@ -562,7 +634,7 @@ func _read_pressed_direction() -> Vector2i:
 
 ## True if holding a direction keeps stepping (setting, or speed curse).
 func can_hold_to_move() -> bool:
-	return GameSettings.hold_to_move or active_curse == CurseType.SPEED
+	return GameSettings.hold_to_move or has_curse(CurseType.SPEED)
 
 
 ## One grid-mode update. held = the held movement keys as a vector,
@@ -973,22 +1045,22 @@ func _tick_bomb_reloads(delta: float) -> void:
 		_bomb_reloads.pop_front()
 
 
+## Each curse wears off on its own.
 func _tick_curse(delta: float) -> void:
-	if active_curse == CurseType.NONE:
-		return
-	_curse_timer -= delta
-	if _curse_timer <= 0:
-		Log.info(_tag(), "Curse expired: %s" % CurseType.keys()[active_curse])
-		Audio.play(&"curse_end")
-		active_curse = CurseType.NONE
-		_curse_timer = 0.0
-		_curse_bomb_timer = 0.0
+	for curse_type: CurseType in curses.keys():
+		curses[curse_type] -= delta
+		if curses[curse_type] <= 0.0:
+			Log.info(_tag(), "Curse expired: %s" % CurseType.keys()[curse_type])
+			Audio.play(&"curse_end")
+			curses.erase(curse_type)
+			if curse_type == CurseType.BOMBS:
+				_curse_bomb_timer = 0.0
 
 
 ## Bombs curse: drop a bomb automatically every CURSE_BOMBS_INTERVAL. Only
 ## drops - it never deflects or throws, or it would keep bouncing our bombs.
 func _handle_curse_effects(delta: float) -> void:
-	if active_curse != CurseType.BOMBS:
+	if not has_curse(CurseType.BOMBS):
 		return
 	_curse_bomb_timer -= delta
 	if _curse_bomb_timer <= 0:

@@ -10,6 +10,9 @@ extends Control
 ## LevelData.Layer): painting a tile only replaces what it overlaps (its own
 ## layer - and for a hole the whole cell, for a belt what stands on it too).
 ##
+## The level's own match rules (LevelData.settings) are set under Level
+## Rules (LevelRulesScreen, which covers the editor while it's open).
+##
 ## Mouse:   left paints (Shift+drag selects), middle deletes the top tile
 ##          (Shift: the whole cell), right sets up a tile (teleporter,
 ##          power-up). Pasting: left pastes, right cancels.
@@ -91,6 +94,7 @@ var _future: Array[Dictionary] = []
 
 var _looks := TileLooks.new()
 var _config_popup := TileConfigPopup.new()
+var _rules_screen := LevelRulesScreen.new()
 
 @onready var _canvas: LevelCanvas = %Canvas
 @onready var _palette: TabContainer = %Palette
@@ -100,12 +104,18 @@ var _config_popup := TileConfigPopup.new()
 @onready var _name_edit: LineEdit = %NameEdit
 @onready var _status: Label = %Status
 @onready var _canvas_scroll: ScrollContainer = %Scroll
+@onready var _rules_button: Button = %RulesButton
 
 
 func _ready() -> void:
 	add_child(_looks)
 	add_child(_config_popup)
 	_config_popup.changed.connect(_on_tile_config_changed)
+	add_child(_rules_screen)  # last: drawn over the whole editor
+	_rules_screen.about_to_change.connect(_record)
+	_rules_screen.changed.connect(_update_rules_button)
+	_rules_screen.closed.connect(_rules_button.grab_focus)
+	_rules_button.pressed.connect(_show_rules)
 	_canvas.looks = _looks
 	_build_palette()
 	_width_spin.max_value = MAX_SIZE
@@ -145,6 +155,7 @@ func _set_level(level: LevelData) -> void:
 	_fit_canvas()
 	_width_spin.value = level.width
 	_height_spin.value = level.height
+	_update_rules_button()
 
 
 ## Loads path into the editor. A copy (or a preset) starts unnamed, so saving
@@ -179,8 +190,21 @@ func _on_apply_size() -> void:
 
 func _on_clear() -> void:
 	_record()
-	_set_level(LevelData.new(_level.width, _level.height))
+	var cleared := LevelData.new(_level.width, _level.height)
+	cleared.settings = _level.settings  # the grid goes, the level's rules stay
+	_set_level(cleared)
 	_set_status("Grid cleared")
+
+
+## The Level Rules screen for the level.
+func _show_rules() -> void:
+	_rules_screen.open(_level)
+
+
+## The button says how many rules the level sets.
+func _update_rules_button() -> void:
+	var count := _level.settings.size()
+	_rules_button.text = "Level Rules (%d)..." % count if count > 0 else "Level Rules..."
 
 
 ## Something changed in the level: show it.
@@ -518,6 +542,8 @@ func _rotate_selection(turns: int) -> void:
 # =============================================================================
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if _rules_screen.visible:
+		return  # the Level Rules screen covers the editor: no shortcuts under it
 	if handle_key(event):
 		get_viewport().set_input_as_handled()
 

@@ -130,8 +130,19 @@ const MENUS := {
 				{ "key": "powerup_drop_chance", "label": "Power-up drop chance", "min": 0.0, "max": 1.0, "step": 0.05 },
 				{ "key": "speed_powerup_bonus", "label": "Speed power-up bonus (tiles/s)", "min": 0.25, "max": 5.0, "step": 0.25, "advanced": true },
 			]},
+			{ "title": "When a player dies", "items": [
+				{ "key": "death_drops", "label": "Their power-ups",
+					"options": ["Go with them", "Fly off around where they died", "Fly off all over the arena"] },
+				{ "key": "death_drop_percent", "label": "Share of them that fly off (%)", "min": 0, "max": 100, "step": 10 },
+			]},
 			{ "title": "Curses", "items": [
 				{ "key": "curse_duration", "label": "Curse duration (s)", "min": 2.0, "max": 30.0, "step": 1.0 },
+				{ "key": "curses_spread", "label": "Curses spread to players they touch" },
+				{ "key": "curse_when_cursed", "label": "Already cursed, touching another curse",
+					"options": ["Stack: both curses at once", "Leave it there", "Replace the old curse",
+						"Knock it away", "Replace - the old one is knocked away"] },
+				{ "key": "curse_when_blasted", "label": "Curse on the floor hit by an explosion",
+					"options": ["Destroyed", "Not affected", "Knocked away"] },
 				{ "key": "curse_speed", "label": "Speed curse speed (tiles/s)", "min": 1.0, "max": 30.0, "step": 0.5, "advanced": true },
 			]},
 		]},
@@ -165,7 +176,7 @@ const MENUS := {
 ## GameSettings values that are in neither menu: choices made elsewhere, or
 ## the menus' own state.
 const NOT_IN_MENUS: Array[String] = ["custom_level_path", "show_advanced_settings", "online_address", "online_port",
-	"match_levels", "match_wins", "match_shuffle", "debug_bomb_cells", "debug_invincible"]
+	"match_levels", "match_wins", "match_shuffle", "match_level_rules", "debug_bomb_cells", "debug_invincible"]
 
 
 ## A dropdown's choices as [[setting value, label], ...]: its "options"
@@ -182,6 +193,30 @@ static func choices_for(item: Dictionary) -> Array[Array]:
 	for i in options.size():
 		choices.append([i, options[i]])
 	return choices
+
+
+## A setting and a value of it as a menu would show them, e.g.
+## "Start with kick: on" or "Movement mode: Grid (smooth)".
+static func describe(key: String, value: Variant) -> String:
+	for menu: String in MENUS:
+		for tab: Dictionary in MENUS[menu]:
+			for section: Dictionary in tab["sections"]:
+				for item: Dictionary in section["items"]:
+					if item["key"] == key:
+						return "%s: %s" % [item["label"], _value_text(item, value)]
+	return "%s: %s" % [key, value]
+
+
+static func _value_text(item: Dictionary, value: Variant) -> String:
+	if item.has("options") or item.has("options_from"):
+		for choice: Array in choices_for(item):
+			if choice[0] == value:
+				return str(choice[1])
+	if value is bool:
+		return "on" if value else "off"
+	if value is float:
+		return str(snappedf(value, 0.01))
+	return str(value)
 
 
 static func title(menu: String) -> String:

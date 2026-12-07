@@ -391,3 +391,107 @@ func test_turning_the_brush_turns_its_button() -> void:
 		return LevelData.is_conveyor(slot[1]))[0]
 	assert_eq(belt[1], LevelData.Tile.CONVEYOR_DOWN)
 	assert_true((belt[0] as Button).button_pressed)
+
+
+# --- Level rules ----------------------------------------------------------------------
+
+func test_level_rules_are_set_in_the_editor() -> void:
+	await _open()
+	GameSettings.starting_max_bombs = 2
+	editor._show_rules()
+	var dialog: LevelRulesScreen = editor._rules_screen
+	assert_false(dialog.is_set("starting_max_bombs"), "a new level has none")
+	assert_eq(editor._rules_button.text, "Level Rules...")
+	dialog.set_rule("starting_max_bombs", true)
+	assert_eq(level.settings, { "starting_max_bombs": 2 }, "starts at the player's own value")
+	(dialog._rows["starting_max_bombs"][1] as HSlider).value = 5
+	dialog.set_rule("starting_has_kick", true)
+	(dialog._rows["starting_has_kick"][1] as CheckButton).button_pressed = true
+	assert_eq(level.settings, { "starting_max_bombs": 5, "starting_has_kick": true })
+	assert_eq(editor._rules_button.text, "Level Rules (2)...")
+	dialog.set_rule("starting_has_kick", false)
+	assert_eq(level.settings, { "starting_max_bombs": 5 }, "unticked: not the level's any more")
+	editor.undo()
+	assert_true(editor._level.settings.is_empty(), "one undo step for the visit")
+	dialog.close()
+
+
+func test_level_rules_dropdowns_and_reopening() -> void:
+	await _open()
+	level.settings = { "movement_mode": GameSettings.MovementMode.SNAP }
+	editor._show_rules()
+	var dialog: LevelRulesScreen = editor._rules_screen
+	assert_true(dialog.is_set("movement_mode"), "shows what the level has")
+	dialog.show_tab_of("movement_mode")
+	assert_true((dialog._rows["movement_mode"][0] as CheckBox).button_pressed)
+	var dropdown: OptionButton = dialog._rows["movement_mode"][1]
+	assert_eq(dropdown.selected, GameSettings.MovementMode.SNAP, "options are valued by position")
+	dialog.show_tab_of("player_speed")
+	assert_false((dialog._rows["player_speed"][1] as HSlider).editable, "unticked rules can't be changed")
+	dialog._clear_all()
+	assert_true(level.settings.is_empty())
+	dialog.close()
+
+
+func test_level_rules_have_the_match_settings_tabs() -> void:
+	await _open()
+	GameSettings.show_advanced_settings = false
+	level.settings = { "bomb_move_delay": 0.1 }  # an advanced rule
+	editor._show_rules()
+	var dialog: LevelRulesScreen = editor._rules_screen
+	var tabs := SettingsCatalog.tabs(SettingsCatalog.MATCH)
+	assert_eq(dialog._tab_buttons.map(func(button: Button) -> String: return button.text),
+		tabs.map(func(tab: Dictionary) -> String: return tab["tab"]), "the same tabs")
+	assert_true(dialog._tab_buttons[0].button_pressed)
+	dialog._tab_buttons[1].pressed.emit()
+	assert_eq(dialog.current_tab(), 1)
+	assert_true(dialog._tab_buttons[1].button_pressed and not dialog._tab_buttons[0].button_pressed)
+	assert_true(dialog._sections.get_child(0) is PanelContainer, "a card per section")
+	dialog.show_tab_of("bomb_move_delay")
+	assert_true(dialog._rows.has("bomb_move_delay"), "an advanced rule the level sets always shows")
+	assert_false(dialog._rows.has("bomb_fly_delay"), "other advanced ones (same tab) only with Show advanced")
+	dialog.set_rule("bomb_fly_delay", true)
+	assert_true(dialog._advanced_toggle.button_pressed, "switched on to get at it")
+	assert_true(level.settings.has("bomb_fly_delay"))
+	GameSettings.show_advanced_settings = false
+	dialog.close()
+
+
+func test_clearing_the_grid_keeps_the_level_rules() -> void:
+	await _open()
+	level.settings = { "starting_has_kick": true }
+	editor._on_clear()
+	assert_eq(editor._level.settings, { "starting_has_kick": true })
+
+
+func test_level_rules_are_saved_with_the_level() -> void:
+	await _open()
+	level.settings = { "starting_bomb_range": 4 }
+	assert_true(editor.export_level(TMP_FILE))
+	assert_eq(LevelData.load_file(TMP_FILE).settings, { "starting_bomb_range": 4 })
+
+
+func test_level_rules_is_a_screen_over_the_editor() -> void:
+	await _open()
+	var screen: LevelRulesScreen = editor._rules_screen
+	assert_false(screen.visible, "closed at first")
+	editor._rules_button.pressed.emit()
+	await get_tree().process_frame
+	assert_true(screen.visible)
+	assert_eq(screen.size, editor.size, "fills the editor - nothing sticks out of the window")
+	assert_eq(screen.get_index(), editor.get_child_count() - 1, "drawn over everything")
+	# Editor shortcuts don't work under it.
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.HARD_BLOCK)
+	editor._record()
+	var undo := InputEventKey.new()
+	undo.keycode = KEY_Z
+	undo.ctrl_pressed = true
+	undo.pressed = true
+	editor._unhandled_key_input(undo)
+	assert_eq(editor._history.size(), 1, "no undo while the screen is open")
+	# B / Esc: back to the editor.
+	var cancel := InputEventAction.new()
+	cancel.action = &"ui_cancel"
+	cancel.pressed = true
+	screen._input(cancel)
+	assert_false(screen.visible, "closed")

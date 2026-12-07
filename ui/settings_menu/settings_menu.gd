@@ -97,8 +97,10 @@ func current_tab() -> int:
 # BUILDING
 # =============================================================================
 
-func _build_tab_bar() -> void:
-	var group := ButtonGroup.new()
+## A tab button as the settings screens have them (the selected one filled
+## in), one of `group`. Also used by the level editor's Level Rules
+## (LevelRulesScreen).
+static func make_tab_button(text: String, group: ButtonGroup) -> Button:
 	var selected := StyleBoxFlat.new()
 	selected.bg_color = TAB_SELECTED
 	selected.set_corner_radius_all(8)
@@ -106,16 +108,22 @@ func _build_tab_bar() -> void:
 	selected.content_margin_right = 20
 	selected.content_margin_top = 10
 	selected.content_margin_bottom = 10
+	var button := Button.new()
+	button.text = text
+	button.toggle_mode = true
+	button.button_group = group
+	button.custom_minimum_size.x = 140
+	for state in ["pressed", "hover_pressed"]:
+		button.add_theme_stylebox_override(state, selected)
+	for state in ["font_pressed_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(state, TAB_SELECTED_TEXT)
+	return button
+
+
+func _build_tab_bar() -> void:
+	var group := ButtonGroup.new()
 	for i in SettingsCatalog.tabs(menu).size():
-		var button := Button.new()
-		button.text = SettingsCatalog.tabs(menu)[i]["tab"]
-		button.toggle_mode = true
-		button.button_group = group
-		button.custom_minimum_size.x = 140
-		for state in ["pressed", "hover_pressed"]:
-			button.add_theme_stylebox_override(state, selected)
-		for state in ["font_pressed_color", "font_hover_pressed_color"]:
-			button.add_theme_color_override(state, TAB_SELECTED_TEXT)
+		var button := make_tab_button(SettingsCatalog.tabs(menu)[i]["tab"], group)
 		# Clicking a tab, or moving onto it with a controller, shows it.
 		button.pressed.connect(show_tab.bind(i))
 		button.focus_entered.connect(func() -> void:

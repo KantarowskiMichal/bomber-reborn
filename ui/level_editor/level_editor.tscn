@@ -135,6 +135,13 @@ theme_type_variation = &"DangerButton"
 theme_override_font_sizes/font_size = 16
 text = "Clear"
 
+[node name="RulesButton" type="Button" parent="Margin/Layout/Main/Sidebar/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Match rules this level brings along - e.g. everyone starts with kick."
+theme_override_font_sizes/font_size = 16
+text = "Level Rules..."
+
 [node name="CanvasCard" type="PanelContainer" parent="Margin/Layout/Main"]
 layout_mode = 2
 size_flags_horizontal = 3

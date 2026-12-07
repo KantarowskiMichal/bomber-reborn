@@ -27,6 +27,29 @@ enum MovementMode {
 	FREE,    ## Continuous pixel movement with wall sliding.
 }
 
+## A cursed player touches another curse (curse_when_cursed):
+enum CurseWhenCursed {
+	STACK,              ## Picks it up: both curses at once.
+	IGNORE,             ## Leaves it lying there.
+	REPLACE,            ## Picks it up instead of the old one.
+	KNOCK_AWAY,         ## Leaves it - knocked away to a random tile.
+	REPLACE_KNOCK_OLD,  ## Picks it up; the old one is knocked away to a random tile.
+}
+
+## An explosion hits a curse lying on the floor (curse_when_blasted):
+enum CurseWhenBlasted {
+	DESTROY,     ## It burns up, like any power-up.
+	UNAFFECTED,  ## Nothing happens to it.
+	KNOCK_AWAY,  ## Knocked away to a random tile.
+}
+
+## A player dies (death_drops): the power-ups they picked up...
+enum DeathDrops {
+	NONE,       ## ...go with them.
+	NEARBY,     ## ...fly off (a share, death_drop_percent) onto tiles around where they died.
+	SCATTERED,  ## ...fly off (a share) onto tiles all over the arena.
+}
+
 ## Where the player HUDs are shown.
 enum HudPosition {
 	ABOVE_PLAYER,    ## Follows each player around the arena.
@@ -49,6 +72,11 @@ const DEFAULTS := {
 	"bomb_throw_distance": 4,
 	"conveyor_move_interval": 0.3,
 	"curse_duration": 10.0,
+	"curses_spread": true,
+	"curse_when_cursed": CurseWhenCursed.IGNORE,
+	"curse_when_blasted": CurseWhenBlasted.DESTROY,
+	"death_drops": DeathDrops.NONE,
+	"death_drop_percent": 50,
 	# Speeds, in tiles per second
 	"player_speed": 3.3,
 	"speed_powerup_bonus": 1.0,
@@ -114,6 +142,8 @@ const DEFAULTS := {
 	"match_levels": [],
 	"match_wins": 5,
 	"match_shuffle": false,
+	# Play levels by their own rules where they have some (LevelData.settings)
+	"match_level_rules": true,
 	# Debug menu (F3, see DebugMenu)
 	"debug_bomb_cells": false,
 	"debug_invincible": false,
@@ -135,7 +165,7 @@ const DEFAULTS := {
 ## Kept by reset_to_defaults(): choices and personal preferences rather
 ## than gameplay tuning.
 const KEPT_ON_RESET: Array[String] = ["custom_level_path", "master_volume", "music_volume", "sfx_volume",
-	"show_advanced_settings", "online_address", "online_port", "match_levels", "match_wins", "match_shuffle",
+	"show_advanced_settings", "online_address", "online_port", "match_levels", "match_wins", "match_shuffle", "match_level_rules",
 	"debug_bomb_cells", "debug_invincible"]
 
 var movement_mode: MovementMode = DEFAULTS.movement_mode
@@ -165,6 +195,17 @@ var bomb_throw_distance: int = DEFAULTS.bomb_throw_distance
 ## Seconds between conveyor pushes.
 var conveyor_move_interval: float = DEFAULTS.conveyor_move_interval
 var curse_duration: float = DEFAULTS.curse_duration
+## Curses are catching: a cursed player passes their curse on to anyone
+## without one they touch (see Arena._spread_curses).
+var curses_spread: bool = DEFAULTS.curses_spread
+## What a cursed player touching another curse does (see Arena._offer_powerup).
+var curse_when_cursed: CurseWhenCursed = DEFAULTS.curse_when_cursed
+## What an explosion does to a curse lying on the floor (see Arena._on_powerup_blasted).
+var curse_when_blasted: CurseWhenBlasted = DEFAULTS.curse_when_blasted
+## What happens to a dead player's power-ups (see Arena._drop_powerups_of).
+var death_drops: DeathDrops = DEFAULTS.death_drops
+## The share of them (percent) that fly off, when they do.
+var death_drop_percent: int = DEFAULTS.death_drop_percent
 ## Base player speed in tiles per second (grid modes: steps per second).
 var player_speed: float = DEFAULTS.player_speed
 ## Speed each SPEED power-up adds, in tiles per second (stacks by adding).
@@ -224,6 +265,14 @@ var custom_level_path: String = DEFAULTS.custom_level_path
 var match_levels: Array = DEFAULTS.match_levels.duplicate()
 var match_wins: int = DEFAULTS.match_wins
 var match_shuffle: bool = DEFAULTS.match_shuffle
+## Levels with their own rules (LevelData.settings) are played by them;
+## false = always by the match's own rules.
+var match_level_rules: bool = DEFAULTS.match_level_rules
+
+## The level being played brings its own rules (see apply_level_rules): the
+## settings it changed -> the players' own values, put back afterwards - and
+## saved instead of the level's, so they never end up in the settings file.
+var _level_rule_originals: Dictionary = {}
 ## Debug menu: tint the tile each bomb counts as being on (where it would
 ## go off right now).
 var debug_bomb_cells: bool = DEFAULTS.debug_bomb_cells
@@ -325,8 +374,48 @@ func save_settings(path: String = SETTINGS_PATH) -> Error:
 		return OK
 	var cfg := ConfigFile.new()
 	for key: String in DEFAULTS:
-		cfg.set_value(SECTION, key, get(key))
+		cfg.set_value(SECTION, key, _level_rule_originals.get(key, get(key)))
 	return cfg.save(path)
+
+
+## A level's own rules (LevelData.settings) for while it's played: these
+## settings take its values; clear_level_rules puts the players' own back.
+## Replaces the rules of the level before, if they're still on.
+func apply_level_rules(rules: Dictionary) -> void:
+	clear_level_rules()
+	for key: String in rules:
+		var value: Variant = typed_value(key, rules[key])
+		if value == null:
+			continue
+		_level_rule_originals[key] = get(key)
+		set(key, value)
+
+
+## Back to the players' own settings after a level with its own rules.
+func clear_level_rules() -> void:
+	for key: String in _level_rule_originals:
+		set(key, _level_rule_originals[key])
+	_level_rule_originals.clear()
+
+
+## The settings a level's own rules have changed (empty if none are on).
+func level_rule_keys() -> Array:
+	return _level_rule_originals.keys()
+
+
+## `value` as the type setting `key` has (a JSON number as an int for an int
+## setting), or null if it's no setting or the value doesn't fit it.
+static func typed_value(key: String, value: Variant) -> Variant:
+	if not DEFAULTS.has(key):
+		return null
+	var default: Variant = DEFAULTS[key]
+	if typeof(value) == typeof(default):
+		return value
+	if default is int and (value is float or value is bool):
+		return int(value)
+	if default is float and value is int:
+		return float(value)
+	return null
 
 
 func load_settings(path: String = SETTINGS_PATH) -> void:

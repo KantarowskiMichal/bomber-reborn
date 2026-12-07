@@ -70,6 +70,9 @@ var _stacked_bombs: Dictionary = {}  # Vector2i -> Array (of Bomb)
 
 ## Active power-ups indexed by their grid position.
 var powerups: Dictionary = {}  # Vector2i -> Powerup
+## Power-ups knocked away, in the air: the tile each will come down on (no
+## other is sent there meanwhile).
+var _flying_powerups: Dictionary = {}  # Vector2i -> Powerup
 
 ## Registered players for collision queries.
 var players: Array[Player] = []
@@ -154,6 +157,7 @@ func _process(delta: float) -> void:
 	_process_conveyors()
 	_process_special_floors()
 	_apply_cells_to_players()
+	_spread_curses()
 
 
 # =============================================================================
@@ -198,6 +202,7 @@ func build(level: LevelData) -> void:
 func register_player(player: Player) -> void:
 	if player not in players:
 		players.append(player)
+		player.died.connect(_drop_powerups_of)
 
 
 ## Size of the arena in pixels.
@@ -763,10 +768,17 @@ func launch_targets(from: Vector2i) -> Array[Vector2i]:
 	for x in width:
 		for y in height:
 			var cell := Vector2i(x, y)
-			if cell != from and can_place_bomb(cell) \
-					and not cell_has_flag(cell, LevelData.TileFlag.NO_DROP_TARGET):
+			if cell != from and is_lob_target(cell):
 				targets.append(cell)
 	return targets
+
+
+## Somewhere a lob can come down (a bomb shot from a launcher, a curse
+## knocked away): a tile players walk on and can put a bomb on - floor,
+## ice, goo, belts, arrows, teleporter pads, launchers - with nothing on it,
+## and not one nothing is aimed at (TileFlag.NO_DROP_TARGET: warp fields).
+func is_lob_target(cell: Vector2i) -> bool:
+	return can_place_bomb(cell) and not cell_has_flag(cell, LevelData.TileFlag.NO_DROP_TARGET)
 
 
 ## Host: a bomb dropped into the launcher at `pos` - off the grid, and shot
@@ -820,7 +832,7 @@ func on_bomb_lob_landed(bomb: Bomb, cell: Vector2i) -> void:
 		bomb.trigger_explosion()  # (never expected: nothing walls a tile in meanwhile)
 		return
 	if powerups.has(cell):
-		powerups[cell].force_destroy()  # it came down on a power-up
+		powerups[cell].force_destroy(false)  # it came down on a power-up
 	_put_bomb(cell, bomb)
 	# Came down in fire: the blast was already touching it in the air (when
 	# it couldn't go off), so it goes off now.
@@ -852,12 +864,200 @@ func spawn_powerup(pos: Vector2i, type: Powerup.Type) -> Powerup:
 func _add_powerup(pos: Vector2i, type: Powerup.Type) -> Powerup:
 	var powerup: Powerup = PowerupScene.instantiate()
 	powerup.setup(pos, type)
-	powerup.collected.connect(_on_powerup_removed.bind(pos))
-	powerup.destroyed.connect(_on_powerup_removed.bind(pos))
+	_watch_powerup(powerup)
 	add_child(powerup)
+	_put_powerup(pos, powerup)
+	return powerup
+
+
+## Follows a power-up wherever it lies (it can be knocked away and land
+## somewhere else - see knock_powerup).
+func _watch_powerup(powerup: Powerup) -> void:
+	powerup.collected.connect(func() -> void: _on_powerup_removed(powerup.grid_pos))
+	powerup.destroyed.connect(func() -> void: _on_powerup_removed(powerup.grid_pos))
+	powerup.blasted.connect(_on_powerup_blasted.bind(powerup))
+
+
+func _put_powerup(pos: Vector2i, powerup: Powerup) -> void:
 	powerups[pos] = powerup
 	grid[pos.x][pos.y] = CellType.POWERUP
+
+
+## Takes a power-up off the floor (it's being knocked away) - quietly: the
+## knock tells clients.
+func _lift_powerup(pos: Vector2i) -> void:
+	powerups.erase(pos)
+	if is_in_bounds(pos) and grid[pos.x][pos.y] == CellType.POWERUP:
+		grid[pos.x][pos.y] = floor_cell_type(pos)
+
+
+# =============================================================================
+# PUBLIC API - CURSES ON THE FLOOR (see GameSettings.curse_when_cursed / _blasted)
+# =============================================================================
+
+## Host: a player is on a power-up's tile. A curse and a cursed player: the
+## rules decide (GameSettings.curse_when_cursed) - leave it, knock it away,
+## stack it, or replace theirs (knocking the old one away, maybe).
+func _offer_powerup(player: Player, powerup: Powerup) -> void:
+	if not Powerup.is_curse(powerup.type) or not player.has_active_curse():
+		powerup.try_collect(player)
+		return
+	match GameSettings.curse_when_cursed:
+		GameSettings.CurseWhenCursed.STACK:
+			powerup.collect_curse(player, true)
+		GameSettings.CurseWhenCursed.REPLACE:
+			powerup.collect_curse(player, false)
+		GameSettings.CurseWhenCursed.KNOCK_AWAY:
+			knock_powerup(powerup)
+		GameSettings.CurseWhenCursed.REPLACE_KNOCK_OLD:
+			var old: Array = player.curses.keys()
+			powerup.collect_curse(player, false)
+			for curse_type: Player.CurseType in old:
+				throw_curse(Powerup.type_for_curse(curse_type), player.position)
+
+
+## An explosion hit a curse that isn't simply destroyed
+## (GameSettings.curse_when_blasted): unharmed, or knocked away (the host
+## decides - clients hear about it).
+func _on_powerup_blasted(powerup: Powerup) -> void:
+	if not authority or not is_instance_valid(powerup):
+		return
+	if GameSettings.curse_when_blasted == GameSettings.CurseWhenBlasted.KNOCK_AWAY:
+		knock_powerup(powerup)
+
+
+## Host: the power-up lying on the floor flies off in a high arc to a random
+## tile (see powerup_landing_spots). Stays put if there's nowhere to go
+## (returns false).
+func knock_powerup(powerup: Powerup) -> bool:
+	var target := _pick_landing_spot(powerup.grid_pos)
+	if target == NO_EXIT:
+		return false
+	var from_cell := powerup.grid_pos
+	if powerups.get(from_cell) == powerup:
+		_lift_powerup(from_cell)
+	report("powerup_knock", { "cell": from_cell, "from": powerup.position, "to": target, "type": powerup.type })
+	_fly_powerup(powerup, target)
+	return true
+
+
+## Host: a curse (power-up `type`) flies off from `from` (arena pixels - a
+## player knocking their old curse off, see _offer_powerup) to a random tile.
+func throw_curse(type: Powerup.Type, from: Vector2) -> void:
+	throw_powerup(type, from, _pick_landing_spot(Grid.world_to_grid(from)))
+
+
+## Host: a new power-up flies off from `from` (arena pixels) in a high arc
+## onto `target` (nothing if it's NO_EXIT) - and lies there.
+func throw_powerup(type: Powerup.Type, from: Vector2, target: Vector2i) -> void:
+	if target == NO_EXIT:
+		return
+	report("powerup_knock", { "cell": NO_EXIT, "from": from, "to": target, "type": type })
+	_fly_powerup(_new_flying_powerup(type, from), target)
+
+
+## How far from where a player died their power-ups land (tiles), with
+## GameSettings.DeathDrops.NEARBY - farther only if there's no room closer.
+const NEARBY_DROP_RADIUS := 2.5
+
+
+## Host: a player died (not left the round). Their power-ups, per
+## GameSettings.death_drops: go with them, or a share
+## (death_drop_percent, picked at random) flies off from where they died -
+## onto tiles around there, or anywhere in the arena.
+func _drop_powerups_of(player: Player) -> void:
+	if not authority or player.has_left or GameSettings.death_drops == GameSettings.DeathDrops.NONE:
+		return
+	var collected := player.collected_powerups()
+	var count := roundi(collected.size() * GameSettings.death_drop_percent / 100.0)
+	for i in count:
+		var type: Powerup.Type = collected.pop_at(rng.randi_range(0, collected.size() - 1))
+		var from := player.position
+		var target := _pick_landing_spot_near(Grid.world_to_grid(from)) \
+			if GameSettings.death_drops == GameSettings.DeathDrops.NEARBY \
+			else _pick_landing_spot(NO_EXIT)
+		if target == NO_EXIT:
+			return  # nowhere left to land
+		throw_powerup(type, from, target)
+
+
+## A random free tile near `cell` (within NEARBY_DROP_RADIUS - or the
+## nearest ones, if none is), NO_EXIT if there's none at all.
+func _pick_landing_spot_near(cell: Vector2i) -> Vector2i:
+	var spots := powerup_landing_spots(NO_EXIT)
+	if spots.is_empty():
+		return NO_EXIT
+	var near := spots.filter(func(spot: Vector2i) -> bool:
+		return Vector2(spot - cell).length() <= NEARBY_DROP_RADIUS)
+	if near.is_empty():
+		var nearest: float = spots.map(func(spot: Vector2i) -> float: return Vector2(spot - cell).length()).min()
+		near = spots.filter(func(spot: Vector2i) -> bool:
+			return is_equal_approx(Vector2(spot - cell).length(), nearest))
+	return near[rng.randi_range(0, near.size() - 1)]
+
+
+func _new_flying_powerup(type: Powerup.Type, from: Vector2) -> Powerup:
+	var powerup: Powerup = PowerupScene.instantiate()
+	powerup.setup(Grid.world_to_grid(from), type)
+	powerup.position = from
+	_watch_powerup(powerup)
+	add_child(powerup)
 	return powerup
+
+
+func _fly_powerup(powerup: Powerup, target: Vector2i) -> void:
+	_flying_powerups[target] = powerup
+	powerup.landed.connect(_on_powerup_landed.bind(powerup), CONNECT_ONE_SHOT)
+	powerup.fly_to(target)
+
+
+## A knocked-away power-up came down. On the host, if the tile can't take
+## it any more (a bomb, a block or another power-up got there - or it fell
+## away into the void), it's knocked on again (or lost); in fire, the
+## blast rules apply.
+func _on_powerup_landed(cell: Vector2i, powerup: Powerup) -> void:
+	if _flying_powerups.get(cell) == powerup:
+		_flying_powerups.erase(cell)
+	if not authority:
+		if powerups.has(cell):
+			powerup.queue_free()  # (the host sends it on - or says it's gone)
+		else:
+			_put_powerup(cell, powerup)
+		return
+	if is_hole(cell):
+		powerup.queue_free()
+		report("powerup_gone", { "cell": cell })
+		return
+	if powerups.has(cell) or not is_lob_target(cell):
+		if not knock_powerup(powerup):
+			powerup.queue_free()  # nowhere left to go
+			report("powerup_gone", { "cell": cell })
+		return
+	_put_powerup(cell, powerup)
+	if is_burning(cell):
+		powerup.force_destroy()
+
+
+## Every tile a knocked-away power-up can come down on (but `except`): where
+## a launcher's bomb could (is_lob_target), not already aimed at by another
+## curse in the air - and not in fire (it was just knocked out of one,
+## maybe). On a teleporter pad or launcher it just lies there: those only
+## send bombs and players on.
+func powerup_landing_spots(except: Vector2i) -> Array[Vector2i]:
+	var spots: Array[Vector2i] = []
+	for x in width:
+		for y in height:
+			var cell := Vector2i(x, y)
+			if cell != except and is_lob_target(cell) and not _flying_powerups.has(cell) \
+					and not is_burning(cell):
+				spots.append(cell)
+	return spots
+
+
+
+func _pick_landing_spot(except: Vector2i) -> Vector2i:
+	var spots := powerup_landing_spots(except)
+	return spots[rng.randi_range(0, spots.size() - 1)] if not spots.is_empty() else NO_EXIT
 
 
 # =============================================================================
@@ -1180,7 +1380,27 @@ func _apply_cells_to_players() -> void:
 			report("death", { "player": player.get_player_id(), "kind": "fire", "cell": player.grid_pos,
 				"wind": wind, "style": effect.style, "seed": effect.effect_seed })
 		elif powerups.has(player.grid_pos):
-			powerups[player.grid_pos].try_collect(player)
+			_offer_powerup(player, powerups[player.grid_pos])
+
+
+## Curses are catching (GameSettings.curses_spread): a cursed player
+## touching a player without a curse - their bodies overlapping - passes it
+## on, on a full timer of their own (Player.catch_curse). A player who has a
+## curse can't be infected. A newly cursed player can pass it on in the same
+## moment.
+func _spread_curses() -> void:
+	if not GameSettings.curses_spread:
+		return
+	var touching := GameSettings.player_hitbox_size
+	for carrier in players:
+		if not is_instance_valid(carrier) or not carrier.is_alive or not carrier.has_active_curse():
+			continue
+		for other in players:
+			if other == carrier or not is_instance_valid(other) or not other.is_alive \
+					or other.has_active_curse():
+				continue
+			if carrier.position.distance_to(other.position) < touching:
+				other.catch_curse(carrier)
 
 
 ## Host: a player breathed in poison mist too long (see Player).
@@ -1436,6 +1656,18 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			if is_instance_valid(powerup):
 				powerup.queue_free()
 			_on_powerup_removed(data["cell"])
+			# (or one still in the air here, that the host had come down there)
+			var flying: Powerup = _flying_powerups.get(data["cell"])
+			if is_instance_valid(flying):
+				_flying_powerups.erase(data["cell"])
+				flying.queue_free()
+		"powerup_knock":
+			var knocked: Powerup = powerups.get(data["cell"])
+			if is_instance_valid(knocked):
+				_lift_powerup(data["cell"])
+			else:
+				knocked = _new_flying_powerup(data["type"], data["from"])
+			_fly_powerup(knocked, data["to"])
 		"death":
 			_apply_death(data)
 		"corpse_hit":

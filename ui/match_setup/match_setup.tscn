@@ -110,6 +110,12 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Shuffle level order"
 
+[node name="LevelRulesCheck" type="CheckButton" parent="Margin/Layout/Columns/OptionsCard/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Some levels bring their own rules (marked in the list). Off: every level is played by the Match Settings."
+text = "Levels' own rules"
+
 [node name="MatchSettingsButton" type="Button" parent="Margin/Layout/Columns/OptionsCard/Content"]
 unique_name_in_owner = true
 layout_mode = 2

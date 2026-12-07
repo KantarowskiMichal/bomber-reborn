@@ -50,14 +50,19 @@ func _draw() -> void:
 	HudDrawing.bombs(self, Vector2(56 + BOMB_RADIUS, 47), count, player.get_bomb_reload_progress(),
 		player.player_color.lightened(0.2), BOMB_RADIUS, BOMB_SPACING)
 
-	# Curse, with seconds left.
+	# Curses, with seconds left - the newest on the right (several when they
+	# stack, see GameSettings.curse_when_cursed).
 	if alive and player.has_active_curse():
-		var time_left := player.get_curse_time_left()
-		var center := Vector2(size.x - CURSE_RADIUS - 10.0, size.y * 0.5 - 4.0)
-		HudDrawing.curse_badge(self, center, CURSE_RADIUS, player.active_curse,
-			time_left / maxf(GameSettings.curse_duration, 0.001))
-		draw_string(font, center + Vector2(-20, CURSE_RADIUS + 13), "%.0fs" % ceilf(time_left),
-			HORIZONTAL_ALIGNMENT_CENTER, 40, 12, HudDrawing.CURSE_COLOR)
+		var newest_first: Array = player.curses.keys()
+		newest_first.reverse()
+		for i in newest_first.size():
+			var curse_type: Player.CurseType = newest_first[i]
+			var time_left := player.get_curse_time_left(curse_type)
+			var center := Vector2(size.x - CURSE_RADIUS - 10.0 - i * (CURSE_RADIUS * 2.0 + 6.0), size.y * 0.5 - 4.0)
+			HudDrawing.curse_badge(self, center, CURSE_RADIUS, curse_type,
+				minf(time_left / maxf(GameSettings.curse_duration, 0.001), 1.0))
+			draw_string(font, center + Vector2(-20, CURSE_RADIUS + 13), "%.0fs" % ceilf(time_left),
+				HORIZONTAL_ALIGNMENT_CENTER, 40, 12, HudDrawing.CURSE_COLOR)
 
 	# Step cooldown along the bottom edge.
 	if alive and GameSettings.movement_mode == GameSettings.MovementMode.SNAP:

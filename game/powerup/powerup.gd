@@ -3,7 +3,9 @@ extends Area2D
 ## A collectible item dropped by destroyed soft blocks.
 ##
 ## Positive power-ups make the player stronger; curses (spiky red badge) have a
-## temporary bad effect. A player can only carry one curse at a time.
+## temporary bad effect. What a curse does when a cursed player touches it,
+## or an explosion hits it, is up to the match rules (see the Arena) - it
+## can be knocked away: it flies in a high arc to another tile (fly_to).
 ## Power-ups are immune to explosions for a moment after spawning, so the
 ## explosion that revealed them doesn't burn them immediately.
 
@@ -11,6 +13,11 @@ extends Area2D
 signal collected
 ## Emitted when an explosion burns this.
 signal destroyed
+## An explosion hit this curse, and the rules say it isn't simply destroyed
+## (GameSettings.curse_when_blasted) - the Arena decides what happens.
+signal blasted
+## Knocked away: it came down on `cell` (see fly_to).
+signal landed(cell: Vector2i)
 
 enum Type {
 	EXTRA_BOMB,   ## +1 max bombs
@@ -26,6 +33,12 @@ enum Type {
 const LOG_TAG := "Powerup"
 ## Seconds after spawning during which explosions can't destroy it.
 const IMMUNITY_TIME := 0.6
+## Knocked away: seconds in the air (plus a little per pixel), and how high
+## its arc goes (plus a little per pixel).
+const FLY_TIME := 0.45
+const FLY_TIME_PER_PX := 0.0012
+const FLY_HEIGHT := 70.0
+const FLY_HEIGHT_PER_PX := 0.15
 
 ## Drop table: chance of each type when a power-up drops. Order matters for
 ## roll_type(); the weights add up to 1.0.
@@ -67,6 +80,8 @@ var type: Type = Type.EXTRA_BOMB
 var _is_immune := true
 var _is_collected := false
 var _is_destroyed := false
+var _is_flying := false
+var _bob: Tween
 
 @onready var _visual: Node2D = %Visual
 @onready var _badge: Sprite2D = %Badge
@@ -97,6 +112,11 @@ static func is_curse(powerup_type: Type) -> bool:
 	return _CURSES.has(powerup_type)
 
 
+## The curse power-up of a player's curse.
+static func type_for_curse(curse_type: Player.CurseType) -> Type:
+	return _CURSES.find_key(curse_type)
+
+
 func setup(pos: Vector2i, powerup_type: Type = Type.EXTRA_BOMB) -> void:
 	grid_pos = pos
 	type = powerup_type
@@ -115,16 +135,21 @@ func get_type_name() -> String:
 	return INFO[type]["name"]
 
 
-## Destroyed by an explosion touching it (ignored while immune).
+## Destroyed by an explosion touching it (ignored while immune or flying).
 func destroy() -> void:
 	if _is_immune:
 		return
 	force_destroy()
 
 
-## Destroyed regardless of immunity (an explosion spreading through this tile).
-func force_destroy() -> void:
-	if _is_destroyed or _is_collected:
+## Destroyed regardless of immunity (an explosion spreading through this
+## tile) - a curse only if the rules say so (else `blasted`). by_blast
+## false: whatever the rules (a bomb came down on it).
+func force_destroy(by_blast := true) -> void:
+	if _is_destroyed or _is_collected or _is_flying:
+		return
+	if by_blast and is_curse(type) and GameSettings.curse_when_blasted != GameSettings.CurseWhenBlasted.DESTROY:
+		blasted.emit()
 		return
 	_is_destroyed = true
 	Audio.play(&"powerup_burn")
@@ -147,6 +172,60 @@ func try_collect(player: Player) -> bool:
 	collected.emit()
 	queue_free()
 	return true
+
+
+## A cursed player takes this curse anyway (the rules said so - see
+## GameSettings.curse_when_cursed): on top of theirs (stack), or instead.
+func collect_curse(player: Player, stack: bool) -> void:
+	if _is_collected or _is_destroyed or _is_flying:
+		return
+	_is_collected = true
+	if stack:
+		player.add_curse(_CURSES[type])
+	else:
+		player.apply_curse(_CURSES[type])
+	Audio.play(pickup_sound(type))
+	Log.info(LOG_TAG, "%s collected by Player %d" % [get_type_name(), player.get_player_id()])
+	collected.emit()
+	queue_free()
+
+
+func is_flying() -> bool:
+	return _is_flying
+
+
+## Knocked away: flies in a high arc - like a bomb shot from a launcher -
+## from where it is to `cell`, then `landed`. Up there nothing can take or
+## burn it; landed, it's immune for a moment again.
+func fly_to(cell: Vector2i) -> void:
+	_is_flying = true
+	if _bob:
+		_bob.kill()
+	var target := Grid.grid_to_world(cell)
+	var distance := position.distance_to(target)
+	var duration := FLY_TIME + distance * FLY_TIME_PER_PX
+	var height := FLY_HEIGHT + distance * FLY_HEIGHT_PER_PX
+	var ground_z := z_index
+	z_index = 20  # above everything on the ground
+	var tween := create_tween()
+	tween.tween_property(self, "position", target, duration)
+	# Up and down along the way (seen from above: bigger at the top), spinning.
+	tween.parallel().tween_method(func(t: float) -> void:
+		var arc := sin(t * PI)
+		_visual.position.y = -arc * height
+		_visual.scale = Vector2.ONE * (1.0 + arc * 0.5)
+		_visual.rotation = t * TAU, 0.0, 1.0, duration)
+	tween.tween_callback(func() -> void:
+		_visual.position.y = 0.0
+		_visual.scale = Vector2.ONE
+		_visual.rotation = 0.0
+		z_index = ground_z
+		_is_flying = false
+		grid_pos = cell
+		_is_immune = true
+		get_tree().create_timer(IMMUNITY_TIME, false).timeout.connect(func() -> void: _is_immune = false)
+		_start_bob()
+		landed.emit(cell))
 
 
 func apply_effect(player: Player) -> void:
@@ -182,7 +261,7 @@ func _update_visuals() -> void:
 
 ## Floats gently up and down so power-ups stand out from the floor.
 func _start_bob() -> void:
-	var tween := create_tween().set_loops().set_trans(Tween.TRANS_SINE)
-	tween.tween_property(_visual, "position:y", -3.0, 0.6)
-	tween.tween_property(_visual, "position:y", 1.0, 0.6)
+	_bob = create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	_bob.tween_property(_visual, "position:y", -3.0, 0.6)
+	_bob.tween_property(_visual, "position:y", 1.0, 0.6)
 

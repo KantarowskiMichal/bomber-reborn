@@ -90,8 +90,8 @@ func make_snapshot() -> Dictionary:
 	var players := {}
 	for player in game.players:
 		players[player.get_player_id()] = [
-			player.position, player.grid_pos, player.facing_direction, player.active_curse,
-			player.max_bombs, player.bomb_range, player._bomb_reloads, player._curse_timer,
+			player.position, player.grid_pos, player.facing_direction, player.curses,
+			player.max_bombs, player.bomb_range, player._bomb_reloads, 0.0,  # (was the curse's time)
 			player._move_timer, player._last_move_cooldown, player.has_kick, player.has_throw,
 			player.poison, player.speed_boost_time,
 		]
@@ -176,11 +176,10 @@ func on_snapshot(data: Dictionary) -> void:
 		player.target_position = state[0]
 		player.grid_pos = state[1]
 		player.facing_direction = state[2]
-		player.active_curse = state[3]
+		player.curses = (state[3] as Dictionary).duplicate()
 		player.max_bombs = state[4]
 		player.bomb_range = state[5]
 		player._bomb_reloads.assign(state[6])
-		player._curse_timer = state[7]
 		player._move_timer = state[8]
 		player._last_move_cooldown = state[9]
 		player.has_kick = state[10]

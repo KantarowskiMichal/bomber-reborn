@@ -91,6 +91,13 @@ static func player_capacity(path: String) -> int:
 	return spawns if spawns > 0 else Lobby.MAX_PLAYERS
 
 
+## The level's own match rules (LevelData.settings) - empty if it has none
+## (or can't be read).
+static func level_rules(path: String) -> Dictionary:
+	var level := LevelData.load_file(path)
+	return level.settings if level else {}
+
+
 static func is_user_level(path: String) -> bool:
 	return path.begins_with("user://")
 

@@ -109,6 +109,10 @@ func _ready() -> void:
 		# Scores follow the players, whoever left the party since last round.
 		MatchState.use_roster(party.map(func(slot: Dictionary) -> int: return slot["model"]))
 	_level = LevelData.from_dict(round_data["level"]) if is_client() else _create_level()
+	# The level's own rules, if it has some, for this round (a client gets
+	# the host's rules, these included, with the round).
+	if not is_client() and not test_mode:
+		GameSettings.apply_level_rules(_level.settings if _plays_by_level_rules() else {})
 	_arena.build(_level)
 	if test_mode:
 		TestLevel.spawn_powerups(_arena)
@@ -323,6 +327,17 @@ static func _apply_host_match_state(data: Dictionary) -> void:
 	MatchState.current_index = data["index"]
 	MatchState.scores = data["scores"]
 	MatchState.wins_needed = data["wins_needed"]
+
+
+## Whether the level's own rules (LevelData.settings) are played by: in a
+## match if the match setup says so; always in the editor's playtest.
+func _plays_by_level_rules() -> bool:
+	return GameSettings.match_level_rules if MatchState.active else true
+
+
+func _exit_tree() -> void:
+	if not is_client():
+		GameSettings.clear_level_rules()  # the next round applies its own level's
 
 
 func _create_level() -> LevelData:

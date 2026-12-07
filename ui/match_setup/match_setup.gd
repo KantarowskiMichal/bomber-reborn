@@ -8,9 +8,21 @@ extends Control
 ## and each group's box tick or untick everything under them, and show
 ## whether all of it is ticked. The picks, the win target and the order are
 ## remembered (GameSettings.match_*) for next time.
+##
+## Levels that bring their own rules (LevelData.settings - gimmick levels)
+## are marked, with their rules in the tooltip. "Levels' own rules" off
+## plays every level by the Match Settings instead.
+
+## Marks a level with its own rules in the list.
+const RULES_MARK := "  ★ own rules"
+const RULES_MARK_OFF := "  ☆ own rules (off)"
 
 ## Level path -> its CheckBox.
 var _checks: Dictionary = {}
+## Level path -> its own rules, for the levels that have some.
+var _level_rules: Dictionary = {}
+## Level path -> its name (without the mark).
+var _names: Dictionary = {}
 ## Group box -> the paths under it.
 var _groups: Dictionary = {}
 var _all_check: CheckBox
@@ -19,6 +31,7 @@ var _hidden_count := 0
 
 @onready var _level_list: VBoxContainer = %LevelList
 @onready var _shuffle_check: CheckButton = %ShuffleCheck
+@onready var _level_rules_check: CheckButton = %LevelRulesCheck
 @onready var _wins_spin: SpinBox = %WinsSpin
 @onready var _summary: Label = %Summary
 @onready var _players: Label = %Players
@@ -30,6 +43,7 @@ var _hidden_count := 0
 func _ready() -> void:
 	_wins_spin.value = GameSettings.match_wins
 	_shuffle_check.button_pressed = GameSettings.match_shuffle
+	_level_rules_check.button_pressed = GameSettings.match_level_rules
 
 	_all_check = _make_box("All levels", true)
 	_all_check.toggled.connect(func(on: bool) -> void: _set_checked(_checks.keys(), on))
@@ -47,6 +61,7 @@ func _ready() -> void:
 
 	_wins_spin.value_changed.connect(func(_value: float) -> void: _refresh())
 	_shuffle_check.toggled.connect(func(_on: bool) -> void: _refresh())
+	_level_rules_check.toggled.connect(func(_on: bool) -> void: _refresh())
 	_start_button.pressed.connect(_on_start_pressed)
 	_back_button.pressed.connect(_go_back)
 	_match_settings_button.pressed.connect(_on_match_settings_pressed)
@@ -114,6 +129,14 @@ func _add_level_group(title: String, entries: Array) -> void:
 	var paths: Array[String] = []
 	for entry: Dictionary in entries:
 		var check := _make_box(entry["name"], false)
+		_names[entry["path"]] = entry["name"]
+		var rules := LevelLibrary.level_rules(entry["path"])
+		if not rules.is_empty():
+			_level_rules[entry["path"]] = rules
+			var lines: Array[String] = ["This level brings its own rules:"]
+			for key: String in rules:
+				lines.append("  " + SettingsCatalog.describe(key, rules[key]))
+			check.tooltip_text = "\n".join(lines)
 		check.toggled.connect(func(_on: bool) -> void: _refresh())
 		list.add_child(check)
 		_checks[entry["path"]] = check
@@ -155,6 +178,10 @@ func _refresh() -> void:
 			func(path: String) -> bool: return _checks[path].button_pressed))
 	var selected := get_selected_paths()
 	_all_check.set_pressed_no_signal(selected.size() == _checks.size())
+	var own_rules := _level_rules_check.button_pressed
+	for path: String in _level_rules:
+		_checks[path].text = _names[path] + (RULES_MARK if own_rules else RULES_MARK_OFF)
+	_level_rules_check.disabled = _level_rules.is_empty()
 
 	var wins := int(_wins_spin.value)
 	var order := "shuffled" if _shuffle_check.button_pressed else "in order"
@@ -162,6 +189,11 @@ func _refresh() -> void:
 		wins, "" if wins == 1 else "s",
 		"1 level" if selected.size() == 1 else "%d levels" % selected.size(), order,
 		"give each drawn player a point" if GameSettings.draw_awards_points else "give no points"]
+	var with_rules := selected.filter(func(path: String) -> bool: return _level_rules.has(path)).size()
+	if with_rules > 0:
+		var counted := "1 level brings" if with_rules == 1 else "%d levels bring" % with_rules
+		_summary.text += " %s its own rules%s." % [counted,
+			"" if own_rules else " - off: all played by the Match Settings"]
 
 	var names: Array[String] = []
 	for i in Lobby.player_count():
@@ -188,6 +220,7 @@ func _remember() -> void:
 	GameSettings.match_levels = get_selected_paths()
 	GameSettings.match_wins = int(_wins_spin.value)
 	GameSettings.match_shuffle = _shuffle_check.button_pressed
+	GameSettings.match_level_rules = _level_rules_check.button_pressed
 	GameSettings.save_settings()
 
 
@@ -196,6 +229,7 @@ func _on_match_settings_pressed() -> void:
 	_remember()
 	SceneRouter.goto_match_settings(SceneRouter.MATCH_SETUP, {
 		"paths": get_selected_paths(), "wins": int(_wins_spin.value), "shuffle": _shuffle_check.button_pressed,
+		"level_rules": _level_rules_check.button_pressed,
 	})
 
 
@@ -204,6 +238,7 @@ func _restore_draft(draft: Dictionary) -> void:
 		return
 	_wins_spin.value = draft["wins"]
 	_shuffle_check.button_pressed = draft["shuffle"]
+	_level_rules_check.button_pressed = draft.get("level_rules", true)
 	for path: String in _checks:
 		_checks[path].set_pressed_no_signal(path in draft["paths"])
 
