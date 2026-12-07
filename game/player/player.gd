@@ -28,8 +28,6 @@ signal died(player: Player)
 ## Types of curses (negative power-ups).
 enum CurseType { NONE, SPEED, INVERT, BOMBS }
 
-## Bombs curse: seconds between automatic bomb drops.
-const CURSE_BOMBS_INTERVAL := 0.05
 ## Sliding on ice is this much faster (cooldown multiplier).
 const ICE_SLIDE_MULTIPLIER := 0.5
 ## FREE mode: how quickly velocity follows input on ice (per second).
@@ -135,6 +133,11 @@ var _passable_bombs: Array[Bomb] = []
 ## Bombs on the ground as last seen, and how many times each had teleported
 ## (see _update_passable_bombs).
 var _seen_bombs: Dictionary = {}  # Bomb -> int
+## FREE mode: bombs overlapping the player that didn't appear on them - one
+## that slid up next to them, stopping in the middle of its tile with part
+## of them on it. Moving towards one kicks it; moving away or along it is
+## free - it neither blocks nor pushes. Once clear of it, it's solid again.
+var _overlapping_bombs: Array[Bomb] = []
 
 var is_sliding := false
 var _slide_direction := Vector2i.ZERO
@@ -294,6 +297,7 @@ func spawn_at(cell: Vector2i) -> void:
 	velocity = Vector2.ZERO
 	_passable_bombs.clear()
 	_seen_bombs.clear()
+	_overlapping_bombs.clear()
 	_has_pending_step = false
 	if _cell_marker:
 		_cell_marker.show_cell(cell)
@@ -481,15 +485,18 @@ func use_bomb_action() -> void:
 	if has_throw and arena.has_bomb_at(grid_pos):
 		arena.throw_bomb(grid_pos, facing_direction)
 		return
+	if has_curse(CurseType.BOMBS):
+		return  # the curse drops our bombs - we can't (see _handle_curse_effects)
 	_try_place_bomb()
 
 
-## Drops a new bomb on our tile if we have one available and the tile is free.
-func _try_place_bomb() -> void:
-	if not arena or current_bombs >= max_bombs:
-		return
-	if arena.can_place_bomb(grid_pos):
-		bomb_placed.emit(grid_pos)
+## Drops a new bomb on our tile if we have one available and the tile is
+## free. True if one was dropped.
+func _try_place_bomb() -> bool:
+	if not arena or current_bombs >= max_bombs or not arena.can_place_bomb(grid_pos):
+		return false
+	bomb_placed.emit(grid_pos)  # (the Game puts it there now)
+	return arena.has_bomb_at(grid_pos)
 
 
 ## Movement speed in tiles per second: base speed plus SPEED power-ups, or
@@ -918,9 +925,11 @@ func _overlaps_rect(center: Vector2, rect: Rect2, margin := 0.0) -> bool:
 ## (thrown, lobbed, from the sky) or teleported onto them - is passable
 ## until the player is clear of it. Only appearing counts: a bomb that's
 ## already lying there and ends up overlapping the player any other way -
-## sliding back into them after being stopped, or the player pushed into it
-## (off a wall corner, at speed) - stays solid, and pushes them out instead.
-## Bombs the player has fully left become solid.
+## sliding up next to them (it stops in the middle of its tile, which part
+## of them may be on), or the player pushed into it (off a wall corner, at
+## speed) - is tracked instead (_overlapping_bombs): moving towards it kicks
+## it, moving away or along it is free (see _collide_with_bombs). Bombs the
+## player has fully left become solid.
 func _update_passable_bombs() -> void:
 	var still_passable: Array[Bomb] = []
 	# Untyped loop variable: the list can hold bombs that have exploded since
@@ -938,15 +947,17 @@ func _update_passable_bombs() -> void:
 		if appeared and bomb not in _passable_bombs and _overlaps_rect(position, bomb.get_hitbox_rect(), 0.5):
 			_passable_bombs.append(bomb)
 	_seen_bombs = seen
+	var overlapping: Array[Bomb] = []
+	for bomb: Bomb in arena.ground_bombs():
+		if bomb not in _passable_bombs and _overlaps_rect(position, bomb.get_hitbox_rect(), 0.5):
+			overlapping.append(bomb)
+	_overlapping_bombs = overlapping
 
 
-## Moving freely: true if part of our body is in `cell` (another one than
-## grid_pos, where our middle is) - by more than a pixel.
-func reaches_into(cell: Vector2i) -> bool:
-	if GameSettings.movement_mode != GameSettings.MovementMode.FREE or cell == grid_pos:
-		return false
-	var rect := Rect2(Grid.grid_to_world_corner(cell), Vector2.ONE * Grid.TILE_SIZE)
-	return _overlaps_rect(position, rect, 1.0)
+## True if our body overlaps `rect` (arena pixels) - just touching doesn't count.
+func overlaps_rect(rect: Rect2) -> bool:
+	return _overlaps_rect(position, rect, 0.5)
+
 
 
 func _has_passable_bomb_at(cell: Vector2i) -> bool:
@@ -959,11 +970,22 @@ func _has_passable_bomb_at(cell: Vector2i) -> bool:
 ## player hit it from, not from the input or velocity. Kickable and sliding bombs don't round the
 ## player around their corners (that would jerk the player sideways);
 ## other bombs do.
+## A bomb we're already overlapping (_overlapping_bombs - motion is along
+## one axis): moving towards it kicks it (and doesn't take us further in);
+## without kick, or with nowhere for it to go, we just don't get further in.
+## Moving away from it or along it is free.
 func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 	var r := _hitbox_radius()
 	var result := new_pos
 	for bomb: Bomb in arena.ground_bombs():
 		if bomb in _passable_bombs:
+			continue
+		if bomb in _overlapping_bombs:
+			var toward := to_cardinal(bomb.position - position)
+			if Vector2(toward).dot(motion) > 0.0:
+				if _can_kick(bomb, toward):
+					arena.kick_bomb(bomb.grid_pos, toward)
+				result = position  # this step along this axis is off
 			continue
 		var rect := bomb.get_hitbox_rect()
 		if not _overlaps_rect(result, rect):
@@ -1057,15 +1079,22 @@ func _tick_curse(delta: float) -> void:
 				_curse_bomb_timer = 0.0
 
 
-## Bombs curse: drop a bomb automatically every CURSE_BOMBS_INTERVAL. Only
-## drops - it never deflects or throws, or it would keep bouncing our bombs.
+## Bombs curse: drop a bomb automatically every
+## GameSettings.curse_bombs_interval. When one's due but there's no bomb to
+## drop (all out, or the tile isn't free), it's dropped the moment there is
+## - then the wait starts again. With GameSettings.curse_bombs_thrown and
+## the throw ability, each is thrown at once the way we face. It never
+## deflects a bomb flying over us, or it would keep bouncing our bombs. (The
+## player can't drop bombs themselves meanwhile - see use_bomb_action.)
 func _handle_curse_effects(delta: float) -> void:
 	if not has_curse(CurseType.BOMBS):
 		return
-	_curse_bomb_timer -= delta
-	if _curse_bomb_timer <= 0:
-		_curse_bomb_timer = CURSE_BOMBS_INTERVAL
-		_try_place_bomb()
+	_curse_bomb_timer = maxf(_curse_bomb_timer - delta, 0.0)
+	if _curse_bomb_timer > 0.0 or not _try_place_bomb():
+		return  # not due yet - or due, waiting for a bomb to drop
+	_curse_bomb_timer = GameSettings.curse_bombs_interval
+	if GameSettings.curse_bombs_thrown and has_throw and facing_direction != Vector2i.ZERO:
+		arena.throw_bomb(grid_pos, facing_direction)
 
 
 # =============================================================================

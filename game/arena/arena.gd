@@ -1242,7 +1242,7 @@ func _on_soft_block_destroyed(pos: Vector2i) -> void:
 	Audio.play(&"block_break")
 	report("block", { "cell": pos })
 	if authority and not is_hole(pos) and rng.randf() < GameSettings.powerup_drop_chance:
-		spawn_powerup(pos, Powerup.roll_type(rng.randf()))
+		spawn_powerup(pos, Powerup.roll_type(rng.randf(), GameSettings.curse_drop_chance / 100.0))
 
 
 ## A power-up was collected or destroyed: clean up tracking.
@@ -1511,11 +1511,12 @@ func _drop_bomb_into_hole(bomb: Bomb, hole: Vector2i) -> void:
 	bomb.queue_free()
 
 
-## True if a living player is in the cell - or, moving freely, has any of
-## their body in it (a bomb sliding in would run into them).
+## True if a living player is in the cell (it's their grid_pos). Moving
+## freely, a bomb sliding into a cell next to one can end up overlapping
+## part of them - see Player._update_passable_bombs for what happens then.
 func _has_player_at(pos: Vector2i) -> bool:
 	for player in players:
-		if player.is_alive and (player.grid_pos == pos or player.reaches_into(pos)):
+		if player.is_alive and player.grid_pos == pos:
 			return true
 	return false
 

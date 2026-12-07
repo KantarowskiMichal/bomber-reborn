@@ -73,6 +73,8 @@ const DEFAULTS := {
 	"conveyor_move_interval": 0.3,
 	"curse_duration": 10.0,
 	"curses_spread": true,
+	"curse_bombs_thrown": false,
+	"curse_bombs_interval": 0.05,
 	"curse_when_cursed": CurseWhenCursed.IGNORE,
 	"curse_when_blasted": CurseWhenBlasted.DESTROY,
 	"death_drops": DeathDrops.NONE,
@@ -131,6 +133,7 @@ const DEFAULTS := {
 	"void_speedup": 3.0,
 	# Arena generation
 	"powerup_drop_chance": 0.3,
+	"curse_drop_chance": 25,
 	# Player starting stats (classic rules: one bomb, short fire, no abilities)
 	"starting_max_bombs": 1,
 	"starting_bomb_range": 1,
@@ -198,6 +201,12 @@ var curse_duration: float = DEFAULTS.curse_duration
 ## Curses are catching: a cursed player passes their curse on to anyone
 ## without one they touch (see Arena._spread_curses).
 var curses_spread: bool = DEFAULTS.curses_spread
+## The bombs curse throws each bomb it drops at once, the way the player
+## faces - if they have the throw ability (see Player._handle_curse_effects).
+var curse_bombs_thrown: bool = DEFAULTS.curse_bombs_thrown
+## Seconds between the bombs curse's drops (one is due once it's up - it's
+## dropped as soon as there's a bomb to drop).
+var curse_bombs_interval: float = DEFAULTS.curse_bombs_interval
 ## What a cursed player touching another curse does (see Arena._offer_powerup).
 var curse_when_cursed: CurseWhenCursed = DEFAULTS.curse_when_cursed
 ## What an explosion does to a curse lying on the floor (see Arena._on_powerup_blasted).
@@ -254,6 +263,9 @@ var draw_window: float = DEFAULTS.draw_window
 var draw_awards_points: bool = DEFAULTS.draw_awards_points
 
 var powerup_drop_chance: float = DEFAULTS.powerup_drop_chance
+## Of what crates drop, the share that's curses (percent) - the rest are
+## power-ups (see Powerup.roll_type).
+var curse_drop_chance: int = DEFAULTS.curse_drop_chance
 
 var starting_max_bombs: int = DEFAULTS.starting_max_bombs
 var starting_bomb_range: int = DEFAULTS.starting_bomb_range

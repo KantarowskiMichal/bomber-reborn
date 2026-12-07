@@ -40,8 +40,11 @@ const FLY_TIME_PER_PX := 0.0012
 const FLY_HEIGHT := 70.0
 const FLY_HEIGHT_PER_PX := 0.15
 
-## Drop table: chance of each type when a power-up drops. Order matters for
-## roll_type(); the weights add up to 1.0.
+## Drop table: chance of each type when a power-up drops - with the
+## default share of curses (GameSettings.curse_drop_chance, 25%: the curses'
+## weights add up to that). Changing the share scales the power-ups' and the
+## curses' weights; within each group they keep these proportions. Order
+## matters for roll_type(); the weights add up to 1.0.
 const DROP_WEIGHTS: Array[Dictionary] = [
 	{ "type": Type.EXTRA_BOMB, "weight": 0.20 },
 	{ "type": Type.FIRE_RANGE, "weight": 0.20 },
@@ -98,14 +101,30 @@ func _ready() -> void:
 # PUBLIC API
 # =============================================================================
 
-## Picks a type from DROP_WEIGHTS. roll is a random number in [0, 1).
-static func roll_type(roll: float) -> Type:
+## Picks a type from DROP_WEIGHTS. roll is a random number in [0, 1);
+## curse_chance (0-1) is the share of drops that are curses - the rest are
+## power-ups (see DROP_WEIGHTS). The default reproduces the table as it is.
+static func roll_type(roll: float, curse_chance := 0.25) -> Type:
+	var curses := DROP_WEIGHTS.filter(func(entry: Dictionary) -> bool: return is_curse(entry["type"]))
+	var powers := DROP_WEIGHTS.filter(func(entry: Dictionary) -> bool: return not is_curse(entry["type"]))
+	curse_chance = clampf(curse_chance, 0.0, 1.0)
+	if curse_chance <= 0.0 or (roll < 1.0 - curse_chance and curse_chance < 1.0):
+		return _pick(powers, roll / (1.0 - curse_chance))
+	return _pick(curses, (roll - (1.0 - curse_chance)) / curse_chance)
+
+
+## A type from `entries` (DROP_WEIGHTS entries), by their weights relative
+## to each other. roll is in [0, 1).
+static func _pick(entries: Array, roll: float) -> Type:
+	var total := 0.0
+	for entry: Dictionary in entries:
+		total += entry["weight"]
 	var cumulative := 0.0
-	for entry in DROP_WEIGHTS:
-		cumulative += entry["weight"]
+	for entry: Dictionary in entries:
+		cumulative += entry["weight"] / total
 		if roll < cumulative:
 			return entry["type"]
-	return DROP_WEIGHTS[-1]["type"]
+	return entries[-1]["type"]
 
 
 static func is_curse(powerup_type: Type) -> bool:

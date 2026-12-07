@@ -128,6 +128,7 @@ const MENUS := {
 		{ "tab": "Power-ups", "sections": [
 			{ "title": "Power-ups", "items": [
 				{ "key": "powerup_drop_chance", "label": "Power-up drop chance", "min": 0.0, "max": 1.0, "step": 0.05 },
+				{ "key": "curse_drop_chance", "label": "Of what crates drop, curses (%)", "min": 0, "max": 100, "step": 5 },
 				{ "key": "speed_powerup_bonus", "label": "Speed power-up bonus (tiles/s)", "min": 0.25, "max": 5.0, "step": 0.25, "advanced": true },
 			]},
 			{ "title": "When a player dies", "items": [
@@ -138,6 +139,8 @@ const MENUS := {
 			{ "title": "Curses", "items": [
 				{ "key": "curse_duration", "label": "Curse duration (s)", "min": 2.0, "max": 30.0, "step": 1.0 },
 				{ "key": "curses_spread", "label": "Curses spread to players they touch" },
+				{ "key": "curse_bombs_interval", "label": "Bombs curse drops a bomb every (s)", "min": 0.05, "max": 5.0, "step": 0.05 },
+				{ "key": "curse_bombs_thrown", "label": "Bombs curse throws each bomb as soon as it's dropped (with throw)" },
 				{ "key": "curse_when_cursed", "label": "Already cursed, touching another curse",
 					"options": ["Stack: both curses at once", "Leave it there", "Replace the old curse",
 						"Knock it away", "Replace - the old one is knocked away"] },

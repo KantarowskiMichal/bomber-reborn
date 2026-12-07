@@ -38,6 +38,43 @@ func test_roll_type_follows_drop_table() -> void:
 		assert_eq(Powerup.roll_type(roll), expected[roll], "roll %s" % roll)
 
 
+func test_the_curse_share_decides_curses_vs_power_ups() -> void:
+	var curses_at := func(chance: float) -> int:
+		var count := 0
+		for i in 1000:
+			if Powerup.is_curse(Powerup.roll_type((i + 0.5) / 1000.0, chance)):
+				count += 1
+		return count
+	assert_eq(curses_at.call(0.25), 250, "the default: as the table")
+	assert_eq(curses_at.call(0.0), 0, "never a curse")
+	assert_eq(curses_at.call(1.0), 1000, "always a curse")
+	assert_eq(curses_at.call(0.6), 600)
+
+
+func test_each_group_keeps_its_proportions() -> void:
+	# All curses: speed 10, invert 8, bombs 7 of 25.
+	assert_eq(Powerup.roll_type(0.0, 1.0), Powerup.Type.CURSE_SPEED)
+	assert_eq(Powerup.roll_type(0.39, 1.0), Powerup.Type.CURSE_SPEED)
+	assert_eq(Powerup.roll_type(0.41, 1.0), Powerup.Type.CURSE_INVERT)
+	assert_eq(Powerup.roll_type(0.73, 1.0), Powerup.Type.CURSE_BOMBS)
+	# No curses: extra bomb 20, fire 20, speed 15, throw 10, kick 10 of 75.
+	assert_eq(Powerup.roll_type(0.26, 0.0), Powerup.Type.EXTRA_BOMB)
+	assert_eq(Powerup.roll_type(0.27, 0.0), Powerup.Type.FIRE_RANGE)
+	assert_eq(Powerup.roll_type(0.9999, 0.0), Powerup.Type.KICK)
+
+
+func test_crates_drop_by_the_setting() -> void:
+	GameSettings.curse_drop_chance = 100
+	GameSettings.powerup_drop_chance = 1.0
+	var arena: Arena = add_temp(preload("res://game/arena/arena.tscn").instantiate())
+	arena.build(TestCase.level_from_rows(["#####", "#sss#", "#####"]))
+	for x in range(1, 4):
+		arena._on_soft_block_destroyed(Vector2i(x, 1))
+	assert_eq(arena.powerups.size(), 3)
+	for powerup: Powerup in arena.powerups.values():
+		assert_true(Powerup.is_curse(powerup.type), "only curses at 100%")
+
+
 func test_every_type_has_display_info() -> void:
 	for type in Powerup.Type.values():
 		assert_true(Powerup.INFO.has(type), Powerup.Type.keys()[type])
