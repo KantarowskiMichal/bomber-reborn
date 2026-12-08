@@ -12,6 +12,26 @@ extends Node2D
 ## - VOID: a bomb with a face (VoidBouncer) hops round the arena; every tile
 ##   it lands on falls into the void, faster and faster (void_interval,
 ##   void_speedup).
+## - SNAIL: a snail (Snail) appears on the arena's edge, as far from
+##   everyone as it can, and slides after the nearest player - over
+##   anything - faster all the time (snail_speed, snail_acceleration). It
+##   eats whoever it touches.
+## - TAG: one player, picked at random, is free; everyone else is tagged. A
+##   tagged player touching the free one passes their tag on (and is free
+##   now - they can't be tagged back for tag_back_delay). After tag_time
+##   everyone tagged dies. If the free player dies first, someone tagged is
+##   picked to be free instead. (Killing everyone else first wins too.)
+## - FOG: poison mist fills the arena a tile at a time (fog_interval),
+##   roughly from the outside in - tiles nearer the edge, and next to the
+##   fog, more likely next (fog_variability: how loosely). It takes over any
+##   other mist.
+## - LASER: a beam from the sky (LaserBeam) appears in the middle of the
+##   arena (after a warning, laser_warning_time) and sweeps round, faster
+##   and faster (laser_speed, laser_acceleration). Whoever it touches dies.
+##   Another one comes every laser_spawn_interval (0: just the one).
+##
+## Ghosts (Player.BlessingType.GHOST) are safe from the snail and the
+## lasers - but not from the end of tag.
 ##
 ## A child of the Arena. The host decides everything; on a client it only
 ## counts down for the HUD and shows what the host says (apply_event). Stops
@@ -20,22 +40,33 @@ extends Node2D
 ## Started: the Game shows it, and (online) tells the clients.
 signal started(scenario: Scenario)
 
-enum Scenario { BOMBS, MISSILES, VOID }
+enum Scenario { BOMBS, MISSILES, VOID, SNAIL, TAG, FOG, LASER }
 
 ## The GameSettings weight for each scenario.
 const SCENARIO_SETTINGS := {
 	Scenario.BOMBS: "sudden_death_weight_bombs",
 	Scenario.MISSILES: "sudden_death_weight_missiles",
 	Scenario.VOID: "sudden_death_weight_void",
+	Scenario.SNAIL: "sudden_death_weight_snail",
+	Scenario.TAG: "sudden_death_weight_tag",
+	Scenario.FOG: "sudden_death_weight_fog",
+	Scenario.LASER: "sudden_death_weight_laser",
 }
 const TITLES := {
 	Scenario.BOMBS: "Bombs from the sky!",
 	Scenario.MISSILES: "Missile strike!",
 	Scenario.VOID: "The arena is falling apart!",
+	Scenario.SNAIL: "Here comes the snail!",
+	Scenario.TAG: "Tag! Don't be it when time's up!",
+	Scenario.FOG: "Deadly fog closes in!",
+	Scenario.LASER: "Laser beams!",
 }
 ## However fast it gets, never quicker than this (s).
 const MIN_DROP_INTERVAL := 0.2
 const MIN_HOP_TIME := 0.15
+## The snail's and the lasers' top speed (tiles per second).
+const MAX_SNAIL_SPEED := 12.0
+const MAX_LASER_SPEED := 14.0
 
 var arena: Arena
 var authority := true
@@ -55,6 +86,14 @@ var _more_wait := 0.0
 var _targeted: Dictionary = {}
 var _bouncer: VoidBouncer
 var _hop_time := 0.0
+var _snail: Snail
+var _snail_speed := 0.0
+var _tag: TagMarks
+## Tag is over (everyone tagged is out).
+var _tag_done := false
+var _fog_wait := 0.0
+var _lasers: Array[LaserBeam] = []
+var _laser_wait := 0.0
 
 
 func setup(owner_arena: Arena, is_authority: bool) -> void:
@@ -87,7 +126,9 @@ static func pick(roll: float) -> int:
 		target -= weight
 		if target < 0.0 and weight > 0.0:
 			return each
-	for each: Scenario in [Scenario.VOID, Scenario.MISSILES, Scenario.BOMBS]:
+	var last_first: Array = SCENARIO_SETTINGS.keys()
+	last_first.reverse()
+	for each: Scenario in last_first:
 		if float(GameSettings.get(SCENARIO_SETTINGS[each])) > 0.0:
 			return each
 	return -1
@@ -112,6 +153,14 @@ func _process(delta: float) -> void:
 	match scenario:
 		Scenario.BOMBS, Scenario.MISSILES:
 			_update_drops(delta)
+		Scenario.SNAIL:
+			_update_snail(delta)
+		Scenario.TAG:
+			_update_tag()
+		Scenario.FOG:
+			_update_fog(delta)
+		Scenario.LASER:
+			_update_lasers(delta)
 
 
 ## Starts `chosen` (on a client: when the host says).
@@ -132,6 +181,18 @@ func begin(chosen: int) -> void:
 		if authority:
 			_bouncer.landed.connect(_on_bouncer_landed)
 			_hop_to_next(true)
+	elif scenario == Scenario.TAG:
+		_tag = TagMarks.new()
+		_tag.arena = arena
+		add_child(_tag)
+		if authority:
+			_tag_free(_pick_free(), GameSettings.tag_time, 0.0)
+	elif authority and scenario == Scenario.SNAIL:
+		_snail_speed = GameSettings.snail_speed
+		_spawn_snail(_snail_start())
+	elif authority and scenario == Scenario.LASER:
+		_spawn_laser()
+	_fog_wait = 0.6
 	started.emit(scenario)
 
 
@@ -142,7 +203,7 @@ func _stop() -> void:
 	for child in get_children():
 		if child is SkyDrop:
 			(child as SkyDrop).cancel()
-		elif child is VoidBouncer:
+		elif child is VoidBouncer or child is Snail or child is LaserBeam or child is TagMarks:
 			child.set_process(false)
 
 
@@ -156,6 +217,61 @@ func apply_event(kind: String, data: Variant) -> void:
 		"void_hop":
 			if _bouncer:
 				_bouncer.hop(data["from"], data["to"], data["time"])
+		"snail":
+			_spawn_snail(data["at"])
+		"tag":
+			if _tag:
+				_show_tag(data["free"], data["left"], data["safe"])
+		"fog":
+			arena.fill_mist(data["cell"], LevelData.Tile.POISON_MIST)
+		"laser":
+			_add_laser(data["at"], data["warning"])
+
+
+## Host: where the things that move about are, and who's free in tag -
+## for clients (see GameSync).
+func snapshot() -> Dictionary:
+	var lasers: Array = _lasers.map(func(beam: LaserBeam) -> Vector2: return beam.position)
+	var tag: Array = [_tag.free_id, _tag.time_left, _tag.safe_left] if _tag else []
+	return { "snail": _snail.position if _snail else Vector2.INF, "lasers": lasers, "tag": tag }
+
+
+## Client: moves them to where the host says (and puts in any it missed -
+## having just come back, say).
+func apply_snapshot(data: Dictionary) -> void:
+	if scenario < 0:
+		return
+	var snail_at: Vector2 = data.get("snail", Vector2.INF)
+	if snail_at != Vector2.INF:
+		if not _snail:
+			_spawn_snail(snail_at)
+		_snail.target_position = snail_at
+	var lasers: Array = data.get("lasers", [])
+	while _lasers.size() < lasers.size():
+		_add_laser(lasers[_lasers.size()], 0.0)
+	for i in lasers.size():
+		_lasers[i].target_position = lasers[i]
+	var tag: Array = data.get("tag", [])
+	if _tag and not tag.is_empty():
+		_show_tag(tag[0], tag[1], tag[2])
+
+
+## The players still in - but not ghosts, if `ghosts` is false.
+func _alive_players(ghosts := true) -> Array[Player]:
+	var result: Array[Player] = []
+	for player in arena.players:
+		if is_instance_valid(player) and player.is_alive and (ghosts or not player.is_ghost()):
+			result.append(player)
+	return result
+
+
+## Host: `player` is caught (by the snail, a laser, the end of tag) - unless
+## the debug menu makes everyone invincible.
+func _catch(player: Player, from: Vector2) -> void:
+	if GameSettings.debug_invincible:
+		return
+	var away := player.position - from
+	arena.kill_player(player, away.normalized() if away.length() > 0.1 else Vector2.ZERO)
 
 
 # =============================================================================
@@ -245,3 +361,222 @@ func _hop_to_next(from_sky: bool) -> void:
 	var time := 0.8 if from_sky else _hop_time
 	arena.report("void_hop", { "from": from, "to": target, "time": time })
 	_bouncer.hop(from, target, time)
+
+
+# =============================================================================
+# THE SNAIL
+# =============================================================================
+
+## Host: where the snail turns up - on the arena's edge, as far from the
+## nearest player as it can.
+func _snail_start() -> Vector2:
+	var best := Vector2.ZERO
+	var best_distance := -1.0
+	for x in arena.width:
+		for y in arena.height:
+			if x > 0 and y > 0 and x < arena.width - 1 and y < arena.height - 1:
+				continue
+			var at := Grid.grid_to_world(Vector2i(x, y))
+			var nearest := INF
+			for player in _alive_players():
+				nearest = minf(nearest, at.distance_to(player.position))
+			if nearest > best_distance:
+				best_distance = nearest
+				best = at
+	return best
+
+
+func _spawn_snail(at: Vector2) -> void:
+	if _snail:
+		return
+	_snail = Snail.new()
+	_snail.position = at
+	add_child(_snail)
+	Audio.play(&"snail_appear")
+	arena.report("snail", { "at": at })
+
+
+## Host: it slides after the nearest player (not a ghost), faster all the
+## time, and eats whoever it touches.
+func _update_snail(delta: float) -> void:
+	if not _snail:
+		return
+	_snail_speed = minf(_snail_speed + GameSettings.snail_acceleration * delta, MAX_SNAIL_SPEED)
+	var nearest: Player = null
+	for player in _alive_players(false):
+		if nearest == null or _snail.position.distance_to(player.position) < _snail.position.distance_to(nearest.position):
+			nearest = player
+	if nearest == null:
+		return
+	_snail.crawl_toward(nearest.position, _snail_speed * Grid.TILE_SIZE * delta)
+	var reach := Snail.REACH + GameSettings.player_hitbox_size * 0.5
+	for player in _alive_players(false):
+		if _snail.position.distance_to(player.position) < reach:
+			Audio.play(&"snail_eat")
+			_catch(player, _snail.position)
+
+
+# =============================================================================
+# TAG
+# =============================================================================
+
+## Host: someone to be free - at random.
+func _pick_free() -> int:
+	var alive := _alive_players()
+	if alive.is_empty():
+		return 0
+	return alive[arena.rng.randi_range(0, alive.size() - 1)].get_player_id()
+
+
+## Host: `free_id` is the one not tagged now (with `left` seconds to go,
+## and `safe` seconds before they can be tagged back) - clients hear it too.
+func _tag_free(free_id: int, left: float, safe: float) -> void:
+	_show_tag(free_id, left, safe)
+	arena.report("tag", { "free": free_id, "left": left, "safe": safe })
+
+
+func _show_tag(free_id: int, left: float, safe: float) -> void:
+	if free_id != _tag.free_id and _tag.free_id != 0:
+		Audio.play(&"tag_switch")
+	_tag.free_id = free_id
+	_tag.time_left = left
+	_tag.safe_left = safe
+
+
+## Host: tagged players touching the free one pass their tag on; the free
+## one dying frees someone else; time up, everyone tagged is out.
+func _update_tag() -> void:
+	if _tag_done:
+		return
+	var free := arena.get_player_by_id(_tag.free_id)
+	if not free or not free.is_alive:
+		var next := _pick_free()
+		if next != 0:
+			_tag_free(next, _tag.time_left, GameSettings.tag_back_delay)
+		return
+	if _tag.time_left <= 0.0:
+		_tag_done = true
+		Audio.play(&"tag_end")
+		for player in _alive_players():
+			if player != free:
+				_catch(player, free.position)
+		return
+	if _tag.safe_left > 0.0:
+		return
+	for player in _alive_players():
+		if player != free and player.position.distance_to(free.position) < GameSettings.player_hitbox_size:
+			_tag_free(player.get_player_id(), _tag.time_left, GameSettings.tag_back_delay)
+			return
+
+
+# =============================================================================
+# THE DEADLY FOG
+# =============================================================================
+
+func _update_fog(delta: float) -> void:
+	_fog_wait -= delta
+	while _fog_wait <= 0.0:
+		_fog_wait += maxf(GameSettings.fog_interval, 0.02)
+		var cell := pick_fog_cell(arena, arena.rng.randf())
+		if cell == Arena.NO_EXIT:
+			return
+		arena.fill_mist(cell, LevelData.Tile.POISON_MIST)
+		arena.report("fog", { "cell": cell })
+
+
+## The next tile the fog takes (`roll` in 0..1), NO_EXIT once it has them
+## all: any tile but walls and holes not poisoned yet - weighted towards the
+## ones nearest the arena's edge (how strongly: GameSettings.fog_variability)
+## and the ones next to the fog already.
+static func pick_fog_cell(on: Arena, roll: float) -> Vector2i:
+	var cells: Array[Vector2i] = []
+	var depths: Array[int] = []
+	var shallowest := 1 << 30
+	for x in on.width:
+		for y in on.height:
+			var cell := Vector2i(x, y)
+			if on.get_cell_type(cell) == Arena.CellType.HARD_BLOCK or on.is_hole(cell) \
+					or on.get_mist(cell) == LevelData.Tile.POISON_MIST:
+				continue
+			var depth := mini(mini(x, y), mini(on.width - 1 - x, on.height - 1 - y))
+			cells.append(cell)
+			depths.append(depth)
+			shallowest = mini(shallowest, depth)
+	if cells.is_empty():
+		return Arena.NO_EXIT
+	# How far in past the outermost free tiles it still reaches, roughly (in
+	# tiles; 0: never - ring by ring).
+	var spread := GameSettings.fog_variability / 100.0 * 3.0
+	var weights: Array[float] = []
+	var total := 0.0
+	for i in cells.size():
+		var fogged := 0
+		for side in Grid.DIRECTIONS:
+			if on.get_mist(cells[i] + side) == LevelData.Tile.POISON_MIST:
+				fogged += 1
+		var further := depths[i] - shallowest
+		var weight := (exp(-further / spread) if spread > 0.0 else (1.0 if further == 0 else 0.0)) \
+			* (1.0 + 1.5 * fogged)
+		weights.append(weight)
+		total += weight
+	var target := clampf(roll, 0.0, 0.9999) * total
+	for i in cells.size():
+		target -= weights[i]
+		if target < 0.0:
+			return cells[i]
+	return cells[-1]
+
+
+# =============================================================================
+# LASER BEAMS
+# =============================================================================
+
+## Host: a new beam in the middle of the arena (it warns first).
+func _spawn_laser() -> void:
+	var middle := Grid.grid_size_to_world(arena.width, arena.height) * 0.5
+	var beam := _add_laser(middle, GameSettings.laser_warning_time)
+	beam.speed = GameSettings.laser_speed * Grid.TILE_SIZE
+	beam.heading = Vector2.RIGHT.rotated(arena.rng.randf() * TAU)
+	Audio.play(&"laser_charge")
+	arena.report("laser", { "at": middle, "warning": GameSettings.laser_warning_time })
+	_laser_wait = GameSettings.laser_spawn_interval
+
+
+func _add_laser(at: Vector2, warning: float) -> LaserBeam:
+	var beam := LaserBeam.new()
+	beam.setup(at, warning)
+	add_child(beam)
+	_lasers.append(beam)
+	return beam
+
+
+## Host: every beam sweeps on - faster, turning now this way, now that,
+## bouncing off the arena's edge - and burns whoever it touches. Another
+## comes every laser_spawn_interval.
+func _update_lasers(delta: float) -> void:
+	if GameSettings.laser_spawn_interval > 0.0:
+		_laser_wait -= delta
+		if _laser_wait <= 0.0:
+			_spawn_laser()
+	var bounds := Rect2(Vector2.ONE * Grid.TILE_SIZE * 0.5,
+		Grid.grid_size_to_world(arena.width, arena.height) - Vector2.ONE * Grid.TILE_SIZE)
+	var reach := LaserBeam.REACH + GameSettings.player_hitbox_size * 0.5
+	for beam in _lasers:
+		if not beam.is_on():
+			continue
+		beam.speed = minf(beam.speed + GameSettings.laser_acceleration * Grid.TILE_SIZE * delta,
+			MAX_LASER_SPEED * Grid.TILE_SIZE)
+		beam.turn_wait -= delta
+		if beam.turn_wait <= 0.0:
+			beam.turn_wait = arena.rng.randf_range(0.4, 1.4)
+			beam.turn_rate = arena.rng.randf_range(-2.0, 2.0)
+		beam.heading = beam.heading.rotated(beam.turn_rate * delta)
+		var next := beam.position + beam.heading * beam.speed * delta
+		if next.x < bounds.position.x or next.x > bounds.end.x:
+			beam.heading.x = -beam.heading.x
+		if next.y < bounds.position.y or next.y > bounds.end.y:
+			beam.heading.y = -beam.heading.y
+		beam.position = (beam.position + beam.heading * beam.speed * delta).clamp(bounds.position, bounds.end)
+		for player in _alive_players(false):
+			if beam.position.distance_to(player.position) < reach:
+				_catch(player, beam.position)

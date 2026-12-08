@@ -415,6 +415,50 @@ def powerup_burn():
     return normalize(mix((sizzle, 0, 0.7), (pop, 0, 0.4)), 0.55)
 
 
+# --- Sudden death: the snail, tag, lasers --------------------------------------
+
+def snail_appear():
+    # A wet, squelchy "blorp" and a slow slide.
+    blorp = env(osc(sweep(120, 380, 0.25), 0.3, "sine", vibrato=0.08, vib_rate=18), attack=0.01, decay=0.2)
+    squelch = shape(lowpass(noise(0.4, 131), 900), lambda t: math.sin(math.pi * min(t / 0.4, 1)) * 0.6)
+    return normalize(mix((blorp, 0, 0.8), (squelch, 0.05, 0.5)), 0.75)
+
+
+def snail_eat():
+    # A big slurp.
+    slurp = env(osc(sweep(500, 90, 0.35), 0.4, "square", 0.3, vibrato=0.1, vib_rate=25), attack=0.005, decay=0.25)
+    gulp = env(osc(sweep(160, 70, 0.12), 0.15, "sine"), attack=0.002, decay=0.08)
+    return normalize(mix((lowpass(slurp, 2500), 0, 0.7), (gulp, 0.32, 0.8)), 0.8)
+
+
+def tag_switch():
+    # "Tag!" - a quick two-note slap.
+    slap = shape(bandpass(noise(0.05, 132), 800, 5000), lambda t: math.exp(-t / 0.015))
+    notes = blip_seq(["A5", "D6"], 0.06, wave_type="square", duty=0.25, decay=0.06)
+    return normalize(mix((slap, 0, 0.7), (notes, 0.01, 0.5)), 0.7)
+
+
+def tag_end():
+    # Time's up: a buzzer.
+    buzz = env(osc(note("C3"), 0.7, "saw"), attack=0.01, decay=0.5)
+    buzz2 = env(osc(note("C#3"), 0.7, "saw"), attack=0.01, decay=0.5)
+    return normalize(lowpass(mix((buzz, 0, 0.5), (buzz2, 0, 0.5)), 1500), 0.8)
+
+
+def laser_charge():
+    # Charging up: a rising whine with a shimmer.
+    whine = env(osc(sweep(200, 1800, 1.2), 1.3, "saw"), attack=0.3, decay=0.6)
+    return normalize(mix((lowpass(whine, 3500), 0, 0.6), (_sparkle(133, 0.9), 0, 0.3)), 0.6)
+
+
+def laser_fire():
+    # The beam strikes: a sizzling crack and a deep hum.
+    crack = shape(highpass(noise(0.3, 134), 2000), lambda t: math.exp(-t / 0.06))
+    hum = env(osc(80, 0.8, "saw"), attack=0.005, decay=0.5)
+    zap = env(osc(sweep(3000, 300, 0.2), 0.25, "square", 0.3), attack=0.001, decay=0.1)
+    return normalize(mix((crack, 0, 0.6), (lowpass(hum, 600), 0, 0.6), (lowpass(zap, 5000), 0, 0.4)), 0.85)
+
+
 # --- Power-ups: bright and rising, each with its own character ---------------
 
 def _sparkle(seed, start=0.0):
@@ -963,6 +1007,12 @@ SFX = {
     "void_crumble": void_crumble,
     "teleport": teleport,
     "bomb_launch": bomb_launch,
+    "snail_appear": snail_appear,
+    "snail_eat": snail_eat,
+    "tag_switch": tag_switch,
+    "tag_end": tag_end,
+    "laser_charge": laser_charge,
+    "laser_fire": laser_fire,
     "powerup_burn": powerup_burn,
     "pickup_extra_bomb": pickup_extra_bomb,
     "pickup_fire_range": pickup_fire_range,

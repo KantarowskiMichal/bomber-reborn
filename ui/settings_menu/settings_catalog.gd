@@ -207,6 +207,10 @@ const MENUS := {
 				{ "key": "sudden_death_weight_bombs", "label": "Bombs fall from the sky", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
 				{ "key": "sudden_death_weight_missiles", "label": "Missiles rain down", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
 				{ "key": "sudden_death_weight_void", "label": "The arena falls into the void", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
+				{ "key": "sudden_death_weight_snail", "label": "A snail comes for you", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
+				{ "key": "sudden_death_weight_tag", "label": "Tag: whoever's tagged at the end dies", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
+				{ "key": "sudden_death_weight_fog", "label": "Deadly fog closes in", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
+				{ "key": "sudden_death_weight_laser", "label": "Laser beams from the sky", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
 			]},
 			{ "title": "Bombs and missiles from the sky", "items": [
 				{ "key": "sky_warning_time", "label": "Crosshair warning before each lands (s)", "min": 0.3, "max": 4.0, "step": 0.1 },
@@ -222,6 +226,24 @@ const MENUS := {
 				{ "key": "void_interval", "label": "Time between tiles falling away at first (s)", "min": 0.1, "max": 5.0, "step": 0.1 },
 				{ "key": "void_speedup", "label": "Tiles fall away faster by (% each tile)", "min": 0.0, "max": 20.0, "step": 0.5, "advanced": true },
 				{ "key": "void_escape_time", "label": "Time to step off a tile falling away under you (s)", "min": 0.0, "max": 3.0, "step": 0.1 },
+			]},
+			{ "title": "The snail", "items": [
+				{ "key": "snail_speed", "label": "Speed at first (tiles/s)", "min": 0.1, "max": 5.0, "step": 0.1 },
+				{ "key": "snail_acceleration", "label": "Gets faster by (tiles/s, every second)", "min": 0.0, "max": 0.5, "step": 0.01 },
+			]},
+			{ "title": "Tag", "items": [
+				{ "key": "tag_time", "label": "Everyone tagged dies after (s)", "min": 5.0, "max": 60.0, "step": 1.0 },
+				{ "key": "tag_back_delay", "label": "No tag-backs for (s)", "min": 0.0, "max": 5.0, "step": 0.1, "advanced": true },
+			]},
+			{ "title": "Deadly fog", "items": [
+				{ "key": "fog_interval", "label": "A tile fills with poison every (s)", "min": 0.05, "max": 3.0, "step": 0.05 },
+				{ "key": "fog_variability", "label": "How unevenly it closes in (%)", "min": 0, "max": 100, "step": 5 },
+			]},
+			{ "title": "Laser beams", "items": [
+				{ "key": "laser_warning_time", "label": "Warning before a beam appears (s)", "min": 0.3, "max": 5.0, "step": 0.1 },
+				{ "key": "laser_speed", "label": "Speed at first (tiles/s)", "min": 0.2, "max": 8.0, "step": 0.1 },
+				{ "key": "laser_acceleration", "label": "Gets faster by (tiles/s, every second)", "min": 0.0, "max": 1.0, "step": 0.01 },
+				{ "key": "laser_spawn_interval", "label": "Another beam every (s, 0 = just one)", "min": 0.0, "max": 60.0, "step": 1.0 },
 			]},
 		]},
 	],

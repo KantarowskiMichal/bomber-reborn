@@ -95,7 +95,7 @@ func make_snapshot() -> Dictionary:
 			player._move_timer, player._last_move_cooldown, player.has_kick, player.has_throw,
 			player.poison, player.speed_boost_time, player.blessings,
 		]
-	return { "players": players, "bombs": _arena.bomb_snapshot() }
+	return { "players": players, "bombs": _arena.bomb_snapshot(), "sudden_death": game.sudden_death_snapshot() }
 
 
 ## A client's controls for its players: {player id: [held, pressed, bomb, interact]}.
@@ -191,6 +191,7 @@ func on_snapshot(data: Dictionary) -> void:
 		player.speed_boost_time = state[13]
 		player.blessings = (state[14] as Dictionary).duplicate()
 	_arena.apply_bomb_snapshot(data.get("bombs", {}))
+	game.apply_sudden_death_snapshot(data.get("sudden_death", {}))
 
 
 ## Our players' controls to the host.

@@ -82,6 +82,12 @@ const SOUNDS := {
 	&"void_crumble": { "volume": -6.0, "pitch": 0.1, "gap": 0.05 },
 	&"teleport": { "volume": -6.0, "pitch": 0.06, "gap": 0.05 },
 	&"bomb_launch": { "volume": -4.0, "pitch": 0.08, "gap": 0.05 },
+	&"snail_appear": { "volume": -3.0 },
+	&"snail_eat": { "volume": -2.0, "pitch": 0.06, "gap": 0.1 },
+	&"tag_switch": { "volume": -4.0, "pitch": 0.06, "gap": 0.1 },
+	&"tag_end": { "volume": -3.0 },
+	&"laser_charge": { "volume": -6.0, "gap": 0.3 },
+	&"laser_fire": { "volume": -4.0, "pitch": 0.05, "gap": 0.2 },
 	# Power-ups and curses
 	&"pickup_extra_bomb": { "volume": -3.0 },
 	&"pickup_fire_range": { "volume": -3.0 },

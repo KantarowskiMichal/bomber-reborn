@@ -161,6 +161,21 @@ const DEFAULTS := {
 	"sudden_death_weight_bombs": 20,
 	"sudden_death_weight_missiles": 20,
 	"sudden_death_weight_void": 20,
+	"sudden_death_weight_snail": 20,
+	"sudden_death_weight_tag": 20,
+	"sudden_death_weight_fog": 20,
+	"sudden_death_weight_laser": 20,
+	# Sudden death: the snail, tag, the deadly fog, laser beams
+	"snail_speed": 0.8,
+	"snail_acceleration": 0.04,
+	"tag_time": 18.0,
+	"tag_back_delay": 1.0,
+	"fog_interval": 0.25,
+	"fog_variability": 30,
+	"laser_warning_time": 2.0,
+	"laser_speed": 1.5,
+	"laser_acceleration": 0.1,
+	"laser_spawn_interval": 15.0,
 	# Sudden death: bombs and missiles from the sky
 	"sky_warning_time": 1.2,
 	"sky_drop_interval": 2.0,
@@ -419,6 +434,29 @@ var void_speedup: float = DEFAULTS.void_speedup
 ## Seconds a player has to step off a tile that falls away under them
 ## before they fall too (0 = they fall at once). See Player.escape_void.
 var void_escape_time: float = DEFAULTS.void_escape_time
+var sudden_death_weight_snail: int = DEFAULTS.sudden_death_weight_snail
+var sudden_death_weight_tag: int = DEFAULTS.sudden_death_weight_tag
+var sudden_death_weight_fog: int = DEFAULTS.sudden_death_weight_fog
+var sudden_death_weight_laser: int = DEFAULTS.sudden_death_weight_laser
+## The snail (see Snail): its speed at first, and how much faster it gets
+## every second (tiles per second).
+var snail_speed: float = DEFAULTS.snail_speed
+var snail_acceleration: float = DEFAULTS.snail_acceleration
+## Tag (see TagGame): how long until everyone tagged dies (s), and how long
+## the free player can't be tagged right after tagging free (s).
+var tag_time: float = DEFAULTS.tag_time
+var tag_back_delay: float = DEFAULTS.tag_back_delay
+## The deadly fog: seconds between tiles filling with poison, and how
+## loosely it keeps to "outside in" (0 = ring by ring, 100 = all over).
+var fog_interval: float = DEFAULTS.fog_interval
+var fog_variability: int = DEFAULTS.fog_variability
+## Laser beams (see LaserBeam): the warning before one appears (s), its
+## speed at first and how much faster it gets every second (tiles per
+## second), and how often another appears (s; 0 = only the one).
+var laser_warning_time: float = DEFAULTS.laser_warning_time
+var laser_speed: float = DEFAULTS.laser_speed
+var laser_acceleration: float = DEFAULTS.laser_acceleration
+var laser_spawn_interval: float = DEFAULTS.laser_spawn_interval
 ## Every killed player's body stays until an explosion reaches it again;
 ## then a death animation (picked as above) plays.
 var bodies_stay: bool = DEFAULTS.bodies_stay

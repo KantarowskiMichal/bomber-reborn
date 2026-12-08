@@ -1447,6 +1447,18 @@ func _add_floor_node(node: Node2D, pos: Vector2i) -> Node2D:
 	return node
 
 
+## The cell fills with mist (LevelData.Tile.SPEED_MIST / POISON_MIST),
+## instead of any other mist there (sudden death's deadly fog).
+func fill_mist(pos: Vector2i, tile: int) -> void:
+	if not is_in_bounds(pos) or get_mist(pos) == tile:
+		return
+	if _mist_nodes.has(pos):
+		(_mist_nodes[pos] as Node).queue_free()
+		_mist_nodes.erase(pos)
+	_place_mist(pos, tile)
+	_connect_tiles()
+
+
 ## A mist over the cell: it doesn't change the grid (it's over whatever's
 ## there), only how players fare in it (see Player).
 func _place_mist(pos: Vector2i, tile: int) -> void:

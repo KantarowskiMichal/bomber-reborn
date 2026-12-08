@@ -317,3 +317,196 @@ func test_in_a_match_the_clock_is_in_the_score_bar() -> void:
 func test_no_sudden_death_in_the_test_arena() -> void:
 	var game: Game = add_temp(preload("res://game/test_game.tscn").instantiate())
 	assert_null(game.get_node_or_null("SuddenDeathHud"))
+
+
+# --- The snail ------------------------------------------------------------------------
+
+## A sudden death already under way with `scenario`.
+func _started(scenario: SuddenDeath.Scenario) -> SuddenDeath:
+	var sudden := _sudden_death(100.0)
+	sudden.begin(scenario)
+	return sudden
+
+
+func test_the_snail_comes_for_the_nearest_player_and_eats_them() -> void:
+	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
+	_build(["#########", "#.......#", "#.......#", "#.......#", "#########"])
+	var near := _player_at(Vector2i(2, 2))
+	var far := _player_at(Vector2i(7, 3))
+	var sudden := _started(SuddenDeath.Scenario.SNAIL)
+	var snail: Snail = sudden._snail
+	assert_not_null(snail)
+	var start := snail.position
+	sudden._snail.position = Grid.grid_to_world(Vector2i(1, 1))
+	sudden._update_snail(0.1)
+	assert_true(snail.position.distance_to(near.position) < Grid.grid_to_world(Vector2i(1, 1)).distance_to(near.position),
+		"towards the nearest")
+	for i in 200:
+		sudden._update_snail(0.05)
+		if not near.is_alive:
+			break
+	assert_false(near.is_alive, "eaten")
+	assert_true(far.is_alive)
+	assert_ne(start, Vector2.ZERO)
+
+
+func test_the_snail_starts_far_from_everyone_and_speeds_up() -> void:
+	_build(["#########", "#.......#", "#.......#", "#.......#", "#########"])
+	_player_at(Vector2i(1, 1))
+	GameSettings.snail_speed = 1.0
+	GameSettings.snail_acceleration = 0.5
+	var sudden := _started(SuddenDeath.Scenario.SNAIL)
+	assert_eq(sudden._snail.position, Grid.grid_to_world(Vector2i(8, 4)), "the far corner of the edge")
+	sudden._update_snail(1.0)
+	assert_almost_eq(sudden._snail_speed, 1.5, 0.001)
+
+
+func test_ghosts_are_safe_from_the_snail() -> void:
+	_build(["#######", "#.....#", "#######"])
+	var ghost := _player_at(Vector2i(3, 1))
+	ghost.apply_blessing(Player.BlessingType.GHOST)
+	var sudden := _started(SuddenDeath.Scenario.SNAIL)
+	sudden._snail.position = ghost.position
+	sudden._update_snail(0.1)
+	assert_true(ghost.is_alive)
+
+
+# --- Tag --------------------------------------------------------------------------------
+
+func test_tag_passes_on_and_everyone_tagged_dies_at_the_end() -> void:
+	GameSettings.tag_time = 10.0
+	GameSettings.tag_back_delay = 0.0
+	_build(["#########", "#.......#", "#########"])
+	var players: Array[Player] = [_player_at(Vector2i(1, 1)), _player_at(Vector2i(4, 1)), _player_at(Vector2i(7, 1))]
+	for i in players.size():
+		players[i].player_id = i + 1
+	var sudden := _started(SuddenDeath.Scenario.TAG)
+	var free := arena.get_player_by_id(sudden._tag.free_id)
+	assert_has(players, free, "someone's free")
+	var tagged: Player = players[0] if free != players[0] else players[1]
+	tagged.position = free.position + Vector2(10, 0)
+	sudden._update_tag()
+	assert_eq(sudden._tag.free_id, tagged.get_player_id(), "tagged them: free now")
+	sudden._tag.time_left = 0.0
+	sudden._update_tag()
+	for player in players:
+		assert_eq(player.is_alive, player == tagged, "Player %d" % player.get_player_id())
+
+
+func test_no_tag_backs_straight_away() -> void:
+	GameSettings.tag_back_delay = 1.0
+	_build(["#######", "#.....#", "#######"])
+	var a := _player_at(Vector2i(1, 1))
+	var b := _player_at(Vector2i(2, 1))
+	a.player_id = 1
+	b.player_id = 2
+	var sudden := _started(SuddenDeath.Scenario.TAG)
+	sudden._tag_free(1, 10.0, 0.0)
+	b.position = a.position
+	sudden._update_tag()
+	assert_eq(sudden._tag.free_id, 2)
+	sudden._update_tag()
+	assert_eq(sudden._tag.free_id, 2, "not tagged back at once")
+
+
+func test_if_the_free_player_dies_someone_else_is_freed() -> void:
+	_build(["#######", "#.....#", "#######"])
+	var a := _player_at(Vector2i(1, 1))
+	var b := _player_at(Vector2i(5, 1))
+	a.player_id = 1
+	b.player_id = 2
+	var sudden := _started(SuddenDeath.Scenario.TAG)
+	sudden._tag_free(1, 10.0, 0.0)
+	a.kill()
+	sudden._update_tag()
+	assert_eq(sudden._tag.free_id, 2)
+
+
+# --- The deadly fog ------------------------------------------------------------------
+
+func test_the_fog_fills_from_the_outside_in() -> void:
+	GameSettings.fog_variability = 0
+	_build(["#########", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#########"])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	# Ring by ring: the outer floor tiles (depth 1 - 20 of them) all go before
+	# any further in.
+	for i in 20:
+		var cell := SuddenDeath.pick_fog_cell(arena, rng.randf())
+		var depth := mini(mini(cell.x, cell.y), mini(arena.width - 1 - cell.x, arena.height - 1 - cell.y))
+		assert_eq(depth, 1, "the outer ring first: %s" % cell)
+		arena.fill_mist(cell, LevelData.Tile.POISON_MIST)
+	var next := SuddenDeath.pick_fog_cell(arena, rng.randf())
+	assert_eq(mini(mini(next.x, next.y), mini(arena.width - 1 - next.x, arena.height - 1 - next.y)), 2, "then the next ring")
+
+
+func test_with_variability_the_fog_reaches_in_early() -> void:
+	GameSettings.fog_variability = 100
+	_build(["#########", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#########"])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var inner_early := false
+	for i in 12:
+		var cell := SuddenDeath.pick_fog_cell(arena, rng.randf())
+		if mini(mini(cell.x, cell.y), mini(arena.width - 1 - cell.x, arena.height - 1 - cell.y)) > 1:
+			inner_early = true
+		arena.fill_mist(cell, LevelData.Tile.POISON_MIST)
+	assert_true(inner_early, "some of it got further in before the edge was full")
+
+
+func test_the_fog_takes_over_other_mist_and_fills_everything() -> void:
+	GameSettings.fog_interval = 0.05
+	_build(["#####", "#...#", "#####"])
+	arena.fill_mist(Vector2i(2, 1), LevelData.Tile.SPEED_MIST)
+	var sudden := _started(SuddenDeath.Scenario.FOG)
+	sudden._fog_wait = 0.0
+	sudden._update_fog(1.0)
+	for x in range(1, 4):
+		assert_eq(arena.get_mist(Vector2i(x, 1)), LevelData.Tile.POISON_MIST, "tile %d" % x)
+	assert_eq(SuddenDeath.pick_fog_cell(arena, 0.5), Arena.NO_EXIT, "nothing left")
+
+
+# --- Laser beams ---------------------------------------------------------------------
+
+func test_a_laser_warns_in_the_middle_then_sweeps_and_burns() -> void:
+	GameSettings.laser_warning_time = 0.5
+	GameSettings.laser_speed = 2.0
+	GameSettings.laser_acceleration = 1.0
+	_build(["#########", "#.......#", "#.......#", "#.......#", "#########"])
+	var player := _player_at(Vector2i(1, 1))
+	var sudden := _started(SuddenDeath.Scenario.LASER)
+	var beam: LaserBeam = sudden._lasers[0]
+	assert_eq(beam.position, Grid.grid_size_to_world(arena.width, arena.height) * 0.5, "in the middle")
+	assert_false(beam.is_on(), "warning first")
+	var start := beam.position
+	sudden._update_lasers(0.1)
+	assert_eq(beam.position, start, "doesn't move while warning")
+	beam.warning = 0.0
+	sudden._update_lasers(0.5)
+	assert_ne(beam.position, start, "sweeping")
+	assert_almost_eq(beam.speed, 2.5 * Grid.TILE_SIZE, 0.01, "faster")
+	beam.position = player.position
+	sudden._update_lasers(0.0)
+	assert_false(player.is_alive, "burnt")
+
+
+func test_more_laser_beams_come_unless_its_just_the_one() -> void:
+	_build(["#########", "#.......#", "#.......#", "#########"])
+	GameSettings.laser_spawn_interval = 2.0
+	var sudden := _started(SuddenDeath.Scenario.LASER)
+	sudden._update_lasers(2.1)
+	assert_eq(sudden._lasers.size(), 2)
+	GameSettings.laser_spawn_interval = 0.0
+	sudden._update_lasers(10.0)
+	assert_eq(sudden._lasers.size(), 2, "0: no more")
+
+
+func test_lasers_stay_in_the_arena() -> void:
+	_build(["#######", "#.....#", "#.....#", "#######"])
+	var sudden := _started(SuddenDeath.Scenario.LASER)
+	var beam: LaserBeam = sudden._lasers[0]
+	beam.warning = 0.0
+	var area := Rect2(Vector2.ZERO, Grid.grid_size_to_world(arena.width, arena.height))
+	for i in 300:
+		sudden._update_lasers(0.05)
+		assert_true(area.has_point(beam.position), "inside: %s" % beam.position)

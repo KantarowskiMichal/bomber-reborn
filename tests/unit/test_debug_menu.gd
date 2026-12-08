@@ -71,3 +71,21 @@ func test_invincible_players_survive_fire_and_holes() -> void:
 	player.grid_pos = Vector2i(1, 1)  # back in the fire
 	arena._process(0.0)
 	assert_false(player.is_alive, "back to normal when it's off")
+
+
+# --- Starting sudden death ------------------------------------------------------------
+
+func test_every_sudden_death_can_be_picked() -> void:
+	assert_eq(DebugMenu._scenario.item_count, SuddenDeath.Scenario.size())
+	DebugMenu.toggle()
+	assert_true(DebugMenu._start_button.disabled, "not in the menus: there's no round")
+
+
+func test_the_picked_sudden_death_starts_now() -> void:
+	GameSettings.sudden_death_time = 0.0  # (off this round - it starts anyway)
+	var game: Game = add_temp(preload("res://game/game.tscn").instantiate())
+	assert_eq(game.debug_start_sudden_death(SuddenDeath.Scenario.LASER), "")
+	var sudden: SuddenDeath = game.get_node("Arena/SuddenDeath")
+	assert_eq(sudden.scenario, SuddenDeath.Scenario.LASER)
+	assert_eq(sudden._lasers.size(), 1, "the beam is on its way")
+	assert_ne(game.debug_start_sudden_death(SuddenDeath.Scenario.SNAIL), "", "once a round")

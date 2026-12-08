@@ -246,6 +246,10 @@ func _round_data_for_clients(party: Array) -> Dictionary:
 func _setup_sudden_death() -> void:
 	if test_mode or not SuddenDeath.is_enabled():
 		return
+	_create_sudden_death()
+
+
+func _create_sudden_death() -> void:
 	_sudden_death = SuddenDeath.new()
 	_sudden_death.name = "SuddenDeath"
 	_sudden_death.setup(_arena, not is_client())
@@ -258,6 +262,23 @@ func _setup_sudden_death() -> void:
 	var bar: PanelContainer = _score_hud.get_node_or_null("Bar")
 	if _score_hud.visible and bar:
 		_sudden_death_hud.dock_in(bar)
+
+
+## Debug menu (see DebugMenu): starts sudden death's `scenario` now - in
+## the Test Arena, or with sudden death off, too. Only on the host (or
+## offline), and once a round: returns why it can't, or "" if it started.
+func debug_start_sudden_death(scenario: SuddenDeath.Scenario) -> String:
+	if is_client():
+		return "Only the host can start it."
+	if game_over:
+		return "The round is over."
+	if _sudden_death and _sudden_death.scenario >= 0:
+		return "Sudden death has already started this round."
+	if not _sudden_death:
+		_create_sudden_death()
+	_sudden_death.start_clock()
+	_sudden_death.begin(scenario)
+	return ""
 
 
 func _on_sudden_death_started(scenario: SuddenDeath.Scenario) -> void:
@@ -296,6 +317,17 @@ func round_data_for_rejoin() -> Dictionary:
 		"sudden_death": [_sudden_death.time_left, _sudden_death.scenario] if _sudden_death else [],
 	}
 	return data
+
+
+## Host: sudden death's moving parts, for clients' snapshots ({} if none).
+func sudden_death_snapshot() -> Dictionary:
+	return _sudden_death.snapshot() if _sudden_death else {}
+
+
+## Client: sudden death's moving parts, where the host has them.
+func apply_sudden_death_snapshot(data: Dictionary) -> void:
+	if _sudden_death and not data.is_empty():
+		_sudden_death.apply_snapshot(data)
 
 
 ## Client (reconnected): catches up with the round as the host has it now.
@@ -515,7 +547,7 @@ func apply_round_event(kind: String, data: Variant) -> void:
 			_show_host_round_over(data)
 		"freeze":
 			_arena.freeze_round()
-		"sudden_death", "sky_drop", "void_hop":
+		"sudden_death", "sky_drop", "void_hop", "snail", "tag", "fog", "laser":
 			if _sudden_death:
 				_sudden_death.apply_event(kind, data)
 		"waiting":

@@ -6,12 +6,17 @@ extends CanvasLayer
 ##   tile it would go off on right now (see Bomb).
 ## - debug_invincible: players can't die - not in fire, not in holes (see
 ##   Arena, Player). Online it's the host's that counts.
+## And, during a round: start sudden death now, with the scenario picked
+## (see Game.debug_start_sudden_death).
 
 const TOGGLE_KEY := KEY_F3
 
 var _panel: PanelContainer
 var _bomb_cells: CheckBox
 var _invincible: CheckBox
+var _scenario: OptionButton
+var _start_button: Button
+var _status: Label
 
 
 func _ready() -> void:
@@ -40,6 +45,25 @@ func _ready() -> void:
 		GameSettings.debug_invincible = on
 		GameSettings.save_settings())
 	content.add_child(_invincible)
+
+	var sudden_title := Label.new()
+	sudden_title.theme_type_variation = &"SectionLabel"
+	sudden_title.text = "Sudden death"
+	content.add_child(sudden_title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	content.add_child(row)
+	_scenario = OptionButton.new()
+	for scenario: SuddenDeath.Scenario in SuddenDeath.TITLES:
+		_scenario.add_item(SuddenDeath.TITLES[scenario], scenario)
+	row.add_child(_scenario)
+	_start_button = Button.new()
+	_start_button.text = "Start now"
+	_start_button.pressed.connect(_start_sudden_death)
+	row.add_child(_start_button)
+	_status = Label.new()
+	_status.theme_type_variation = &"MutedLabel"
+	content.add_child(_status)
 	_panel.hide()
 
 
@@ -56,9 +80,30 @@ func toggle() -> void:
 		return
 	_bomb_cells.set_pressed_no_signal(GameSettings.debug_bomb_cells)
 	_invincible.set_pressed_no_signal(GameSettings.debug_invincible)
+	var in_game := _game() != null
+	_scenario.disabled = not in_game
+	_start_button.disabled = not in_game
+	_status.text = "" if in_game else "(during a round)"
 	_panel.show()
 	_bomb_cells.grab_focus()
 
 
 func is_open() -> bool:
 	return _panel.visible
+
+
+## The round being played, or null (in the menus).
+func _game() -> Game:
+	return get_tree().current_scene as Game
+
+
+## Starts the scenario picked, in the round being played.
+func _start_sudden_death() -> void:
+	var game := _game()
+	if not game:
+		_status.text = "(during a round)"
+		return
+	var problem := game.debug_start_sudden_death(_scenario.get_selected_id() as SuddenDeath.Scenario)
+	_status.text = problem if problem != "" else "Started: %s" % _scenario.get_item_text(_scenario.selected)
+	if problem == "":
+		toggle()  # (out of the way)
