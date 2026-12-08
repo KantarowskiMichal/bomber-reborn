@@ -93,9 +93,10 @@ func make_snapshot() -> Dictionary:
 			player.position, player.grid_pos, player.facing_direction, player.curses,
 			player.max_bombs, player.bomb_range, player._bomb_reloads, 0.0,  # (was the curse's time)
 			player._move_timer, player._last_move_cooldown, player.has_kick, player.has_throw,
-			player.poison, player.speed_boost_time, player.blessings,
+			player.poison, player.speed_boost_time, player.blessings, player.items.snapshot(), player.invulnerable_time,
 		]
-	return { "players": players, "bombs": _arena.bomb_snapshot(), "sudden_death": game.sudden_death_snapshot() }
+	return { "players": players, "bombs": _arena.bomb_snapshot(), "sudden_death": game.sudden_death_snapshot(),
+		"decoys": _arena.gadgets.snapshot() }
 
 
 ## A client's controls for its players: {player id: [held, pressed, bomb, interact]}.
@@ -163,7 +164,8 @@ static func _reason(peer: int) -> String:
 func on_event(kind: String, data: Variant) -> void:
 	match kind:
 		"bomb", "explosion", "bomb_fell", "block", "powerup", "powerup_gone", "powerup_knock", "powerup_magnet", \
-				"bomb_defused", "death", "corpse_hit", "void", "teleport", "launch":
+				"bomb_defused", "death", "corpse_hit", "void", "teleport", "launch", "void_blast", "mine", "mine_gone", "decoy", \
+				"decoy_gone", "smoke", "shockwave", "swap", "curse_grenade", "orbital", "item_missile", "portal", "portal_gone":
 			_arena.apply_event(kind, data)
 		_:
 			game.apply_round_event(kind, data)
@@ -190,8 +192,11 @@ func on_snapshot(data: Dictionary) -> void:
 		player.poison = state[12]
 		player.speed_boost_time = state[13]
 		player.blessings = (state[14] as Dictionary).duplicate()
+		player.items.apply_snapshot(state[15])
+		player.invulnerable_time = state[16]
 	_arena.apply_bomb_snapshot(data.get("bombs", {}))
 	game.apply_sudden_death_snapshot(data.get("sudden_death", {}))
+	_arena.gadgets.apply_snapshot(data.get("decoys", {}))
 
 
 ## Our players' controls to the host.

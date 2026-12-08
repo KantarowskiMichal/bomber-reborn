@@ -46,6 +46,30 @@ enum Type {
 	BLESS_MAGNET,
 	BLESS_SAPPER,
 	BLESS_SUPERBOMB,
+	# Items (see Player.ItemType): held, then used with the interact button.
+	ITEM_MEGA_BOMB,
+	ITEM_LASER,
+	ITEM_ORBITAL,
+	ITEM_PANIC,
+	ITEM_TELEPORT,
+	ITEM_REMOTE_BOMB,
+	ITEM_MINE,
+	ITEM_SWAP,
+	ITEM_SHOCKWAVE,
+	ITEM_CURSE_GRENADE,
+	ITEM_DECOY,
+	ITEM_PORTAL,
+	ITEM_SMOKE,
+	ITEM_VOID_BOMB,
+	# More curses (see Player.CurseType) - last, so saved levels keep their numbers.
+	CURSE_BLIND,
+	CURSE_EMP,
+	CURSE_SLUGGISH,
+	CURSE_SLIPPERY,
+	CURSE_AUTORUN,
+	CURSE_SLOW_RELOAD,
+	CURSE_LEAKY,
+	CURSE_PARANOIA,
 }
 
 const LOG_TAG := "Powerup"
@@ -62,7 +86,8 @@ const FLY_HEIGHT_PER_PX := 0.15
 ## default share of curses (GameSettings.curse_drop_chance, 25%: the curses'
 ## weights add up to that). Changing the share scales the power-ups' and the
 ## curses' weights; within each group they keep these proportions. Order
-## matters for roll_type(); the weights add up to 1.0.
+## matters for roll_type(); the weights add up to 1.0. (Crates pick their
+## curses by the match rules' weights instead - see roll_drop.)
 const DROP_WEIGHTS: Array[Dictionary] = [
 	{ "type": Type.EXTRA_BOMB, "weight": 0.20 },
 	{ "type": Type.FIRE_RANGE, "weight": 0.20 },
@@ -85,6 +110,14 @@ const INFO := {
 	Type.CURSE_SPEED: { "color": Color(0.8, 0.0, 0.0), "icon": preload("res://game/powerup/icons/curse_speed.svg"), "name": "Curse: Speed" },
 	Type.CURSE_INVERT: { "color": Color(0.5, 0.0, 0.5), "icon": preload("res://game/powerup/icons/curse_invert.svg"), "name": "Curse: Invert" },
 	Type.CURSE_BOMBS: { "color": Color(0.4, 0.4, 0.4), "icon": preload("res://game/powerup/icons/curse_bombs.svg"), "name": "Curse: Bombs" },
+	Type.CURSE_BLIND: { "color": Color(0.25, 0.25, 0.35), "icon": preload("res://game/powerup/icons/curse_blind.svg"), "name": "Curse: Blind" },
+	Type.CURSE_EMP: { "color": Color(0.3, 0.7, 1.0), "icon": preload("res://game/powerup/icons/curse_emp.svg"), "name": "Curse: EMP" },
+	Type.CURSE_SLUGGISH: { "color": Color(0.5, 0.65, 0.3), "icon": preload("res://game/powerup/icons/curse_sluggish.svg"), "name": "Curse: Sluggish" },
+	Type.CURSE_SLIPPERY: { "color": Color(0.6, 0.9, 1.0), "icon": preload("res://game/powerup/icons/curse_slippery.svg"), "name": "Curse: Slippery" },
+	Type.CURSE_AUTORUN: { "color": Color(1.0, 0.8, 0.2), "icon": preload("res://game/powerup/icons/curse_autorun.svg"), "name": "Curse: Autorun" },
+	Type.CURSE_SLOW_RELOAD: { "color": Color(0.6, 0.5, 0.4), "icon": preload("res://game/powerup/icons/curse_slow_reload.svg"), "name": "Curse: Slow Reload" },
+	Type.CURSE_LEAKY: { "color": Color(0.3, 0.8, 0.7), "icon": preload("res://game/powerup/icons/curse_leaky.svg"), "name": "Curse: Leaky Pockets" },
+	Type.CURSE_PARANOIA: { "color": Color(0.9, 0.3, 0.6), "icon": preload("res://game/powerup/icons/curse_paranoia.svg"), "name": "Curse: Paranoia" },
 	Type.BLESS_CHOMP: { "color": Color(1.0, 0.85, 0.15), "icon": preload("res://game/powerup/icons/bless_chomp.svg"), "name": "Blessing: Chomper" },
 	Type.BLESS_GHOST: { "color": Color(0.8, 0.9, 1.0), "icon": preload("res://game/powerup/icons/bless_ghost.svg"), "name": "Blessing: Ghost" },
 	Type.BLESS_MAX_FIRE: { "color": Color(1.0, 0.35, 0.15), "icon": preload("res://game/powerup/icons/bless_max_fire.svg"), "name": "Blessing: Max Fire" },
@@ -97,15 +130,38 @@ const INFO := {
 	Type.BLESS_MAGNET: { "color": Color(0.55, 0.65, 1.0), "icon": preload("res://game/powerup/icons/bless_magnet.svg"), "name": "Blessing: Magnet" },
 	Type.BLESS_SAPPER: { "color": Color(0.65, 0.85, 0.3), "icon": preload("res://game/powerup/icons/bless_sapper.svg"), "name": "Blessing: Sapper" },
 	Type.BLESS_SUPERBOMB: { "color": Color(0.85, 0.3, 1.0), "icon": preload("res://game/powerup/icons/bless_superbomb.svg"), "name": "Blessing: Superbomb" },
+	Type.ITEM_MEGA_BOMB: { "color": Color(0.85, 0.3, 1.0), "icon": preload("res://game/powerup/icons/item_mega_bomb.svg"), "name": "Item: Mega Bomb" },
+	Type.ITEM_LASER: { "color": Color(1.0, 0.25, 0.3), "icon": preload("res://game/powerup/icons/item_laser.svg"), "name": "Item: Laser" },
+	Type.ITEM_ORBITAL: { "color": Color(1.0, 0.5, 0.15), "icon": preload("res://game/powerup/icons/item_orbital.svg"), "name": "Item: Orbital Strike" },
+	Type.ITEM_PANIC: { "color": Color(1.0, 0.2, 0.2), "icon": preload("res://game/powerup/icons/item_panic.svg"), "name": "Item: Panic Button" },
+	Type.ITEM_TELEPORT: { "color": Color(0.6, 0.45, 1.0), "icon": preload("res://game/powerup/icons/item_teleport.svg"), "name": "Item: Teleport" },
+	Type.ITEM_REMOTE_BOMB: { "color": Color(0.3, 0.8, 0.4), "icon": preload("res://game/powerup/icons/item_remote_bomb.svg"), "name": "Item: Remote Bomb" },
+	Type.ITEM_MINE: { "color": Color(0.55, 0.55, 0.45), "icon": preload("res://game/powerup/icons/item_mine.svg"), "name": "Item: Land Mine" },
+	Type.ITEM_SWAP: { "color": Color(0.3, 0.8, 1.0), "icon": preload("res://game/powerup/icons/item_swap.svg"), "name": "Item: Swap Ray" },
+	Type.ITEM_SHOCKWAVE: { "color": Color(0.95, 0.85, 0.4), "icon": preload("res://game/powerup/icons/item_shockwave.svg"), "name": "Item: Shockwave" },
+	Type.ITEM_CURSE_GRENADE: { "color": Color(0.7, 0.2, 0.5), "icon": preload("res://game/powerup/icons/item_curse_grenade.svg"), "name": "Item: Curse Grenade" },
+	Type.ITEM_DECOY: { "color": Color(0.8, 0.8, 0.85), "icon": preload("res://game/powerup/icons/item_decoy.svg"), "name": "Item: Decoy" },
+	Type.ITEM_PORTAL: { "color": Color(0.2, 0.9, 0.8), "icon": preload("res://game/powerup/icons/item_portal.svg"), "name": "Item: Portals" },
+	Type.ITEM_SMOKE: { "color": Color(0.6, 0.62, 0.68), "icon": preload("res://game/powerup/icons/item_smoke.svg"), "name": "Item: Smoke Bomb" },
+	Type.ITEM_VOID_BOMB: { "color": Color(0.45, 0.2, 0.75), "icon": preload("res://game/powerup/icons/item_void_bomb.svg"), "name": "Item: Void Bomb" },
 }
 const BADGE := preload("res://game/powerup/badge.svg")
 const CURSE_BADGE := preload("res://game/powerup/curse_badge.svg")
 const BLESSING_BADGE := preload("res://game/powerup/blessing_badge.svg")
+const ITEM_BADGE := preload("res://game/powerup/item_badge.svg")
 
 const _CURSES := {
 	Type.CURSE_SPEED: Player.CurseType.SPEED,
 	Type.CURSE_INVERT: Player.CurseType.INVERT,
 	Type.CURSE_BOMBS: Player.CurseType.BOMBS,
+	Type.CURSE_BLIND: Player.CurseType.BLIND,
+	Type.CURSE_EMP: Player.CurseType.EMP,
+	Type.CURSE_SLUGGISH: Player.CurseType.SLUGGISH,
+	Type.CURSE_SLIPPERY: Player.CurseType.SLIPPERY,
+	Type.CURSE_AUTORUN: Player.CurseType.AUTORUN,
+	Type.CURSE_SLOW_RELOAD: Player.CurseType.SLOW_RELOAD,
+	Type.CURSE_LEAKY: Player.CurseType.LEAKY,
+	Type.CURSE_PARANOIA: Player.CurseType.PARANOIA,
 }
 ## Each blessing, and the setting that lets crates drop it.
 const _BLESSINGS := {
@@ -121,6 +177,23 @@ const _BLESSINGS := {
 	Type.BLESS_MAGNET: Player.BlessingType.MAGNET,
 	Type.BLESS_SAPPER: Player.BlessingType.SAPPER,
 	Type.BLESS_SUPERBOMB: Player.BlessingType.SUPERBOMB,
+}
+## Each item.
+const _ITEMS := {
+	Type.ITEM_MEGA_BOMB: Player.ItemType.MEGA_BOMB,
+	Type.ITEM_LASER: Player.ItemType.LASER,
+	Type.ITEM_ORBITAL: Player.ItemType.ORBITAL,
+	Type.ITEM_PANIC: Player.ItemType.PANIC,
+	Type.ITEM_TELEPORT: Player.ItemType.TELEPORT,
+	Type.ITEM_REMOTE_BOMB: Player.ItemType.REMOTE_BOMB,
+	Type.ITEM_MINE: Player.ItemType.MINE,
+	Type.ITEM_SWAP: Player.ItemType.SWAP,
+	Type.ITEM_SHOCKWAVE: Player.ItemType.SHOCKWAVE,
+	Type.ITEM_CURSE_GRENADE: Player.ItemType.CURSE_GRENADE,
+	Type.ITEM_DECOY: Player.ItemType.DECOY,
+	Type.ITEM_PORTAL: Player.ItemType.PORTAL,
+	Type.ITEM_SMOKE: Player.ItemType.SMOKE,
+	Type.ITEM_VOID_BOMB: Player.ItemType.VOID_BOMB,
 }
 
 var grid_pos := Vector2i.ZERO
@@ -155,27 +228,84 @@ func _ready() -> void:
 ## from `blessings` by their weights ({ "type", "weight" } entries, like
 ## DROP_WEIGHTS'), none if there are none. The rest are power-ups (see
 ## DROP_WEIGHTS). The defaults reproduce the table as it is.
+## item_chance and `items` likewise (at most what curses and blessings leave).
+## `curse_list`: the curses to pick from, by their weights (like `blessings`)
+## - none if there are none; null: the table's.
 static func roll_type(roll: float, curse_chance := 0.25, blessing_chance := 0.0,
-		blessings: Array = []) -> Type:
-	var curses := DROP_WEIGHTS.filter(func(entry: Dictionary) -> bool: return is_curse(entry["type"]))
+		blessings: Array = [], item_chance := 0.0, items: Array = [], curse_list: Variant = null) -> Type:
+	var curses: Array = DROP_WEIGHTS.filter(func(entry: Dictionary) -> bool: return is_curse(entry["type"])) \
+		if curse_list == null else (curse_list as Array).filter(func(entry: Dictionary) -> bool: return entry["weight"] > 0.0)
+	if curses.is_empty():
+		curse_chance = 0.0
 	var powers := DROP_WEIGHTS.filter(func(entry: Dictionary) -> bool: return not is_curse(entry["type"]))
 	var blessed := blessings.filter(func(entry: Dictionary) -> bool: return entry["weight"] > 0.0)
+	var held := items.filter(func(entry: Dictionary) -> bool: return entry["weight"] > 0.0)
 	curse_chance = clampf(curse_chance, 0.0, 1.0)
 	blessing_chance = clampf(blessing_chance, 0.0, 1.0 - curse_chance) if not blessed.is_empty() else 0.0
-	var power_chance := 1.0 - curse_chance - blessing_chance
+	item_chance = clampf(item_chance, 0.0, 1.0 - curse_chance - blessing_chance) if not held.is_empty() else 0.0
+	var power_chance := 1.0 - curse_chance - blessing_chance - item_chance
 	if roll < power_chance:
 		return _pick(powers, roll / power_chance)
-	if roll < power_chance + curse_chance or blessing_chance <= 0.0:
-		return _pick(curses, clampf((roll - power_chance) / maxf(curse_chance, 0.0001), 0.0, 0.9999))
-	return _pick(blessed, clampf((roll - power_chance - curse_chance) / blessing_chance, 0.0, 0.9999))
+	roll -= power_chance
+	if roll < blessing_chance:
+		return _pick(blessed, clampf(roll / blessing_chance, 0.0, 0.9999))
+	roll -= blessing_chance
+	if roll < item_chance:
+		return _pick(held, clampf(roll / item_chance, 0.0, 0.9999))
+	roll -= item_chance
+	return _pick(curses, clampf(roll / maxf(curse_chance, 0.0001), 0.0, 0.9999))
 
 
 ## The drop the match rules give a crate: roll_type with
-## GameSettings.curse_drop_chance, blessing_drop_chance and each blessing's
-## weight.
+## GameSettings.curse_drop_chance, blessing_drop_chance and each curse's and
+## blessing's weight.
 static func roll_drop(roll: float) -> Type:
 	return roll_type(roll, GameSettings.curse_drop_chance / 100.0, GameSettings.blessing_drop_chance / 100.0,
-		blessing_weights())
+		blessing_weights(), GameSettings.item_drop_chance / 100.0, item_weights(), curse_weights())
+
+
+## Every curse power-up with its weight (GameSettings.curse_<name>_weight).
+static func curse_weights() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for type: Type in _CURSES:
+		result.append({ "type": type, "weight": float(GameSettings.get(curse_setting(type, "weight"))) })
+	return result
+
+
+## A curse's setting, e.g. ("weight") -> "curse_blind_weight".
+static func curse_setting(type: Type, what: String) -> String:
+	return "curse_%s_%s" % [(Type.keys()[type] as String).trim_prefix("CURSE_").to_lower(), what]
+
+
+## A curse by the match rules' weights (roll in [0, 1)) - any of them,
+## equally likely, if they're all at 0 (a curse grenade still curses).
+static func roll_curse(roll: float) -> Type:
+	var curses := curse_weights().filter(func(entry: Dictionary) -> bool: return entry["weight"] > 0.0)
+	if curses.is_empty():
+		curses = _CURSES.keys().map(func(type: Type) -> Dictionary: return { "type": type, "weight": 1.0 })
+	return _pick(curses, clampf(roll, 0.0, 0.9999))
+
+
+## Every item power-up with its weight (GameSettings.item_<name>_weight).
+static func item_weights() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for type: Type in _ITEMS:
+		var setting := "item_%s_weight" % (Type.keys()[type] as String).trim_prefix("ITEM_").to_lower()
+		result.append({ "type": type, "weight": float(GameSettings.get(setting)) })
+	return result
+
+
+static func is_item(powerup_type: Type) -> bool:
+	return _ITEMS.has(powerup_type)
+
+
+## The item a power-up is, and the power-up of an item.
+static func item_of(powerup_type: Type) -> Player.ItemType:
+	return _ITEMS.get(powerup_type, Player.ItemType.NONE)
+
+
+static func type_for_item(item: Player.ItemType) -> Type:
+	return _ITEMS.find_key(item)
 
 
 ## Every blessing power-up with its weight (GameSettings.blessing_<name>_weight),
@@ -227,6 +357,11 @@ static func type_for_blessing(blessing_type: Player.BlessingType) -> Type:
 ## The player's blessing a blessing power-up gives.
 static func blessing_of(powerup_type: Type) -> Player.BlessingType:
 	return _BLESSINGS.get(powerup_type, Player.BlessingType.NONE)
+
+
+## The player's curse a curse power-up gives.
+static func curse_of(powerup_type: Type) -> Player.CurseType:
+	return _CURSES.get(powerup_type, Player.CurseType.NONE)
 
 
 ## The curse power-up of a player's curse.
@@ -281,6 +416,8 @@ func when_blasted() -> GameSettings.CurseWhenBlasted:
 		return GameSettings.curse_when_blasted
 	if is_blessing(type):
 		return GameSettings.blessing_when_blasted
+	if is_item(type):
+		return GameSettings.item_when_blasted
 	return GameSettings.CurseWhenBlasted.DESTROY
 
 
@@ -293,6 +430,8 @@ func try_collect(player: Player) -> bool:
 	if is_curse(type) and player.has_active_curse():
 		return false
 	if is_blessing(type) and player.has_active_blessing():
+		return false
+	if is_item(type) and player.items.held != Player.ItemType.NONE:
 		return false
 	_is_collected = true
 	apply_effect(player)
@@ -310,7 +449,9 @@ func collect_curse(player: Player, stack: bool) -> void:
 	if _is_collected or _is_destroyed or _is_flying:
 		return
 	_is_collected = true
-	if is_blessing(type):
+	if is_item(type):
+		player.items.take(_ITEMS[type])
+	elif is_blessing(type):
 		if stack:
 			player.add_blessing(_BLESSINGS[type])
 		else:
@@ -413,6 +554,8 @@ func apply_effect(player: Player) -> void:
 				player.apply_curse(_CURSES[type])
 			elif is_blessing(type):
 				player.apply_blessing(_BLESSINGS[type])
+			elif is_item(type):
+				player.items.take(_ITEMS[type])
 
 
 # =============================================================================
@@ -425,6 +568,9 @@ func _update_visuals() -> void:
 		_badge.modulate = Color.WHITE
 	elif is_blessing(type):
 		_badge.texture = BLESSING_BADGE
+		_badge.modulate = Color.WHITE
+	elif is_item(type):
+		_badge.texture = ITEM_BADGE
 		_badge.modulate = Color.WHITE
 	else:
 		_badge.texture = BADGE

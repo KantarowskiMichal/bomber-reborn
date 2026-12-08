@@ -268,7 +268,7 @@ func _alive_players(ghosts := true) -> Array[Player]:
 ## Host: `player` is caught (by the snail, a laser, the end of tag) - unless
 ## the debug menu makes everyone invincible.
 func _catch(player: Player, from: Vector2) -> void:
-	if GameSettings.debug_invincible:
+	if GameSettings.debug_invincible or player.is_invulnerable():
 		return
 	var away := player.position - from
 	arena.kill_player(player, away.normalized() if away.length() > 0.1 else Vector2.ZERO)
@@ -402,14 +402,21 @@ func _update_snail(delta: float) -> void:
 	if not _snail:
 		return
 	_snail_speed = minf(_snail_speed + GameSettings.snail_acceleration * delta, MAX_SNAIL_SPEED)
-	var nearest: Player = null
-	for player in _alive_players(false):
-		if nearest == null or _snail.position.distance_to(player.position) < _snail.position.distance_to(nearest.position):
-			nearest = player
+	# The nearest of the players (not ghosts) and decoys - it can't tell.
+	var targets: Array[Node2D] = []
+	targets.append_array(_alive_players(false))
+	targets.append_array(arena.gadgets.decoys())
+	var nearest: Node2D = null
+	for target in targets:
+		if nearest == null or _snail.position.distance_to(target.position) < _snail.position.distance_to(nearest.position):
+			nearest = target
 	if nearest == null:
 		return
 	_snail.crawl_toward(nearest.position, _snail_speed * Grid.TILE_SIZE * delta)
 	var reach := Snail.REACH + GameSettings.player_hitbox_size * 0.5
+	for decoy in arena.gadgets.decoys():
+		if _snail.position.distance_to(decoy.position) < reach:
+			arena.gadgets.pop_decoy(decoy)
 	for player in _alive_players(false):
 		if _snail.position.distance_to(player.position) < reach:
 			Audio.play(&"snail_eat")
@@ -580,3 +587,6 @@ func _update_lasers(delta: float) -> void:
 		for player in _alive_players(false):
 			if beam.position.distance_to(player.position) < reach:
 				_catch(player, beam.position)
+		for decoy in arena.gadgets.decoys():
+			if beam.position.distance_to(decoy.position) < reach:
+				arena.gadgets.pop_decoy(decoy)

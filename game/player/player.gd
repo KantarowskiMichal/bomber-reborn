@@ -25,8 +25,26 @@ signal bomb_placed(grid_pos: Vector2i)
 ## Emitted when the player is killed (explosion or hole).
 signal died(player: Player)
 
-## Types of curses (negative power-ups).
-enum CurseType { NONE, SPEED, INVERT, BOMBS }
+## Types of curses (negative power-ups):
+enum CurseType {
+	NONE,
+	SPEED,        ## Very fast, at a fixed speed (GameSettings.curse_speed).
+	INVERT,       ## Inverted controls.
+	BOMBS,        ## Drops bombs non-stop.
+	BLIND,        ## The screen goes dark but for a little round the player
+	              ## (see CurseVisions) - only on their own machine's screen.
+	EMP,          ## Power-ups switched off: the round's starting stats
+	              ## (see get_max_bombs, get_bomb_range, can_kick, can_throw).
+	SLUGGISH,     ## Very slow, at a fixed speed (GameSettings.curse_sluggish_speed).
+	SLIPPERY,     ## Every floor is ice - slipperier than ice
+	              ## (GameSettings.curse_slippery_grip, in free movement).
+	AUTORUN,      ## Can't stop: keeps going the way they face - they can only turn.
+	SLOW_RELOAD,  ## Bomb slots come back much slower (GameSettings.curse_slow_reload_factor).
+	LEAKY,        ## Every so often one of their power-ups pops out onto a
+	              ## tile nearby, for anyone to take (see _leak_powerups).
+	PARANOIA,     ## Fake bombs go off round them - only on their own
+	              ## machine's screen (see CurseVisions).
+}
 ## Types of blessings (good, for a while - see blessings):
 enum BlessingType {
 	NONE,
@@ -49,6 +67,25 @@ enum BlessingType {
 }
 ## The last seconds of a blessing: the player flickers faster and faster.
 const BLESSING_WARNING_TIME := 2.0
+## Items (picked up from crates, one at a time, used with the interact
+## button - see ItemUser):
+enum ItemType {
+	NONE,
+	MEGA_BOMB,      ## A bomb with fire across the whole arena, through everything.
+	LASER,          ## A beam they steer for a while: burns crates and players.
+	ORBITAL,        ## Aim; missiles rain down there.
+	PANIC,          ## Jump to a safe tile, and nothing can hurt them for a moment.
+	TELEPORT,       ## Aim; jump there.
+	REMOTE_BOMB,    ## Place a bomb that goes off when they press again.
+	MINE,           ## Place a hidden mine that goes off when stepped on.
+	SWAP,           ## Trade places with the player in front of them.
+	SHOCKWAVE,      ## Kick every bomb nearby away.
+	CURSE_GRENADE,  ## Throw a random curse onto the nearest player.
+	DECOY,          ## A fake of them wanders off (and fools the snail, chompers...).
+	PORTAL,         ## Place a pad, then another: a pair of teleporters.
+	SMOKE,          ## A cloud of smoke hides everyone in it.
+	VOID_BOMB,      ## A bomb that drags the 3 x 3 tiles round it into the void.
+}
 
 ## Sliding on ice is this much faster (cooldown multiplier).
 const ICE_SLIDE_MULTIPLIER := 0.5
@@ -81,6 +118,8 @@ var remote_held := Vector2.ZERO
 var remote_pressed := Vector2i.ZERO
 var remote_bomb := false
 var remote_interact := false
+## Seconds nothing can hurt them (after a panic button, a swap).
+var invulnerable_time := 0.0
 ## Replicated: where the host says the player is.
 var target_position := Vector2.ZERO
 ## Replicated: how quickly the shown position catches up (per second), and
@@ -143,13 +182,9 @@ var curses: Dictionary = {}  # CurseType -> float
 var active_curse: CurseType:
 	get:
 		return curses.keys().back() if not curses.is_empty() else CurseType.NONE
-## The sound of catching each curse (the same as picking it up).
-const _CURSE_SOUNDS := {
-	CurseType.SPEED: &"pickup_curse_speed",
-	CurseType.INVERT: &"pickup_curse_invert",
-	CurseType.BOMBS: &"pickup_curse_bombs",
-}
 var _curse_bomb_timer := 0.0
+## Leaky curse: seconds to the next power-up popping out.
+var _leak_timer := 0.0
 
 ## The blessings on the player and the seconds each has left, oldest first
 ## (several only when picking up another stacks it -
@@ -236,6 +271,8 @@ var _actions := {}
 @onready var _collision_shape: CollisionShape2D = $CollisionShape2D
 ## Ghost: the tile they'd become solid on - green if they can, red if not.
 var _ghost_marker: GhostMarker
+## The item they hold and its use (aiming, a laser...) - see ItemUser.
+var items: ItemUser
 
 # =============================================================================
 # LIFECYCLE
@@ -248,6 +285,10 @@ func _ready() -> void:
 	_ghost_marker = GhostMarker.new()
 	_ghost_marker.name = "GhostMarker"
 	add_child(_ghost_marker)
+	items = ItemUser.new()
+	items.name = "Items"
+	items.player = self
+	add_child(items)
 
 
 func _process(delta: float) -> void:
@@ -263,6 +304,7 @@ func _process(delta: float) -> void:
 	if not is_alive:
 		return  # too slow: fell
 	_tick_bomb_reloads(delta)
+	invulnerable_time = maxf(invulnerable_time - delta, 0.0)
 	_tick_curse(delta)
 	_tick_blessings(delta)
 	if not is_alive:
@@ -274,15 +316,27 @@ func _process(delta: float) -> void:
 
 	if controls_enabled:
 		# Our own controls, or (online, on the host) another machine's inputs.
-		if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
+		# Aiming an item, or steering its laser, they stand still: the
+		# controls are the item's (see ItemUser).
+		if items.holds_still():
+			items.steer(_read_input_vector(), delta)
+			if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
+				free_move(Vector2.ZERO, delta)
+			else:
+				_read_pressed_direction()  # (a press now isn't a step later)
+		elif GameSettings.movement_mode == GameSettings.MovementMode.FREE:
 			_handle_free_movement(delta)
 		else:
 			grid_move(_read_input_vector(), _read_pressed_direction())
 
 		if _is_bomb_just_pressed():
-			use_bomb_action()
+			if items.is_aiming():
+				items.cancel_aim()
+			else:
+				use_bomb_action()
 		if _is_interact_just_pressed():
 			use_interact()
+		items.update(delta)
 
 		_handle_curse_effects(delta)
 		_tick_teleporter_wait(delta)
@@ -306,6 +360,7 @@ func _show_state() -> void:
 	_sprite.set_ghost(has_blessing(BlessingType.GHOST))
 	_sprite.set_frightened(arena != null and arena.is_chomper_hunting(self))
 	_sprite.set_slowed(arena != null and arena.is_time_stopped_for(self))
+	_sprite.set_invulnerable(is_invulnerable())
 	_sprite.set_poison(poison)
 	_sprite.set_speed_boost(get_speed_boost_left(), _motion_direction)
 	_cell_marker.show_cell(grid_pos)
@@ -479,6 +534,8 @@ func leave_round() -> void:
 func kill(by_falling := false) -> void:
 	if not is_alive:
 		return
+	if items:
+		items.on_death()
 	is_alive = false
 	visible = false
 	Audio.play(&"player_fall" if by_falling else &"player_death")
@@ -523,6 +580,8 @@ func add_curse(curse_type: CurseType, seconds := -1.0) -> void:
 	curses[curse_type] = left + seconds
 	if curse_type == CurseType.BOMBS and left <= 0.0:
 		_curse_bomb_timer = 0.0
+	if curse_type == CurseType.LEAKY and left <= 0.0:
+		_leak_timer = GameSettings.curse_leaky_interval
 	Log.info(_tag(), "Curse applied: %s" % CurseType.keys()[curse_type])
 
 
@@ -530,6 +589,7 @@ func add_curse(curse_type: CurseType, seconds := -1.0) -> void:
 func clear_curses() -> void:
 	curses.clear()
 	_curse_bomb_timer = 0.0
+	_leak_timer = 0.0
 
 
 ## Touched a cursed player (see Arena._spread_curses): their curses, each on
@@ -540,7 +600,8 @@ func catch_curse(carrier: Player) -> void:
 	for curse_type: CurseType in carrier.curses:
 		curses[curse_type] = curse_duration(curse_type)
 	_curse_bomb_timer = 0.0
-	Audio.play(_CURSE_SOUNDS[active_curse])
+	_leak_timer = GameSettings.curse_leaky_interval
+	Audio.play(Powerup.pickup_sound(Powerup.type_for_curse(active_curse)))
 	Log.info(_tag(), "Caught the curse from Player %d" % carrier.get_player_id())
 
 
@@ -617,14 +678,36 @@ func can_become_solid() -> bool:
 		and not arena.is_hole(grid_pos) and not arena.is_burning(grid_pos) and not arena.is_warp(grid_pos)
 
 
-## Interact button: a ghost on a tile they can stand on becomes solid now.
-## (Later, consumables will use it too.)
+## Interact button, in this order: a ghost on a tile they can stand on
+## becomes solid now; a chomper stops chomping; otherwise their item is
+## used (see ItemUser.interact).
 func use_interact() -> void:
 	if is_ghost():
 		if can_become_solid():
 			end_blessing(BlessingType.GHOST)
 		else:
 			Audio.play(&"ui_error")
+		return
+	if has_blessing(BlessingType.CHOMP):
+		end_blessing(BlessingType.CHOMP)
+		return
+	items.interact()
+
+
+## Just put down a teleporter pad (a portal) where they stand: it doesn't
+## send them off before they've stepped off it.
+func mark_arrived(cell: Vector2i) -> void:
+	_arrived_at = cell
+
+
+## True while nothing can hurt them (see invulnerable_time).
+func is_invulnerable() -> bool:
+	return invulnerable_time > 0.0
+
+
+## Nothing can hurt them for `seconds` (or longer, if they had more left).
+func make_invulnerable(seconds: float) -> void:
+	invulnerable_time = maxf(invulnerable_time, seconds)
 
 
 ## No longer a ghost: solid again where they are - any bomb they're over
@@ -716,9 +799,9 @@ func try_move(direction: Vector2i) -> bool:
 func use_bomb_action() -> void:
 	if not arena or is_ghost():
 		return
-	if has_throw and arena.deflect_bomb(grid_pos, facing_direction):
+	if can_throw() and arena.deflect_bomb(grid_pos, facing_direction):
 		return
-	if has_throw and arena.has_bomb_at(grid_pos):
+	if can_throw() and arena.has_bomb_at(grid_pos):
 		arena.throw_bomb(grid_pos, facing_direction)
 		return
 	if has_curse(CurseType.BOMBS) or has_blessing(BlessingType.CHOMP):
@@ -740,9 +823,44 @@ func blink_to(target: Vector2i) -> void:
 	arena.show_teleport(from, position, self)
 
 
-## Kick, or a juggernaut (who kicks without it).
+## Kick, or a juggernaut (who kicks without it). An EMP switches off kick
+## picked up this round.
 func can_kick() -> bool:
-	return has_kick or has_blessing(BlessingType.JUGGERNAUT)
+	return (has_kick and (GameSettings.starting_has_kick or not has_curse(CurseType.EMP))) \
+		or has_blessing(BlessingType.JUGGERNAUT)
+
+
+## Throw - unless an EMP switched off throw picked up this round.
+func can_throw() -> bool:
+	return has_throw and (GameSettings.starting_has_throw or not has_curse(CurseType.EMP))
+
+
+## Bombs they can have out at once: max_bombs - or, with an EMP, no more
+## than they started the round with.
+func get_max_bombs() -> int:
+	return mini(max_bombs, GameSettings.starting_max_bombs) if has_curse(CurseType.EMP) else max_bombs
+
+
+## Their fire's reach: bomb_range - or, with an EMP, no more than they
+## started the round with.
+func get_bomb_range() -> int:
+	return mini(bomb_range, GameSettings.starting_bomb_range) if has_curse(CurseType.EMP) else bomb_range
+
+
+## Leaky curse: a power-up popped out of them - they don't have it any more
+## (see collected_powerups).
+func lose_powerup(type: Powerup.Type) -> void:
+	match type:
+		Powerup.Type.EXTRA_BOMB:
+			max_bombs = maxi(max_bombs - 1, 0)
+		Powerup.Type.FIRE_RANGE:
+			bomb_range = maxi(bomb_range - 1, 1)
+		Powerup.Type.SPEED:
+			speed_bonus = maxf(speed_bonus - GameSettings.speed_powerup_bonus, 0.0)
+		Powerup.Type.KICK:
+			has_kick = false
+		Powerup.Type.THROW:
+			has_throw = false
 
 
 ## Sapper: defuses every bomb on `cell` that isn't ours.
@@ -757,18 +875,22 @@ func _defuse_bombs_at(cell: Vector2i) -> void:
 func _try_place_bomb() -> bool:
 	if not arena or not arena.can_place_bomb(grid_pos):
 		return false
-	if current_bombs >= max_bombs and not has_blessing(BlessingType.FRENZY):
+	if current_bombs >= get_max_bombs() and not has_blessing(BlessingType.FRENZY):
 		return false
 	bomb_placed.emit(grid_pos)  # (the Game puts it there now)
 	return arena.has_bomb_at(grid_pos)
 
 
-## Movement speed in tiles per second: base speed plus SPEED power-ups, or
-## the fixed curse speed while the speed curse is active. Someone else's
-## time stop slows us down.
+## Movement speed in tiles per second: base speed plus SPEED power-ups (none
+## with an EMP), or the fixed speed of the speed or sluggish curse (the
+## newer one, with both). Someone else's time stop slows us down.
 func get_speed() -> float:
-	var speed := GameSettings.curse_speed if has_curse(CurseType.SPEED) \
-		else GameSettings.player_speed + speed_bonus
+	var speed := GameSettings.player_speed + (0.0 if has_curse(CurseType.EMP) else speed_bonus)
+	for curse_type: CurseType in curses:
+		if curse_type == CurseType.SPEED:
+			speed = GameSettings.curse_speed
+		elif curse_type == CurseType.SLUGGISH:
+			speed = GameSettings.curse_sluggish_speed
 	if arena and arena.is_sticky(grid_pos) and not is_ghost():
 		speed *= 1.0 - GameSettings.sticky_slowdown / 100.0  # wading through goo
 	if is_speed_boosted():
@@ -806,6 +928,11 @@ func apply_curse_to_direction(direction: Vector2) -> Vector2:
 	return direction
 
 
+## On ice - or anywhere, with the slippery curse.
+func is_on_ice() -> bool:
+	return has_curse(CurseType.SLIPPERY) or (arena != null and arena.is_ice(grid_pos))
+
+
 ## Snaps a vector to one grid direction along its dominant axis. Ties go to
 ## the vertical axis, so holding up+right steps up. ZERO stays ZERO.
 static func to_cardinal(v: Vector2) -> Vector2i:
@@ -826,9 +953,11 @@ func free_move(input: Vector2, delta: float) -> void:
 	# input's length is how hard the player pushes (always 1 on a keyboard,
 	# 0..1 on an analog stick); the conveyor push is added on top.
 	var target_velocity := input.limit_length(1.0) * max_speed + (_conveyor_push() if not is_ghost() else Vector2.ZERO)
-	if arena.is_ice(grid_pos) and not is_ghost():
-		# Low grip: velocity eases towards the input instead of jumping to it.
-		velocity = velocity.lerp(target_velocity, 1.0 - exp(-ICE_GRIP * delta))
+	if is_on_ice() and not is_ghost():
+		# Low grip: velocity eases towards the input instead of jumping to it
+		# (hardly at all with the slippery curse).
+		var grip := GameSettings.curse_slippery_grip if has_curse(CurseType.SLIPPERY) else ICE_GRIP
+		velocity = velocity.lerp(target_velocity, 1.0 - exp(-grip * delta))
 	else:
 		velocity = target_velocity
 
@@ -942,6 +1071,11 @@ func _next_grid_direction(held: Vector2) -> Vector2i:
 	if is_sliding and _slide_direction != Vector2i.ZERO:
 		_queued_direction = Vector2i.ZERO
 		return _slide_direction
+	if has_curse(CurseType.AUTORUN):
+		# Can't stop: a key turns them, and on they go that way.
+		var turn := _queued_direction if _queued_direction != Vector2i.ZERO else to_cardinal(held)
+		_queued_direction = Vector2i.ZERO
+		return turn if turn != Vector2i.ZERO else facing_direction
 	if can_hold_to_move():
 		_queued_direction = Vector2i.ZERO
 		return to_cardinal(held)
@@ -960,7 +1094,7 @@ func _check_tile_effects(move_direction: Vector2i) -> void:
 	if _check_hole():
 		return
 
-	if arena.is_ice(grid_pos):
+	if is_on_ice():
 		is_sliding = true
 		_slide_direction = move_direction
 	else:
@@ -1062,8 +1196,12 @@ func _stop_sliding() -> void:
 # PRIVATE - FREE MOVEMENT
 # =============================================================================
 
+## With the autorun curse, no input is still on the way they face.
 func _handle_free_movement(delta: float) -> void:
-	free_move(_read_input_vector(), delta)
+	var input := _read_input_vector()
+	if has_curse(CurseType.AUTORUN) and input.is_zero_approx():
+		input = Vector2(facing_direction)
+	free_move(input, delta)
 
 
 ## Constant push (px/s) from a conveyor in the player's cell, or ZERO.
@@ -1387,7 +1525,10 @@ func _tick_mists(delta: float) -> void:
 # PRIVATE - CURSES
 # =============================================================================
 
+## Slots come back - slower with the slow reload curse.
 func _tick_bomb_reloads(delta: float) -> void:
+	if has_curse(CurseType.SLOW_RELOAD):
+		delta /= maxf(GameSettings.curse_slow_reload_factor, 1.0)
 	for i in _bomb_reloads.size():
 		_bomb_reloads[i] -= delta
 	while not _bomb_reloads.is_empty() and _bomb_reloads[0] <= 0.0:
@@ -1404,6 +1545,8 @@ func _tick_curse(delta: float) -> void:
 			curses.erase(curse_type)
 			if curse_type == CurseType.BOMBS:
 				_curse_bomb_timer = 0.0
+			if curse_type == CurseType.LEAKY:
+				_leak_timer = 0.0
 
 
 ## Every machine: blessings that show in footsteps (`moved`: px since last
@@ -1490,14 +1633,34 @@ func _tick_blessings(delta: float) -> void:
 ## deflects a bomb flying over us, or it would keep bouncing our bombs. (The
 ## player can't drop bombs themselves meanwhile - see use_bomb_action.)
 func _handle_curse_effects(delta: float) -> void:
+	_leak_powerups(delta)
 	if not has_curse(CurseType.BOMBS) or is_ghost() or has_blessing(BlessingType.CHOMP):
 		return
 	_curse_bomb_timer = maxf(_curse_bomb_timer - delta, 0.0)
 	if _curse_bomb_timer > 0.0 or not _try_place_bomb():
 		return  # not due yet - or due, waiting for a bomb to drop
 	_curse_bomb_timer = GameSettings.curse_bombs_interval
-	if GameSettings.curse_bombs_thrown and has_throw and facing_direction != Vector2i.ZERO:
+	if GameSettings.curse_bombs_thrown and can_throw() and facing_direction != Vector2i.ZERO:
 		arena.throw_bomb(grid_pos, facing_direction)
+
+
+## Leaky curse: every GameSettings.curse_leaky_interval, one of the
+## power-ups they picked up this round (at random) pops out onto a tile
+## nearby (see Arena.leak_powerup) - theirs no more. Nothing to lose, or
+## nowhere for it to go: nothing happens.
+func _leak_powerups(delta: float) -> void:
+	if not has_curse(CurseType.LEAKY) or not arena:
+		return
+	_leak_timer -= delta
+	if _leak_timer > 0.0:
+		return
+	_leak_timer = maxf(GameSettings.curse_leaky_interval, 0.1)
+	var collected := collected_powerups()
+	if collected.is_empty():
+		return
+	var type: Powerup.Type = collected[arena.rng.randi_range(0, collected.size() - 1)]
+	if arena.leak_powerup(self, type):
+		lose_powerup(type)
 
 
 # =============================================================================

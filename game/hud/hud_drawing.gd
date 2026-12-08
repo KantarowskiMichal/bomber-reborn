@@ -8,11 +8,20 @@ const CURSE_COLOR := Color(1.0, 0.36, 0.45)
 const CURSE_BACKDROP := Color(0.25, 0.04, 0.1, 0.85)
 const BLESSING_COLOR := Color(1.0, 0.84, 0.35)
 const BLESSING_BACKDROP := Color(0.22, 0.17, 0.03, 0.85)
+const ITEM_COLOR := Color(0.55, 0.82, 1.0)
 
 const CURSE_ICONS := {
 	Player.CurseType.SPEED: preload("res://game/powerup/icons/curse_speed.svg"),
 	Player.CurseType.INVERT: preload("res://game/powerup/icons/curse_invert.svg"),
 	Player.CurseType.BOMBS: preload("res://game/powerup/icons/curse_bombs.svg"),
+	Player.CurseType.BLIND: preload("res://game/powerup/icons/curse_blind.svg"),
+	Player.CurseType.EMP: preload("res://game/powerup/icons/curse_emp.svg"),
+	Player.CurseType.SLUGGISH: preload("res://game/powerup/icons/curse_sluggish.svg"),
+	Player.CurseType.SLIPPERY: preload("res://game/powerup/icons/curse_slippery.svg"),
+	Player.CurseType.AUTORUN: preload("res://game/powerup/icons/curse_autorun.svg"),
+	Player.CurseType.SLOW_RELOAD: preload("res://game/powerup/icons/curse_slow_reload.svg"),
+	Player.CurseType.LEAKY: preload("res://game/powerup/icons/curse_leaky.svg"),
+	Player.CurseType.PARANOIA: preload("res://game/powerup/icons/curse_paranoia.svg"),
 }
 
 
@@ -92,6 +101,16 @@ static func blessing_badge(canvas: CanvasItem, center: Vector2, radius: float, b
 	canvas.draw_texture_rect(icon, Rect2(center - size * 0.5, size), false)
 	canvas.draw_arc(center, radius, 0.0, TAU, 32, Color(BLESSING_COLOR, 0.25), 2.5, true)
 	canvas.draw_arc(center, radius, -PI / 2, -PI / 2 + TAU * fraction_left, 32, BLESSING_COLOR, 2.5, true)
+
+
+## Round steel-blue badge with the held item's icon (Player.ItemType) - a
+## ring round it while it's being used (aimed, burning, placed...).
+static func item_badge(canvas: CanvasItem, center: Vector2, radius: float, item: int, busy := false) -> void:
+	canvas.draw_circle(center, radius, Color(0.06, 0.12, 0.22, 0.9))
+	var icon: Texture2D = Powerup.INFO[Powerup.type_for_item(item)]["icon"]
+	var size := Vector2.ONE * radius * 1.7
+	canvas.draw_texture_rect(icon, Rect2(center - size * 0.5, size), false)
+	canvas.draw_arc(center, radius, 0.0, TAU, 32, ITEM_COLOR if not busy else Color.WHITE, 2.5 if not busy else 3.5, true)
 
 
 ## Rounded progress bar; `fraction` of it is filled from the left.

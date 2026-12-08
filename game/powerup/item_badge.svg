@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Item badge: a steel-blue hexagon with a dark face, so items read as "something to use". -->
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8fd3ff"/>
+      <stop offset="1" stop-color="#2f6fb0"/>
+    </linearGradient>
+  </defs>
+  <polygon points="55.4 44.5 32.0 58.0 8.6 44.5 8.6 17.5 32.0 4.0 55.4 17.5" fill="#000000" fill-opacity="0.35" transform="translate(0 3)"/>
+  <polygon points="55.4 44.5 32.0 58.0 8.6 44.5 8.6 17.5 32.0 4.0 55.4 17.5" fill="url(#steel)" stroke="#123456" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="32" cy="31" r="19" fill="#0f1b2e" stroke="#bfe6ff" stroke-width="2.5"/>
+</svg>

@@ -415,6 +415,171 @@ def powerup_burn():
     return normalize(mix((sizzle, 0, 0.7), (pop, 0, 0.4)), 0.55)
 
 
+# --- Items: picked up with a mechanical clack and a chirp; used with their own sound --
+
+def _item_pickup(notes, seed):
+    # A clack (it's in hand) and a short techy chirp - its notes its own.
+    clack = shape(bandpass(noise(0.05, seed), 1500, 6000), lambda t: math.exp(-t / 0.012))
+    chirp = blip_seq(notes, 0.05, wave_type="square", duty=0.25, decay=0.05)
+    return normalize(mix((clack, 0, 0.7), (lowpass(chirp, 6000), 0.03, 0.5)), 0.75)
+
+
+def pickup_item_mega_bomb():
+    return _item_pickup(['C5', 'G5', 'C6'], 140)
+
+
+def pickup_item_laser():
+    return _item_pickup(['E5', 'B5', 'E6'], 141)
+
+
+def pickup_item_orbital():
+    return _item_pickup(['G5', 'D6', 'G6'], 142)
+
+
+def pickup_item_panic():
+    return _item_pickup(['C6', 'C6', 'C6'], 143)
+
+
+def pickup_item_teleport():
+    return _item_pickup(['A5', 'E6', 'A6'], 144)
+
+
+def pickup_item_remote_bomb():
+    return _item_pickup(['D5', 'A5', 'D6'], 145)
+
+
+def pickup_item_mine():
+    return _item_pickup(['F5', 'C6'], 146)
+
+
+def pickup_item_swap():
+    return _item_pickup(['C5', 'G5', 'C5', 'G5'], 147)
+
+
+def pickup_item_shockwave():
+    return _item_pickup(['C5', 'C6'], 148)
+
+
+def pickup_item_curse_grenade():
+    return _item_pickup(['E5', 'D#5', 'E5'], 149)
+
+
+def pickup_item_decoy():
+    return _item_pickup(['G5', 'G5', 'D6'], 150)
+
+
+def pickup_item_portal():
+    return _item_pickup(['A5', 'C6', 'E6', 'A6'], 151)
+
+
+def pickup_item_smoke():
+    return _item_pickup(['D5', 'F5'], 152)
+
+
+def pickup_item_void_bomb():
+    return _item_pickup(["C5", "F#5", "C5"], 153)
+
+
+def big_explosion():
+    # A bomb with max fire: a deeper boom that rolls on.
+    boom = env(osc(sweep(110, 32, 0.9), 1.1, "sine"), attack=0.003, decay=0.5)
+    crash = shape(lowpass(noise(1.2, 170), sweep(5000, 600, 1.2)), lambda t: math.exp(-t / 0.35))
+    roll = shape(lowpass(noise(1.4, 171), 250), lambda t: math.sin(math.pi * min(t / 1.4, 1)) * 0.8)
+    return normalize(mix((boom, 0, 1.0), (crash, 0, 0.7), (roll, 0.1, 0.6)), 0.9)
+
+
+def mega_explosion():
+    # The mega bomb: the biggest boom there is - a crack, a crushing sub-bass
+    # drop, a wall of noise, debris crackling down for a long while after.
+    crack = shape(highpass(noise(0.15, 172), 1500), lambda t: math.exp(-t / 0.03))
+    sub = env(osc(sweep(80, 18, 2.2), 2.6, "sine"), attack=0.004, decay=1.2)
+    body = env(osc(sweep(160, 40, 1.0), 1.3, "saw"), attack=0.004, decay=0.5)
+    wall = shape(lowpass(noise(2.6, 173), sweep(8000, 300, 2.6)), lambda t: math.exp(-t / 0.7))
+    debris = shape(bandpass(noise(2.4, 174), 1500, 5000),
+                   lambda t: (math.sin(t * 230) > 0.6) * math.exp(-t / 0.8) * min(t / 0.3, 1))
+    return normalize(soft_clip(mix((crack, 0, 0.9), (sub, 0, 1.0), (lowpass(body, 900), 0, 0.6),
+                                   (wall, 0, 0.9), (debris, 0.25, 0.35)), 1.6), 0.98)
+
+
+def void_bomb():
+    # The void: a rush of air sucked in, rising, then a hollow thud as it
+    # snaps shut - and a ringing nothing.
+    dur = 0.6
+    suck = shape(bandpass(noise(dur, 175), 300, 4000), lambda t: (t / dur) ** 2)
+    rise = env(osc(sweep(80, 600, dur), dur, "sine"), attack=0.3, decay=None)
+    thud = env(osc(sweep(90, 30, 0.3), 0.4, "sine"), attack=0.002, decay=0.2)
+    ring = env(osc(note("F#5"), 0.9, "sine", vibrato=0.01, vib_rate=5), attack=0.01, decay=0.6)
+    return normalize(mix((suck, 0, 0.7), (rise, 0, 0.3), (thud, dur, 1.0), (ring, dur, 0.25)), 0.85)
+
+
+def panic_alarm():
+    # A quick two-tone alarm.
+    return normalize(blip_seq(["A5", "D5", "A5", "D5"], 0.08, dur=0.09, wave_type="square", duty=0.5, decay=None), 0.55)
+
+
+def remote_beep():
+    # Beep-beep-boop: detonate.
+    return normalize(blip_seq(["E6", "E6", "C6"], 0.07, wave_type="square", duty=0.3, decay=0.04), 0.5)
+
+
+def mine_click():
+    # A sharp metallic click underfoot.
+    click = shape(bandpass(noise(0.04, 176), 2000, 8000), lambda t: math.exp(-t / 0.006))
+    ting = tone(note("A6"), 0.08, "tri", decay=0.03)
+    return normalize(mix((click, 0, 0.9), (ting, 0, 0.4)), 0.7)
+
+
+def item_aim():
+    # A targeting beep-beep.
+    return normalize(blip_seq(["A6", None, "A6"], 0.06, wave_type="square", duty=0.5, decay=0.03), 0.5)
+
+
+def mine_place():
+    # A heavy clunk and a click: armed.
+    clunk = env(osc(sweep(180, 90, 0.1), 0.15, "square", 0.4), attack=0.002, decay=0.08)
+    click = tone(note("E6"), 0.03, "square", 0.3, decay=0.01)
+    return normalize(mix((lowpass(clunk, 1500), 0, 0.8), (click, 0.12, 0.5)), 0.7)
+
+
+def decoy_poof():
+    # A soft puff of smoke.
+    poof = shape(lowpass(noise(0.35, 160), sweep(3000, 500, 0.35)), lambda t: min(t / 0.01, 1) * math.exp(-t / 0.09))
+    return normalize(poof, 0.6)
+
+
+def smoke_bomb():
+    # A pop and a long hiss of smoke pouring out.
+    pop = env(osc(sweep(400, 120, 0.06), 0.08, "sine"), attack=0.001, decay=0.05)
+    hiss = shape(highpass(noise(1.0, 161), 1500), lambda t: min(t / 0.05, 1) * math.exp(-t / 0.4))
+    return normalize(mix((pop, 0, 0.8), (hiss, 0.03, 0.5)), 0.7)
+
+
+def shockwave():
+    # A deep "whoomph" pushing out.
+    whoomph = env(osc(sweep(140, 45, 0.3), 0.4, "sine"), attack=0.003, decay=0.2)
+    air = shape(lowpass(noise(0.4, 162), sweep(2500, 300, 0.4)), lambda t: math.exp(-t / 0.12))
+    return normalize(mix((whoomph, 0, 1.0), (air, 0, 0.5)), 0.8)
+
+
+def swap_ray():
+    # A warbling zap there and back.
+    zap = env(osc(lambda t: 900 + 600 * math.sin(t * 60), 0.3, "square", 0.3), attack=0.002, decay=0.2)
+    return normalize(lowpass(zap, 5000), 0.6)
+
+
+def orbital_lock():
+    # Locked on: a rising beep, then a distant rumble.
+    beeps = blip_seq(["C6", "E6", "G6"], 0.07, wave_type="square", duty=0.5, decay=0.04)
+    rumble = shape(lowpass(noise(0.8, 163), 300), lambda t: math.sin(math.pi * min(t / 0.8, 1)) * 0.6)
+    return normalize(mix((beeps, 0, 0.5), (rumble, 0.15, 0.6)), 0.7)
+
+
+def portal_place():
+    # A swirling "vwoom" opening up.
+    vwoom = env(osc(sweep(150, 700, 0.35), 0.4, "sine", vibrato=0.06, vib_rate=14), attack=0.02, decay=0.25)
+    return normalize(mix((vwoom, 0, 0.8), (_sparkle(164, 0.2), 0, 0.3)), 0.65)
+
+
 # --- Sudden death: the snail, tag, lasers --------------------------------------
 
 def snail_appear():
@@ -554,6 +719,88 @@ def pickup_curse_bombs():
     uh_oh = mix((tone(note("E4"), 0.18, "square", 0.3, decay=0.12), 0),
                 (tone(note("Bb3"), 0.35, "square", 0.3, decay=0.2), 0.16))
     return normalize(mix((_curse_drone(1.0, 73), 0), *parts, (lowpass(uh_oh, 2500), 0.55, 0.4)), 0.8)
+
+
+def pickup_curse_blind():
+    # The lights going out: a falling hum that's muffled more and more.
+    dur = 0.9
+    hum = osc(sweep(note("A4"), note("A2"), dur), dur, "saw")
+    hum = shape(lowpass(hum, sweep(4000, 200, dur)), lambda t: min(t / 0.02, 1.0) * (1 - t / dur))
+    click = env(highpass(noise(0.02, 91), 1500), attack=0.0005, decay=0.005)
+    return normalize(mix((_curse_drone(dur, 74), 0), (hum, 0, 0.5), (click, 0.0, 0.6)), 0.8)
+
+
+def pickup_curse_emp():
+    # A zap, then everything powering down.
+    zap = shape(bandpass(noise(0.25, 92), 1500, 6000),
+                lambda t: math.exp(-t / 0.05) * (0.6 + 0.4 * math.sin(2 * math.pi * 60 * t)))
+    down = shape(osc(sweep(900, 60, 0.7), 0.7, "square", 0.3), lambda t: min(t / 0.01, 1.0) * (1 - t / 0.7))
+    return normalize(mix((_curse_drone(0.95, 75), 0), (zap, 0, 0.8), (lowpass(down, 3000), 0.08, 0.35)), 0.8)
+
+
+def pickup_curse_sluggish():
+    # A slow, sagging "wah-wahh" that drags along.
+    dur = 1.0
+    wah = osc(lambda t: note("D4") * 2 ** (-(t / dur) * 0.7), dur, "saw")
+    wah = shape(lowpass(wah, lambda t: 300 + 1600 * abs(math.sin(math.pi * t * 2.2))), lambda t: min(t / 0.04, 1.0) * (1 - t / dur))
+    return normalize(mix((_curse_drone(dur, 76), 0), (wah, 0, 0.55)), 0.8)
+
+
+def pickup_curse_slippery():
+    # A squeaky skid sliding off sideways.
+    dur = 0.7
+    squeak = osc(lambda t: 1400 + 500 * math.sin(2 * math.pi * 9 * t) - 600 * t / dur, dur, "tri")
+    squeak = shape(squeak, lambda t: min(t / 0.01, 1.0) * (1 - t / dur))
+    hiss = shape(highpass(noise(dur, 93), 3000), lambda t: 0.25 * (1 - t / dur))
+    return normalize(mix((_curse_drone(0.85, 77), 0), (squeak, 0, 0.35), (hiss, 0, 0.5)), 0.8)
+
+
+def pickup_curse_autorun():
+    # Quick running footsteps that don't stop.
+    parts = []
+    for i in range(9):
+        step = env(lowpass(noise(0.04, 94 + i), 900), attack=0.001, decay=0.015)
+        parts.append((step, i * 0.075, 0.6 if i % 2 else 0.8))
+    run = blip_seq(["C5", "D5", "E5", "F5", "G5", "A5"], 0.07, wave_type="square", duty=0.25, decay=0.05)
+    return normalize(mix((_curse_drone(0.85, 78), 0), *parts, (run, 0.05, 0.25)), 0.8)
+
+
+def pickup_curse_slow_reload():
+    # A clock ticking slower and slower.
+    parts = []
+    t = 0.0
+    step = 0.08
+    while t < 0.8:
+        tick = env(highpass(noise(0.02, int(t * 1000) + 5), 2500), attack=0.0005, decay=0.004)
+        parts.append((mix((tick, 0), (tone(1500, 0.03, "sine", decay=0.01), 0, 0.4)), t, 0.7))
+        t += step
+        step *= 1.45
+    return normalize(mix((_curse_drone(1.0, 79), 0), *parts), 0.8)
+
+
+def pickup_curse_leaky():
+    # Drips: things falling out one by one.
+    parts = []
+    for i, f in enumerate([1200, 950, 1350, 800]):
+        drip = env(osc(sweep(f, f * 2.2, 0.06), 0.08, "sine"), attack=0.001, decay=0.025)
+        parts.append((drip, 0.05 + i * 0.17, 0.6))
+    return normalize(mix((_curse_drone(0.85, 80), 0), *parts), 0.8)
+
+
+def pickup_curse_paranoia():
+    # Whispers and a sudden sting: was that a bomb?
+    dur = 0.9
+    whisper = shape(bandpass(noise(dur, 95), 2500, 7000),
+                    lambda t: 0.3 * abs(math.sin(2 * math.pi * 3.5 * t)) * (1 - t / dur))
+    sting = blip_seq(["F#5", "C6"], 0.04, wave_type="square", duty=0.2, decay=0.1)
+    return normalize(mix((_curse_drone(dur, 81), 0), (whisper, 0, 0.8), (sting, 0.35, 0.35)), 0.8)
+
+
+def curse_leak():
+    # A little pop: something squeezed out of a pocket.
+    pop = env(osc(sweep(300, 900, 0.05), 0.09, "sine"), attack=0.001, decay=0.03)
+    puff = env(lowpass(noise(0.05, 96), 2500), attack=0.001, decay=0.012)
+    return normalize(mix((pop, 0), (puff, 0, 0.4)), 0.7)
 
 
 def curse_end():
@@ -1007,6 +1254,34 @@ SFX = {
     "void_crumble": void_crumble,
     "teleport": teleport,
     "bomb_launch": bomb_launch,
+    "pickup_item_mega_bomb": pickup_item_mega_bomb,
+    "pickup_item_laser": pickup_item_laser,
+    "pickup_item_orbital": pickup_item_orbital,
+    "pickup_item_panic": pickup_item_panic,
+    "pickup_item_teleport": pickup_item_teleport,
+    "pickup_item_remote_bomb": pickup_item_remote_bomb,
+    "pickup_item_mine": pickup_item_mine,
+    "pickup_item_swap": pickup_item_swap,
+    "pickup_item_shockwave": pickup_item_shockwave,
+    "pickup_item_curse_grenade": pickup_item_curse_grenade,
+    "pickup_item_decoy": pickup_item_decoy,
+    "pickup_item_portal": pickup_item_portal,
+    "pickup_item_smoke": pickup_item_smoke,
+    "pickup_item_void_bomb": pickup_item_void_bomb,
+    "big_explosion": big_explosion,
+    "mega_explosion": mega_explosion,
+    "void_bomb": void_bomb,
+    "panic_alarm": panic_alarm,
+    "remote_beep": remote_beep,
+    "mine_click": mine_click,
+    "item_aim": item_aim,
+    "mine_place": mine_place,
+    "decoy_poof": decoy_poof,
+    "smoke_bomb": smoke_bomb,
+    "shockwave": shockwave,
+    "swap_ray": swap_ray,
+    "orbital_lock": orbital_lock,
+    "portal_place": portal_place,
     "snail_appear": snail_appear,
     "snail_eat": snail_eat,
     "tag_switch": tag_switch,
@@ -1022,6 +1297,15 @@ SFX = {
     "pickup_curse_speed": pickup_curse_speed,
     "pickup_curse_invert": pickup_curse_invert,
     "pickup_curse_bombs": pickup_curse_bombs,
+    "pickup_curse_blind": pickup_curse_blind,
+    "pickup_curse_emp": pickup_curse_emp,
+    "pickup_curse_sluggish": pickup_curse_sluggish,
+    "pickup_curse_slippery": pickup_curse_slippery,
+    "pickup_curse_autorun": pickup_curse_autorun,
+    "pickup_curse_slow_reload": pickup_curse_slow_reload,
+    "pickup_curse_leaky": pickup_curse_leaky,
+    "pickup_curse_paranoia": pickup_curse_paranoia,
+    "curse_leak": curse_leak,
     "curse_end": curse_end,
     "pickup_bless_chomp": pickup_bless_chomp,
     "pickup_bless_ghost": pickup_bless_ghost,

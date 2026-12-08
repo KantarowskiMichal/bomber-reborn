@@ -34,9 +34,11 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
+## Shown above the player - unless they're hidden in a smoke cloud.
 func _should_show() -> bool:
 	return GameSettings.show_player_hud \
-		and GameSettings.player_hud_position == GameSettings.HudPosition.ABOVE_PLAYER
+		and GameSettings.player_hud_position == GameSettings.HudPosition.ABOVE_PLAYER \
+		and not (_player.arena and _player.arena.gadgets and _player.arena.gadgets.is_in_smoke(_player.position))
 
 
 func _draw() -> void:
@@ -50,7 +52,7 @@ func _draw() -> void:
 
 
 func _draw_bombs(center: Vector2) -> void:
-	var count := maxi(_player.max_bombs, _player.current_bombs)
+	var count := maxi(_player.get_max_bombs(), _player.current_bombs)
 	if count <= 0:
 		return
 	var width := HudDrawing.bombs_width(count, BOMB_RADIUS, BOMB_SPACING)
@@ -59,3 +61,6 @@ func _draw_bombs(center: Vector2) -> void:
 	HudDrawing.panel(self, pill, _player.player_color, pill.size.y * 0.5)
 	HudDrawing.bombs(self, Vector2(center.x - width * 0.5 + BOMB_RADIUS, center.y + 1.0), count,
 		_player.get_bomb_reload_progress(), _player.player_color.lightened(0.2), BOMB_RADIUS, BOMB_SPACING)
+	# The item they hold, just right of the bombs.
+	if _player.items and _player.items.held != Player.ItemType.NONE:
+		HudDrawing.item_badge(self, Vector2(pill.end.x + 10.0, center.y), 8.0, _player.items.held, _player.items.is_busy())

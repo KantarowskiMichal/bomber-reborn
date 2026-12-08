@@ -123,7 +123,8 @@ func test_test_arena_has_all_powerups() -> void:
 	var game := _start(TestGameScene)
 	var arena: Arena = game.get_node("Arena")
 	assert_eq(arena.width, TestLevel.WIDTH)
-	assert_eq(arena.powerups.size(), (TestLevel.ALL_POWERUPS.size() + TestLevel.ALL_BLESSINGS.size()) * 2)
+	assert_eq(arena.powerups.size(), (TestLevel.ALL_POWERUPS.size() + TestLevel.ALL_CURSES.size()
+		+ TestLevel.ALL_BLESSINGS.size() + TestLevel.ALL_ITEMS.size()) * 2)
 
 
 func test_bomb_lost_in_hole_still_returns_its_slot() -> void:

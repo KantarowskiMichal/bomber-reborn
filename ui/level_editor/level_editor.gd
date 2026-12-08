@@ -46,11 +46,17 @@ const SHORTCUTS := [
 ## [tile] or [tile, its settings] (each power-up type is its own button).
 const POWERUPS: Array[int] = [Powerup.Type.EXTRA_BOMB, Powerup.Type.FIRE_RANGE, Powerup.Type.SPEED,
 	Powerup.Type.KICK, Powerup.Type.THROW]
-const CURSES: Array[int] = [Powerup.Type.CURSE_SPEED, Powerup.Type.CURSE_INVERT, Powerup.Type.CURSE_BOMBS]
+const CURSES: Array[int] = [Powerup.Type.CURSE_SPEED, Powerup.Type.CURSE_INVERT, Powerup.Type.CURSE_BOMBS,
+	Powerup.Type.CURSE_BLIND, Powerup.Type.CURSE_EMP, Powerup.Type.CURSE_SLUGGISH, Powerup.Type.CURSE_SLIPPERY,
+	Powerup.Type.CURSE_AUTORUN, Powerup.Type.CURSE_SLOW_RELOAD, Powerup.Type.CURSE_LEAKY, Powerup.Type.CURSE_PARANOIA]
 const BLESSINGS: Array[int] = [Powerup.Type.BLESS_CHOMP, Powerup.Type.BLESS_GHOST, Powerup.Type.BLESS_MAX_FIRE,
 	Powerup.Type.BLESS_FRENZY, Powerup.Type.BLESS_PIERCE, Powerup.Type.BLESS_LUCKY, Powerup.Type.BLESS_JUGGERNAUT,
 	Powerup.Type.BLESS_TIME_STOP, Powerup.Type.BLESS_BLINK, Powerup.Type.BLESS_MAGNET, Powerup.Type.BLESS_SAPPER,
 	Powerup.Type.BLESS_SUPERBOMB]
+const ITEMS: Array[int] = [Powerup.Type.ITEM_MEGA_BOMB, Powerup.Type.ITEM_LASER, Powerup.Type.ITEM_ORBITAL,
+	Powerup.Type.ITEM_PANIC, Powerup.Type.ITEM_TELEPORT, Powerup.Type.ITEM_REMOTE_BOMB, Powerup.Type.ITEM_MINE,
+	Powerup.Type.ITEM_SWAP, Powerup.Type.ITEM_SHOCKWAVE, Powerup.Type.ITEM_CURSE_GRENADE, Powerup.Type.ITEM_DECOY,
+	Powerup.Type.ITEM_PORTAL, Powerup.Type.ITEM_SMOKE, Powerup.Type.ITEM_VOID_BOMB]
 static var PALETTE: Array = [
 	{ "tab": "Floor", "sections": [
 		{ "title": "Surfaces", "tiles": [[LevelData.Tile.ICE], [LevelData.Tile.STICKY], [LevelData.Tile.HOLE]] },
@@ -65,6 +71,8 @@ static var PALETTE: Array = [
 		{ "title": "Curses", "tiles": CURSES.map(func(type: int) -> Array:
 			return [LevelData.Tile.POWERUP, { "type": type }]) },
 		{ "title": "Blessings", "tiles": BLESSINGS.map(func(type: int) -> Array:
+			return [LevelData.Tile.POWERUP, { "type": type }]) },
+		{ "title": "Items", "tiles": ITEMS.map(func(type: int) -> Array:
 			return [LevelData.Tile.POWERUP, { "type": type }]) },
 	]},
 	{ "tab": "Mists", "sections": [
@@ -847,7 +855,7 @@ static func _label(tile: int, config: Dictionary) -> String:
 	if tile == LevelData.Tile.POWERUP:
 		# (Curses and blessings are in their own sections: "Speed", not "Curse: Speed".)
 		return (Powerup.INFO[int(config.get("type", 0))]["name"] as String).trim_prefix("Curse: ") \
-			.trim_prefix("Blessing: ")
+			.trim_prefix("Blessing: ").trim_prefix("Item: ")
 	if tile == LevelData.Tile.TELEPORTER:
 		return "Teleporter %d" % int(config.get("id", 1))
 	if LevelData.is_conveyor(tile):

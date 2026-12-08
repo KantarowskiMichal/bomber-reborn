@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Curse - Autorun: running on and on - an arrow that won't stop. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M8 22 H20 M4 32 H16 M8 42 H20" fill="none" stroke="#141726" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M24 32 H48" fill="none" stroke="#141726" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M44 20 L58 32 L44 44 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M8 22 H20 M4 32 H16 M8 42 H20" fill="none" stroke="#ff5c72" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M24 32 H48" fill="none" stroke="#ff5c72" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M44 20 L58 32 L44 44 Z" fill="#ff5c72"/>
+  </g>
+</svg>

@@ -82,6 +82,34 @@ const SOUNDS := {
 	&"void_crumble": { "volume": -6.0, "pitch": 0.1, "gap": 0.05 },
 	&"teleport": { "volume": -6.0, "pitch": 0.06, "gap": 0.05 },
 	&"bomb_launch": { "volume": -4.0, "pitch": 0.08, "gap": 0.05 },
+	&"pickup_item_mega_bomb": { "volume": -3.0 },
+	&"pickup_item_laser": { "volume": -3.0 },
+	&"pickup_item_orbital": { "volume": -3.0 },
+	&"pickup_item_panic": { "volume": -3.0 },
+	&"pickup_item_teleport": { "volume": -3.0 },
+	&"pickup_item_remote_bomb": { "volume": -3.0 },
+	&"pickup_item_mine": { "volume": -3.0 },
+	&"pickup_item_swap": { "volume": -3.0 },
+	&"pickup_item_shockwave": { "volume": -3.0 },
+	&"pickup_item_curse_grenade": { "volume": -3.0 },
+	&"pickup_item_decoy": { "volume": -3.0 },
+	&"pickup_item_portal": { "volume": -3.0 },
+	&"pickup_item_smoke": { "volume": -3.0 },
+	&"pickup_item_void_bomb": { "volume": -3.0 },
+	&"big_explosion": { "volume": -1.0, "pitch": 0.04, "gap": 0.2 },
+	&"mega_explosion": { "volume": 3.0, "gap": 0.5 },
+	&"void_bomb": { "volume": -1.0, "pitch": 0.04, "gap": 0.1 },
+	&"panic_alarm": { "volume": -4.0 },
+	&"remote_beep": { "volume": -5.0 },
+	&"mine_click": { "volume": -3.0, "gap": 0.05 },
+	&"item_aim": { "volume": -8.0, "gap": 0.1 },
+	&"mine_place": { "volume": -5.0, "gap": 0.1 },
+	&"decoy_poof": { "volume": -6.0, "pitch": 0.08, "gap": 0.05 },
+	&"smoke_bomb": { "volume": -4.0, "gap": 0.1 },
+	&"shockwave": { "volume": -3.0, "pitch": 0.05, "gap": 0.1 },
+	&"swap_ray": { "volume": -4.0, "gap": 0.1 },
+	&"orbital_lock": { "volume": -4.0, "gap": 0.2 },
+	&"portal_place": { "volume": -5.0, "pitch": 0.06, "gap": 0.1 },
 	&"snail_appear": { "volume": -3.0 },
 	&"snail_eat": { "volume": -2.0, "pitch": 0.06, "gap": 0.1 },
 	&"tag_switch": { "volume": -4.0, "pitch": 0.06, "gap": 0.1 },
@@ -97,6 +125,15 @@ const SOUNDS := {
 	&"pickup_curse_speed": { "volume": -3.0 },
 	&"pickup_curse_invert": { "volume": -3.0 },
 	&"pickup_curse_bombs": { "volume": -3.0 },
+	&"pickup_curse_blind": { "volume": -3.0 },
+	&"pickup_curse_emp": { "volume": -3.0 },
+	&"pickup_curse_sluggish": { "volume": -3.0 },
+	&"pickup_curse_slippery": { "volume": -3.0 },
+	&"pickup_curse_autorun": { "volume": -3.0 },
+	&"pickup_curse_slow_reload": { "volume": -3.0 },
+	&"pickup_curse_leaky": { "volume": -3.0 },
+	&"pickup_curse_paranoia": { "volume": -3.0 },
+	&"curse_leak": { "volume": -6.0, "pitch": 0.08, "gap": 0.1 },
 	&"curse_end": { "volume": -5.0 },
 	&"pickup_bless_chomp": { "volume": -3.0 },
 	&"pickup_bless_ghost": { "volume": -3.0 },
@@ -263,6 +300,12 @@ func play(sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
 		if not Net.is_host():
 			return false
 		Net.send_event("sound", [String(sound), extra_db, pitch])
+	return _play(sound, extra_db, pitch)
+
+
+## A sound for this machine only, even online - for what only this screen
+## shows (see CurseVisions).
+func play_here(sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
 	return _play(sound, extra_db, pitch)
 
 

@@ -46,7 +46,7 @@ func _draw() -> void:
 		player.player_color.lightened(0.35))
 
 	# Bombs.
-	var count := maxi(player.max_bombs, player.current_bombs)
+	var count := maxi(player.get_max_bombs(), player.current_bombs)
 	HudDrawing.bombs(self, Vector2(56 + BOMB_RADIUS, 47), count, player.get_bomb_reload_progress(),
 		player.player_color.lightened(0.2), BOMB_RADIUS, BOMB_SPACING)
 
@@ -75,6 +75,12 @@ func _draw() -> void:
 			draw_string(font, center + Vector2(-20, CURSE_RADIUS + 13), "%.0fs" % ceilf(time_left),
 				HORIZONTAL_ALIGNMENT_CENTER, 40, 12, HudDrawing.BLESSING_COLOR)
 			slot += 1
+
+	# The item they hold, by the bombs.
+	if alive and player.items.held != Player.ItemType.NONE:
+		var count_width := HudDrawing.bombs_width(maxi(player.get_max_bombs(), player.current_bombs), BOMB_RADIUS, BOMB_SPACING)
+		HudDrawing.item_badge(self, Vector2(56 + count_width + 16.0, 47), 10.0, player.items.held,
+			player.items.is_busy())
 
 	# Step cooldown along the bottom edge.
 	if alive and GameSettings.movement_mode == GameSettings.MovementMode.SNAP:

@@ -51,6 +51,21 @@ enum ImperviousTouch {
 	DESTROY,     ## It burns up.
 }
 
+## A player holding an item touches another one (item_when_holding):
+enum ItemWhenHolding {
+	IGNORE,             ## Leaves it lying there.
+	REPLACE,            ## Takes it; the old one is gone.
+	KNOCK_AWAY,         ## Leaves it - knocked away to a random tile.
+	REPLACE_KNOCK_OLD,  ## Takes it; the old one is knocked away to a random tile.
+}
+
+## How someone else's land mine looks on a screen shared by several
+## players (mine_shared_look) - they can't be hidden from those players.
+enum MineLook {
+	FAINT,  ## A faint outline, blending in.
+	FULL,   ## Plain to see.
+}
+
 ## A player dies (death_drops): the power-ups they picked up...
 enum DeathDrops {
 	NONE,       ## ...go with them.
@@ -82,6 +97,31 @@ const DEFAULTS := {
 	"curse_speed_duration": 10.0,
 	"curse_invert_duration": 10.0,
 	"curse_bombs_duration": 10.0,
+	"curse_blind_duration": 8.0,
+	"curse_emp_duration": 10.0,
+	"curse_sluggish_duration": 8.0,
+	"curse_slippery_duration": 8.0,
+	"curse_autorun_duration": 6.0,
+	"curse_slow_reload_duration": 10.0,
+	"curse_leaky_duration": 10.0,
+	"curse_paranoia_duration": 12.0,
+	"curse_speed_weight": 10,
+	"curse_invert_weight": 8,
+	"curse_bombs_weight": 7,
+	"curse_blind_weight": 6,
+	"curse_emp_weight": 6,
+	"curse_sluggish_weight": 6,
+	"curse_slippery_weight": 5,
+	"curse_autorun_weight": 5,
+	"curse_slow_reload_weight": 5,
+	"curse_leaky_weight": 5,
+	"curse_paranoia_weight": 5,
+	"curse_sluggish_speed": 1.5,
+	"curse_slippery_grip": 0.6,
+	"curse_slow_reload_factor": 3.0,
+	"curse_leaky_interval": 2.0,
+	"curse_blind_radius": 2.5,
+	"curse_paranoia_interval": 1.2,
 	"curses_spread": true,
 	"curse_bombs_thrown": false,
 	"curse_bombs_interval": 0.05,
@@ -120,6 +160,47 @@ const DEFAULTS := {
 	"blessing_sapper_duration": 10.0,
 	"blessing_superbomb_duration": 10.0,
 	"blessing_magnet_radius": 3.0,
+	# Items (see Player.ItemType): the rules, how likely each, tuning
+	"item_when_holding": ItemWhenHolding.IGNORE,
+	"item_when_blasted": CurseWhenBlasted.DESTROY,
+	"item_mega_bomb_weight": 10,
+	"item_laser_weight": 10,
+	"item_orbital_weight": 10,
+	"item_panic_weight": 10,
+	"item_teleport_weight": 10,
+	"item_remote_bomb_weight": 10,
+	"item_mine_weight": 10,
+	"item_swap_weight": 10,
+	"item_shockwave_weight": 10,
+	"item_curse_grenade_weight": 10,
+	"item_decoy_weight": 10,
+	"item_portal_weight": 10,
+	"item_smoke_weight": 10,
+	"item_void_bomb_weight": 10,
+	"item_aim_time": 5.0,
+	"item_laser_time": 6.0,
+	"item_laser_warning": 0.4,
+	"item_mega_bomb_fuse": 3.0,
+	"item_remote_bomb_range": 0,
+	"item_void_bomb_size": 1,
+	"item_decoy_speed": 3.3,
+	"item_laser_speed": 4.0,
+	"item_laser_grip": 1.0,
+	"item_orbital_delay": 1.0,
+	"item_orbital_missiles": 6,
+	"item_orbital_radius": 1.5,
+	"item_orbital_range": 1,
+	"item_panic_grace": 1.5,
+	"item_mine_range": 2,
+	"item_mine_hurts_owner": true,
+	"item_mine_shared_look": MineLook.FAINT,
+	"item_swap_time": 0.25,
+	"item_swap_grace": 1.0,
+	"item_shockwave_radius": 3.0,
+	"item_decoy_time": 8.0,
+	"item_portal_time": 30.0,
+	"item_smoke_radius": 2.0,
+	"item_smoke_time": 6.0,
 	"blessing_time_stop_slowdown": 50,
 	# Speeds, in tiles per second
 	"player_speed": 3.3,
@@ -193,6 +274,7 @@ const DEFAULTS := {
 	"powerup_drop_chance": 0.3,
 	"curse_drop_chance": 25,
 	"blessing_drop_chance": 10,
+	"item_drop_chance": 10,
 	# Player starting stats (classic rules: one bomb, short fire, no abilities)
 	"starting_max_bombs": 1,
 	"starting_bomb_range": 1,
@@ -260,6 +342,40 @@ var conveyor_move_interval: float = DEFAULTS.conveyor_move_interval
 var curse_speed_duration: float = DEFAULTS.curse_speed_duration
 var curse_invert_duration: float = DEFAULTS.curse_invert_duration
 var curse_bombs_duration: float = DEFAULTS.curse_bombs_duration
+var curse_blind_duration: float = DEFAULTS.curse_blind_duration
+var curse_emp_duration: float = DEFAULTS.curse_emp_duration
+var curse_sluggish_duration: float = DEFAULTS.curse_sluggish_duration
+var curse_slippery_duration: float = DEFAULTS.curse_slippery_duration
+var curse_autorun_duration: float = DEFAULTS.curse_autorun_duration
+var curse_slow_reload_duration: float = DEFAULTS.curse_slow_reload_duration
+var curse_leaky_duration: float = DEFAULTS.curse_leaky_duration
+var curse_paranoia_duration: float = DEFAULTS.curse_paranoia_duration
+## How likely crates drop each curse, relative to each other (0 = never;
+## see Powerup.roll_drop) - a curse grenade picks by them too.
+var curse_speed_weight: int = DEFAULTS.curse_speed_weight
+var curse_invert_weight: int = DEFAULTS.curse_invert_weight
+var curse_bombs_weight: int = DEFAULTS.curse_bombs_weight
+var curse_blind_weight: int = DEFAULTS.curse_blind_weight
+var curse_emp_weight: int = DEFAULTS.curse_emp_weight
+var curse_sluggish_weight: int = DEFAULTS.curse_sluggish_weight
+var curse_slippery_weight: int = DEFAULTS.curse_slippery_weight
+var curse_autorun_weight: int = DEFAULTS.curse_autorun_weight
+var curse_slow_reload_weight: int = DEFAULTS.curse_slow_reload_weight
+var curse_leaky_weight: int = DEFAULTS.curse_leaky_weight
+var curse_paranoia_weight: int = DEFAULTS.curse_paranoia_weight
+## Sluggish curse: the fixed speed (tiles/s).
+var curse_sluggish_speed: float = DEFAULTS.curse_sluggish_speed
+## Slippery curse, free movement: how quickly the player's speed follows
+## their input (per second) - lower is slipperier (ice: Player.ICE_GRIP).
+var curse_slippery_grip: float = DEFAULTS.curse_slippery_grip
+## Slow reload curse: bomb slots come back this many times slower.
+var curse_slow_reload_factor: float = DEFAULTS.curse_slow_reload_factor
+## Leaky curse: seconds between power-ups popping out.
+var curse_leaky_interval: float = DEFAULTS.curse_leaky_interval
+## Blind curse: how far the player sees round them (tiles).
+var curse_blind_radius: float = DEFAULTS.curse_blind_radius
+## Paranoia curse: seconds between fake bombs (on average).
+var curse_paranoia_interval: float = DEFAULTS.curse_paranoia_interval
 ## Curses are catching: a cursed player passes their curse on to anyone
 ## without one they touch (see Arena._spread_curses).
 var curses_spread: bool = DEFAULTS.curses_spread
@@ -314,6 +430,70 @@ var blessing_blink_duration: float = DEFAULTS.blessing_blink_duration
 var blessing_magnet_duration: float = DEFAULTS.blessing_magnet_duration
 var blessing_sapper_duration: float = DEFAULTS.blessing_sapper_duration
 var blessing_superbomb_duration: float = DEFAULTS.blessing_superbomb_duration
+## A player holding an item touching another (see Arena._offer_powerup),
+## and fire hitting one on the floor.
+var item_when_holding: ItemWhenHolding = DEFAULTS.item_when_holding
+var item_when_blasted: CurseWhenBlasted = DEFAULTS.item_when_blasted
+## How likely crates drop each item, relative to each other (0 = never).
+var item_mega_bomb_weight: int = DEFAULTS.item_mega_bomb_weight
+var item_laser_weight: int = DEFAULTS.item_laser_weight
+var item_orbital_weight: int = DEFAULTS.item_orbital_weight
+var item_panic_weight: int = DEFAULTS.item_panic_weight
+var item_teleport_weight: int = DEFAULTS.item_teleport_weight
+var item_remote_bomb_weight: int = DEFAULTS.item_remote_bomb_weight
+var item_mine_weight: int = DEFAULTS.item_mine_weight
+var item_swap_weight: int = DEFAULTS.item_swap_weight
+var item_shockwave_weight: int = DEFAULTS.item_shockwave_weight
+var item_curse_grenade_weight: int = DEFAULTS.item_curse_grenade_weight
+var item_decoy_weight: int = DEFAULTS.item_decoy_weight
+var item_portal_weight: int = DEFAULTS.item_portal_weight
+var item_smoke_weight: int = DEFAULTS.item_smoke_weight
+var item_void_bomb_weight: int = DEFAULTS.item_void_bomb_weight
+## Aiming (orbital strike, teleport): seconds before it goes off wherever
+## the crosshair is.
+var item_aim_time: float = DEFAULTS.item_aim_time
+## Laser: how long it burns (s), how fast its beam can go (tiles/s) and how
+## quickly it picks up speed or turns (the lower, the more it drifts - a
+## player on ice has 2.5).
+var item_laser_time: float = DEFAULTS.item_laser_time
+var item_laser_speed: float = DEFAULTS.item_laser_speed
+var item_laser_grip: float = DEFAULTS.item_laser_grip
+## Laser: the warning before its beam strikes (s) - a moment to run.
+var item_laser_warning: float = DEFAULTS.item_laser_warning
+## Mega bomb: its fuse (s).
+var item_mega_bomb_fuse: float = DEFAULTS.item_mega_bomb_fuse
+## Remote bomb: its fire range (0 = the player's own).
+var item_remote_bomb_range: int = DEFAULTS.item_remote_bomb_range
+## Void bomb: how far round it the tiles fall away (1 = 3 x 3, 2 = 5 x 5...).
+var item_void_bomb_size: int = DEFAULTS.item_void_bomb_size
+## Decoy: how fast it wanders (tiles/s).
+var item_decoy_speed: float = DEFAULTS.item_decoy_speed
+## Orbital strike: the wait before the missiles (s), how many, over how
+## wide (tiles) and each one's fire range.
+var item_orbital_delay: float = DEFAULTS.item_orbital_delay
+var item_orbital_missiles: int = DEFAULTS.item_orbital_missiles
+var item_orbital_radius: float = DEFAULTS.item_orbital_radius
+var item_orbital_range: int = DEFAULTS.item_orbital_range
+## Panic button: seconds nothing can hurt them after the jump.
+var item_panic_grace: float = DEFAULTS.item_panic_grace
+## Land mine: its fire range; whether its owner sets it off too, once
+## they've stepped off it; how others' mines look on a shared screen.
+var item_mine_range: int = DEFAULTS.item_mine_range
+var item_mine_hurts_owner: bool = DEFAULTS.item_mine_hurts_owner
+var item_mine_shared_look: MineLook = DEFAULTS.item_mine_shared_look
+## Swap ray: the swap takes this long (s); then both can't be hurt for
+## item_swap_grace seconds.
+var item_swap_time: float = DEFAULTS.item_swap_time
+var item_swap_grace: float = DEFAULTS.item_swap_grace
+## Shockwave: bombs within this many tiles are kicked away.
+var item_shockwave_radius: float = DEFAULTS.item_shockwave_radius
+## Decoy: how long it wanders about (s).
+var item_decoy_time: float = DEFAULTS.item_decoy_time
+## Portals: how long a pair lasts (s; 0 = the whole round).
+var item_portal_time: float = DEFAULTS.item_portal_time
+## Smoke bomb: how far the cloud spreads (tiles) and how long it hangs (s).
+var item_smoke_radius: float = DEFAULTS.item_smoke_radius
+var item_smoke_time: float = DEFAULTS.item_smoke_time
 ## Magnet: power-ups within this many tiles fly to the player.
 var blessing_magnet_radius: float = DEFAULTS.blessing_magnet_radius
 ## Time stop: everyone else is this many percent slower.
@@ -372,6 +552,9 @@ var curse_drop_chance: int = DEFAULTS.curse_drop_chance
 ## Of what crates drop, the share that's blessings (percent - at most what
 ## curses leave).
 var blessing_drop_chance: int = DEFAULTS.blessing_drop_chance
+## Of what crates drop, the share that's items (percent - at most what
+## curses and blessings leave).
+var item_drop_chance: int = DEFAULTS.item_drop_chance
 
 var starting_max_bombs: int = DEFAULTS.starting_max_bombs
 var starting_bomb_range: int = DEFAULTS.starting_bomb_range

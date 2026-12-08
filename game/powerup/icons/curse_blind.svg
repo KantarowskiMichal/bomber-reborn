@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Curse - Blind: an eye shut, struck through. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M10 32 Q32 12 54 32 Q32 52 10 32 Z" fill="none" stroke="#141726" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="32" cy="32" r="7" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M14 50 L50 14" fill="none" stroke="#141726" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M10 32 Q32 12 54 32 Q32 52 10 32 Z" fill="none" stroke="#ff5c72" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="32" cy="32" r="7" fill="#ff5c72"/>
+    <path d="M14 50 L50 14" fill="none" stroke="#ff5c72" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

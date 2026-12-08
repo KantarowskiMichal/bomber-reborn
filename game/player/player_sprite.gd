@@ -13,7 +13,15 @@ extends Node2D
 ## - every curse: a pulsing aura in the curse's color and a tint on the body,
 ## - speed: the body jitters nervously,
 ## - invert: the body spins,
-## - bombs: the body swells and shrinks like it's about to burst.
+## - bombs: the body swells and shrinks like it's about to burst,
+## - blind: it sways side to side, groping its way,
+## - EMP: it twitches now and then, as if shocked,
+## - sluggish: squashed flat, sagging,
+## - slippery: it wobbles, tilting back and forth,
+## - autorun: it leans the way it's going,
+## - slow reload: it breathes slowly in and out,
+## - leaky: it jiggles,
+## - paranoia: it trembles.
 ##
 ## Blessings (set_blessing) shine instead: a soft glow in the blessing's
 ## color, and in its last seconds (Player.BLESSING_WARNING_TIME) the whole
@@ -66,6 +74,14 @@ const CURSE_COLORS := {
 	Player.CurseType.SPEED: Color(1.0, 0.3, 0.25),
 	Player.CurseType.INVERT: Color(0.75, 0.4, 1.0),
 	Player.CurseType.BOMBS: Color(1.0, 0.6, 0.2),
+	Player.CurseType.BLIND: Color(0.45, 0.45, 0.6),
+	Player.CurseType.EMP: Color(0.35, 0.75, 1.0),
+	Player.CurseType.SLUGGISH: Color(0.55, 0.75, 0.3),
+	Player.CurseType.SLIPPERY: Color(0.6, 0.92, 1.0),
+	Player.CurseType.AUTORUN: Color(1.0, 0.85, 0.2),
+	Player.CurseType.SLOW_RELOAD: Color(0.75, 0.6, 0.45),
+	Player.CurseType.LEAKY: Color(0.3, 0.85, 0.7),
+	Player.CurseType.PARANOIA: Color(1.0, 0.35, 0.7),
 }
 ## Aura: how far it reaches past the shape, and pulses per second.
 const AURA_REACH := 7.0
@@ -128,6 +144,7 @@ var _blessing := Player.BlessingType.NONE
 ## Seconds the blessing has left (it flickers near the end).
 var _blessing_left := 0.0
 var _ghost := false
+var _invulnerable := false
 var _frightened := false
 var _slowed := false
 ## Bob and chomp clocks (time-stopped: they run slow).
@@ -190,10 +207,29 @@ func _process(delta: float) -> void:
 			spin = _time * INVERT_SPIN_SPEED
 		Player.CurseType.BOMBS:
 			swell = 1.0 + BOMBS_SWELL * (0.5 + 0.5 * sin(_time * TAU * BOMBS_SWELL_RATE))
+		Player.CurseType.BLIND:
+			offset.x += sin(_time * 2.5) * 2.0
+		Player.CurseType.EMP:
+			if fmod(_time, 0.7) < 0.12:  # a jolt now and then
+				offset += Vector2(sin(_time * 97.0), cos(_time * 83.0)) * 2.2
+		Player.CurseType.SLUGGISH:
+			swell = 0.92
+			offset.y += 1.5
+		Player.CurseType.SLIPPERY:
+			spin = sin(_time * 5.0) * 0.25
+		Player.CurseType.AUTORUN:
+			offset += _look * 2.0
+			spin = _look.x * 0.15
+		Player.CurseType.SLOW_RELOAD:
+			swell = 1.0 + 0.05 * sin(_time * 1.5)
+		Player.CurseType.LEAKY:
+			offset.y += absf(sin(_time * 9.0)) * -1.5
+		Player.CurseType.PARANOIA:
+			offset += Vector2(sin(_time * 61.0), 0.0) * 0.8
 	# Poisoned: swaying queasily, then shaking.
 	var sway := _stage(POISON_SWAY_AT, POISON_SHAKE_AT)
 	var shake := _stage(POISON_SHAKE_AT, 1.0)
-	if sway > 0.0 and _curse != Player.CurseType.INVERT:
+	if sway > 0.0 and _curse not in [Player.CurseType.INVERT, Player.CurseType.SLIPPERY, Player.CurseType.AUTORUN]:
 		spin = sin(_time * 3.2) * POISON_SWAY * sway
 	offset += Vector2(sin(_time * 57.0), cos(_time * 43.0)) * POISON_SHAKE * shake
 	if _ghost:
@@ -219,7 +255,7 @@ func _process(delta: float) -> void:
 	_body.modulate = tint * Color.WHITE.lerp(POISON_TINT, _poison)
 	modulate.a = (GHOST_ALPHA if _ghost else 1.0) * _warning_alpha(delta)
 	var blessed := _blessing != Player.BlessingType.NONE
-	if cursed or blessed or _poison > 0.0 or _boost > 0.0:
+	if cursed or blessed or _invulnerable or _poison > 0.0 or _boost > 0.0:
 		queue_redraw()  # the aura pulses, blessing effects move, bubbles rise, streaks flicker
 	if panic or _poison >= POISON_SWAY_AT or _blessing in [Player.BlessingType.CHOMP, Player.BlessingType.GHOST]:
 		_body.queue_redraw()  # darting, drooping or rolling eyes, a chomping mouth, a rippling hem
@@ -285,6 +321,14 @@ func set_blessing(blessing: int, time_left: float, all: Array = []) -> void:
 ## Juggernaut: a stomp - they slam down and squash for a moment.
 func stomp() -> void:
 	_stomp = 1.0
+
+
+## Nothing can hurt them (see Player.invulnerable_time): a shimmering
+## bubble round them.
+func set_invulnerable(on: bool) -> void:
+	if on != _invulnerable:
+		_invulnerable = on
+		queue_redraw()
 
 
 ## A ghost: see-through.
@@ -367,6 +411,8 @@ func _draw() -> void:
 		draw_colored_polygon(silhouette, SHADOW_COLOR)
 	if _poison > POISON_BUBBLES_AT:
 		_draw_poison_bubbles()
+	if _invulnerable:
+		_draw_bubble()
 
 
 ## Blessed: a soft glow in the blessing's color under the player, and the
@@ -473,6 +519,16 @@ func _draw_afterimages() -> void:
 			outline[p] += offset
 		var alpha := 0.25 + 0.25 * sin(_time * 11.0 + i * PI)
 		draw_polyline(_closed(outline), Color(BLINK_COLOR, alpha), 2.0, true)
+
+
+## Can't be hurt: a shimmering bubble round them, a glint sliding round it.
+func _draw_bubble() -> void:
+	var radius := _radius + AURA_REACH + 2.0
+	var pulse := 0.5 + 0.5 * sin(_time * 10.0)
+	draw_circle(Vector2.ZERO, radius, Color(0.7, 0.9, 1.0, 0.12 + 0.08 * pulse))
+	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 40, Color(0.85, 0.95, 1.0, 0.6 + 0.3 * pulse), 2.0, true)
+	var glint := _time * 3.0
+	draw_arc(Vector2.ZERO, radius - 3.0, glint, glint + 0.8, 10, Color(1, 1, 1, 0.8), 2.0, true)
 
 
 ## Sped up: wind streaks trailing behind, opposite the way we're moving.

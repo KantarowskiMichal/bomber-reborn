@@ -51,6 +51,10 @@ const TIME_STOP_TINT := Color(0.6, 0.85, 1.25)
 ## A superbomb: its body's tint, and its glow.
 const SUPER_TINT := Color(1.25, 0.75, 1.5)
 const SUPER_GLOW := Color(0.85, 0.3, 1.0)
+## A remote bomb's steel, and a void bomb's darkness.
+const REMOTE_TINT := Color(0.62, 0.72, 0.88)
+const VOID_TINT := Color(0.32, 0.18, 0.45)
+const VOID_GLOW := Color(0.6, 0.25, 1.0)
 const RING_WIDTH := 3.5
 ## The fuse in the bomb's art (bomb.svg), relative to the bomb's center:
 ## a cubic curve from the cap to the tip where the spark starts.
@@ -72,6 +76,17 @@ var lucky := false
 ## Placed by a player blessed with superbombs: its fire destroys whatever it
 ## reaches but the void (see Arena._obliterate). It glows violet.
 var super_bomb := false
+## A remote bomb (the item): no fuse burns - it goes off when its owner
+## says (or fire reaches it). Steel-cased, with a blinking light panel and
+## an antenna.
+var remote := false
+## A void bomb (the item): it doesn't burn - when it goes off, the 3 x 3
+## tiles round it fall into the void (see Arena). Dark, a vortex swirling
+## in it.
+var void_bomb := false
+## Placed with max fire (a big boom) or a mega bomb (the item: a massive one).
+var big := false
+var mega := false
 ## Online, on a client, false: the host decides when it goes off and where
 ## it moves - this one only shows it (gliding to replica_target).
 var authority := true
@@ -138,8 +153,10 @@ var _squash := Vector2.ONE
 func _ready() -> void:
 	_glow.modulate = _color
 	_ring.draw.connect(_draw_ring)
-	_fuse_timer = get_tree().create_timer(fuse_time, false)
-	_fuse_timer.timeout.connect(_on_fuse_expired)
+	if not remote:
+		_fuse_timer = get_tree().create_timer(fuse_time, false)
+		_fuse_timer.timeout.connect(_on_fuse_expired)
+	_ring.draw.connect(_draw_extras)
 	# Debug menu: a tint on the tile it counts as being on (like the players').
 	_cell_marker = CellMarker.new()
 	_cell_marker.name = "CellMarker"
@@ -177,6 +194,17 @@ func fuse_left() -> float:
 	if _paused_fuse >= 0.0:
 		return _paused_fuse
 	return _fuse_timer.time_left if _fuse_timer else fuse_time
+
+
+## A remote bomb's owner is gone: its fuse is lit after all - it goes off
+## in `seconds`, like any bomb.
+func light_fuse(seconds: float) -> void:
+	if not remote or _has_exploded:
+		return
+	remote = false
+	fuse_time = seconds
+	_fuse_timer = get_tree().create_timer(seconds, false)
+	_fuse_timer.timeout.connect(_on_fuse_expired)
 
 
 ## Time stop (see Arena._update_time_stop): the fuse stops burning down -
@@ -630,8 +658,14 @@ func _animate(delta: float) -> void:
 	if super_bomb:
 		_body.modulate = _body.modulate * SUPER_TINT
 		_ring.queue_redraw()  # (its crackling glow)
+	if remote:
+		_body.modulate = _body.modulate * REMOTE_TINT
+		_ring.queue_redraw()  # (its blinking lights)
+	if void_bomb:
+		_body.modulate = _body.modulate * VOID_TINT
+		_ring.queue_redraw()  # (its vortex)
 	# Time stopped for it: frosted over, the spark frozen still.
-	_spark.visible = not is_fuse_paused()
+	_spark.visible = not is_fuse_paused() and not remote
 	if is_fuse_paused():
 		_body.modulate = _body.modulate * TIME_STOP_TINT
 
@@ -647,6 +681,56 @@ func _animate(delta: float) -> void:
 func _fuse_point(t: float) -> Vector2:
 	var p := _FUSE_CURVE
 	return p[0].bezier_interpolate(p[1], p[2], p[3], t)
+
+
+## Over the body: a remote bomb's casing and lights, a void bomb's vortex.
+func _draw_extras() -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	if remote:
+		_draw_remote_casing(t)
+	if void_bomb:
+		_draw_vortex(t)
+
+
+## A remote bomb: a steel band round its middle with rivets, a little panel
+## of lights chasing round, and an antenna, its tip blinking in the owner's
+## color.
+func _draw_remote_casing(t: float) -> void:
+	var steel := Color(0.55, 0.6, 0.68)
+	_ring.draw_rect(Rect2(-17, -3, 34, 9), steel)
+	_ring.draw_rect(Rect2(-17, -3, 34, 9), steel.darkened(0.5), false, 1.5)
+	for x in [-13.0, 13.0]:
+		_ring.draw_circle(Vector2(x, 1.5), 1.3, steel.lightened(0.4))
+	_ring.draw_rect(Rect2(-7, -2, 14, 7), Color(0.08, 0.1, 0.12))
+	var lit := int(t * 6.0) % 3
+	for i in 3:
+		_ring.draw_circle(Vector2(-4 + i * 4, 1.5), 1.4,
+			Color(0.3, 1.0, 0.4) if i == lit else Color(0.1, 0.3, 0.12))
+	var base := Vector2(8, -16)
+	var tip := base + Vector2(5, -14)
+	_ring.draw_line(base, tip, steel.lightened(0.3), 2.0, true)
+	var on := fmod(t, 0.8) < 0.4
+	_ring.draw_circle(tip, 3.5 if on else 2.5, _color.lightened(0.4) if on else _color.darkened(0.4))
+	if on:
+		_ring.draw_circle(tip, 7.0, Color(_color, 0.3))
+
+
+## A void bomb: a vortex swirling on it - dark arms turning round a black
+## middle, specks of light drawn in.
+func _draw_vortex(t: float) -> void:
+	var center := Vector2(0, 2)
+	_ring.draw_circle(center, 22.0, Color(VOID_GLOW, 0.15 + 0.08 * sin(t * 5.0)))
+	for arm in 3:
+		var points := PackedVector2Array()
+		for i in 12:
+			var k := i / 11.0
+			points.append(center + Vector2.RIGHT.rotated(t * 4.0 + arm * TAU / 3.0 + k * 3.0) * (3.0 + 12.0 * k))
+		_ring.draw_polyline(points, Color(VOID_GLOW.lightened(0.3), 0.85), 2.0, true)
+	_ring.draw_circle(center, 4.0, Color(0.02, 0.0, 0.05))
+	for i in 5:
+		var k := fposmod(t * 1.2 + i / 5.0, 1.0)
+		var at := center + Vector2.RIGHT.rotated(i * 1.3 + t * 2.0 + k * 2.0) * 24.0 * (1.0 - k)
+		_ring.draw_circle(at, 1.3, Color(0.85, 0.7, 1.0, k))
 
 
 ## Ring in the owner's color around the bomb's body (drawn by the Ring node).
