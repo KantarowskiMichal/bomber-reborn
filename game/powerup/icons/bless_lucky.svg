@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Lucky: a four-leaf clover. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M32 29 C24 29 18 24 21 18 C23 14 29 14 32 20 C35 14 41 14 43 18 C46 24 40 29 32 29 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M32 33 C24 33 18 38 21 44 C23 48 29 48 32 42 C35 48 41 48 43 44 C46 38 40 33 32 33 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M30 31 C30 23 25 17 19 20 C15 22 15 28 21 31 C15 34 15 40 19 42 C25 45 30 39 30 31 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M34 31 C34 23 39 17 45 20 C49 22 49 28 43 31 C49 34 49 40 45 42 C39 45 34 39 34 31 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M36 37 Q40 46 46 52" fill="none" stroke="#141726" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 29 C24 29 18 24 21 18 C23 14 29 14 32 20 C35 14 41 14 43 18 C46 24 40 29 32 29 Z" fill="#fff1a8"/>
+    <path d="M32 33 C24 33 18 38 21 44 C23 48 29 48 32 42 C35 48 41 48 43 44 C46 38 40 33 32 33 Z" fill="#fff1a8"/>
+    <path d="M30 31 C30 23 25 17 19 20 C15 22 15 28 21 31 C15 34 15 40 19 42 C25 45 30 39 30 31 Z" fill="#fff1a8"/>
+    <path d="M34 31 C34 23 39 17 45 20 C49 22 49 28 43 31 C49 34 49 40 45 42 C39 45 34 39 34 31 Z" fill="#fff1a8"/>
+    <path d="M36 37 Q40 46 46 52" fill="none" stroke="#fff1a8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

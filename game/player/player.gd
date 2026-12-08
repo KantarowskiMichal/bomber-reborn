@@ -1,6 +1,6 @@
 class_name Player
 extends CharacterBody2D
-## A player: movement, bomb placement, abilities and curses.
+## A player: movement, bomb placement, abilities, curses and blessings.
 ##
 ## Who the player is: `player_id` (1-8), `model` (shape and color, see
 ## PlayerModels) and `device` (keyboard layout or controller, see Controls) -
@@ -27,6 +27,28 @@ signal died(player: Player)
 
 ## Types of curses (negative power-ups).
 enum CurseType { NONE, SPEED, INVERT, BOMBS }
+## Types of blessings (good, for a while - see blessings):
+enum BlessingType {
+	NONE,
+	CHOMP,       ## Walking into other players eats them (see Arena._chomp); no bombs.
+	GHOST,       ## Floats through walls, crates and bombs, nothing hurts them;
+	             ## no bombs, no pickups. Must end on a tile they can stand on
+	             ## (see can_become_solid) - the interact button ends it early.
+	MAX_FIRE,    ## Their bombs reach across the arena.
+	FRENZY,      ## No bomb limit.
+	PIERCE,      ## Their fire goes through crates (breaking every one).
+	LUCKY,       ## Crates their fire breaks always drop a power-up.
+	JUGGERNAUT,  ## Walking into a crate smashes it; walking into a bomb kicks it.
+	TIME_STOP,   ## Everyone else's bombs stop ticking, and everyone else is slower.
+	BLINK,       ## Fire that would kill them teleports them to a safe tile
+	             ## instead (see Arena.blink_target).
+	MAGNET,      ## Power-ups nearby fly to them (see Arena._pull_to_magnets).
+	SAPPER,      ## Walk over other players' bombs, defusing them.
+	SUPERBOMB,   ## Their fire destroys whatever it reaches - floors, mist,
+	             ## pads, even walls - all but the void (see Arena._obliterate).
+}
+## The last seconds of a blessing: the player flickers faster and faster.
+const BLESSING_WARNING_TIME := 2.0
 
 ## Sliding on ice is this much faster (cooldown multiplier).
 const ICE_SLIDE_MULTIPLIER := 0.5
@@ -56,6 +78,7 @@ var replicated := false
 var remote_held := Vector2.ZERO
 var remote_pressed := Vector2i.ZERO
 var remote_bomb := false
+var remote_interact := false
 ## Replicated: where the host says the player is.
 var target_position := Vector2.ZERO
 ## Replicated: how quickly the shown position catches up (per second), and
@@ -126,6 +149,33 @@ const _CURSE_SOUNDS := {
 }
 var _curse_bomb_timer := 0.0
 
+## The blessings on the player and the seconds each has left, oldest first
+## (several only when picking up another stacks it -
+## GameSettings.blessing_when_blessed).
+var blessings: Dictionary = {}  # BlessingType -> float
+## The newest blessing (NONE without one).
+var active_blessing: BlessingType:
+	get:
+		return blessings.keys().back() if not blessings.is_empty() else BlessingType.NONE
+## Footsteps: how far we've gone since the last one (a juggernaut's stomp,
+## a fire walker's burning footprint - see _footsteps), and the time to the
+## next sound of a blessing that hums along (_blessing_sounds).
+const FOOTSTEP_EVERY := 30.0
+## Fire walking leaves embers this often (px), and crackles every few steps;
+## a juggernaut's stomps thud every other step.
+const EMBERS_EVERY := 10.0
+const FIRE_SOUND_EVERY_STEPS := 3
+const STOMP_SOUND_EVERY_STEPS := 2
+var _step_travel := 0.0
+var _ember_travel := 0.0
+## Footsteps so far (which foot is down: they alternate sides).
+var _steps := 0
+var _blessing_sound_time := 0.0
+## The tile that fell away under us (see escape_void), and the seconds left
+## to step off it.
+var _escape_cell := Vector2i(-1, -1)
+var _escape_time_left := 0.0
+
 ## FREE mode: bombs the hitbox was overlapping when they appeared (just
 ## placed, landed or slid onto the player). They can be walked through until
 ## the hitbox has fully left them, then they become solid.
@@ -182,6 +232,8 @@ var _actions := {}
 @onready var _sprite: PlayerSprite = $Sprite
 @onready var _cell_marker: CellMarker = $CellMarker
 @onready var _collision_shape: CollisionShape2D = $CollisionShape2D
+## Ghost: the tile they'd become solid on - green if they can, red if not.
+var _ghost_marker: GhostMarker
 
 # =============================================================================
 # LIFECYCLE
@@ -191,6 +243,9 @@ func _ready() -> void:
 	grid_pos = Grid.world_to_grid(position)
 	_smooth_speed = float(Grid.TILE_SIZE) * GameSettings.player_speed
 	_apply_hitbox_size()
+	_ghost_marker = GhostMarker.new()
+	_ghost_marker.name = "GhostMarker"
+	add_child(_ghost_marker)
 
 
 func _process(delta: float) -> void:
@@ -202,8 +257,14 @@ func _process(delta: float) -> void:
 		return
 
 	_move_timer = maxf(0.0, _move_timer - delta)
+	_tick_void_escape(delta)
+	if not is_alive:
+		return  # too slow: fell
 	_tick_bomb_reloads(delta)
 	_tick_curse(delta)
+	_tick_blessings(delta)
+	if not is_alive:
+		return  # a ghost stuck in a wall
 	if controls_enabled:
 		_tick_mists(delta)
 		if not is_alive:
@@ -218,9 +279,12 @@ func _process(delta: float) -> void:
 
 		if _is_bomb_just_pressed():
 			use_bomb_action()
+		if _is_interact_just_pressed():
+			use_interact()
 
 		_handle_curse_effects(delta)
 		_tick_teleporter_wait(delta)
+		_blessing_sounds(delta)
 
 	if GameSettings.movement_mode == GameSettings.MovementMode.SMOOTH:
 		_update_smooth_movement(delta)
@@ -228,14 +292,25 @@ func _process(delta: float) -> void:
 	_show_state()
 
 
-## Keeps the sprite showing how the player is: facing, curse, mists.
+## Keeps the sprite showing how the player is: facing, curse, blessing,
+## mists.
 func _show_state() -> void:
+	var moved := position.distance_to(_last_shown_position)
 	_update_motion_direction()
+	_footsteps(moved)
 	_sprite.look(facing_direction)
 	_sprite.set_curse(active_curse)
+	_sprite.set_blessing(active_blessing, get_blessing_time_left())
+	_sprite.set_ghost(has_blessing(BlessingType.GHOST))
+	_sprite.set_frightened(arena != null and arena.is_chomper_hunting(self))
+	_sprite.set_slowed(arena != null and arena.is_time_stopped_for(self))
 	_sprite.set_poison(poison)
 	_sprite.set_speed_boost(get_speed_boost_left(), _motion_direction)
 	_cell_marker.show_cell(grid_pos)
+	_ghost_marker.visible = has_blessing(BlessingType.GHOST)
+	if _ghost_marker.visible:
+		_ghost_marker.show_cell(grid_pos, can_become_solid(),
+			get_blessing_time_left(BlessingType.GHOST) <= BLESSING_WARNING_TIME)
 
 
 ## The way the player is actually going (any angle, from how they moved
@@ -398,7 +473,27 @@ func kill(by_falling := false) -> void:
 	died.emit(self)
 
 
-## The curse, instead of any the player had (for GameSettings.curse_duration).
+## How long a curse lasts (GameSettings.curse_<name>_duration).
+static func curse_duration(curse_type: CurseType) -> float:
+	return GameSettings.get("curse_%s_duration" % (CurseType.keys()[curse_type] as String).to_lower())
+
+
+## How long a blessing lasts (GameSettings.blessing_<name>_duration).
+static func blessing_duration(blessing_type: BlessingType) -> float:
+	return GameSettings.get("blessing_%s_duration" % (BlessingType.keys()[blessing_type] as String).to_lower())
+
+
+## Blessed, with GameSettings.blessed_ignore_curses on: no curse sticks.
+func can_take_curse() -> bool:
+	return not (GameSettings.blessed_ignore_curses and has_active_blessing())
+
+
+## Cursed, with GameSettings.cursed_ignore_blessings on: no blessing sticks.
+func can_take_blessing() -> bool:
+	return not (GameSettings.cursed_ignore_blessings and has_active_curse())
+
+
+## The curse, instead of any the player had (for its duration).
 func apply_curse(curse_type: CurseType) -> void:
 	curses.clear()
 	add_curse(curse_type)
@@ -409,7 +504,7 @@ func apply_curse(curse_type: CurseType) -> void:
 ## time adds up.
 func add_curse(curse_type: CurseType, seconds := -1.0) -> void:
 	if seconds < 0.0:
-		seconds = GameSettings.curse_duration
+		seconds = curse_duration(curse_type)
 	var left: float = curses.get(curse_type, 0.0)
 	curses.erase(curse_type)  # (it's the newest now)
 	curses[curse_type] = left + seconds
@@ -425,12 +520,12 @@ func clear_curses() -> void:
 
 
 ## Touched a cursed player (see Arena._spread_curses): their curses, each on
-## a timer of our own - the full GameSettings.curse_duration, however long
+## a timer of our own - each curse's full duration, however long
 ## the carrier has left.
 func catch_curse(carrier: Player) -> void:
 	curses.clear()
 	for curse_type: CurseType in carrier.curses:
-		curses[curse_type] = GameSettings.curse_duration
+		curses[curse_type] = curse_duration(curse_type)
 	_curse_bomb_timer = 0.0
 	Audio.play(_CURSE_SOUNDS[active_curse])
 	Log.info(_tag(), "Caught the curse from Player %d" % carrier.get_player_id())
@@ -444,8 +539,118 @@ func has_curse(curse_type: CurseType) -> bool:
 	return curses.has(curse_type)
 
 
+## The blessing, instead of any the player had (for its duration). A ghost that loses it this way must
+## still become solid where they are (see _end_ghost).
+func apply_blessing(blessing_type: BlessingType) -> void:
+	var was_ghost := has_blessing(BlessingType.GHOST)
+	blessings.clear()
+	add_blessing(blessing_type)
+	if was_ghost and blessing_type != BlessingType.GHOST:
+		_end_ghost()
+
+
+## The blessing on top of any the player has (stacking - see
+## GameSettings.blessing_when_blessed). The same blessing again lasts
+## longer: its time adds up.
+func add_blessing(blessing_type: BlessingType, seconds := -1.0) -> void:
+	if seconds < 0.0:
+		seconds = blessing_duration(blessing_type)
+	var left: float = blessings.get(blessing_type, 0.0)
+	blessings.erase(blessing_type)  # (it's the newest now)
+	blessings[blessing_type] = left + seconds
+	Log.info(_tag(), "Blessing: %s" % BlessingType.keys()[blessing_type])
+
+
+func has_blessing(blessing_type: BlessingType) -> bool:
+	return blessings.has(blessing_type)
+
+
+func has_active_blessing() -> bool:
+	return not blessings.is_empty()
+
+
+## Seconds left on a blessing - the newest, by default (0 if it isn't on
+## the player).
+func get_blessing_time_left(blessing_type: BlessingType = BlessingType.NONE) -> float:
+	if blessing_type == BlessingType.NONE:
+		blessing_type = active_blessing
+	return blessings.get(blessing_type, 0.0)
+
+
+## Takes a blessing off the player (its time is up, or blink's jumps are).
+## A ghost becomes solid again - or dies, if they're inside a wall.
+func end_blessing(blessing_type: BlessingType) -> void:
+	if not blessings.has(blessing_type):
+		return
+	blessings.erase(blessing_type)
+	Log.info(_tag(), "Blessing over: %s" % BlessingType.keys()[blessing_type])
+	Audio.play(&"blessing_end")
+	if blessing_type == BlessingType.GHOST:
+		_end_ghost()
+
+
+## True while the player floats as a ghost (see BlessingType.GHOST).
+func is_ghost() -> bool:
+	return has_blessing(BlessingType.GHOST)
+
+
+## A ghost could become solid where they are: a tile to stand on (floor,
+## ice, a belt, a teleporter pad, a power-up's or a bomb's tile) - not a
+## wall, a crate, a hole, a warp field or fire.
+func can_become_solid() -> bool:
+	if not arena:
+		return true
+	return (arena.is_tile_walkable(grid_pos) or arena.has_bomb_at(grid_pos)) \
+		and not arena.is_hole(grid_pos) and not arena.is_burning(grid_pos) and not arena.is_warp(grid_pos)
+
+
+## Interact button: a ghost on a tile they can stand on becomes solid now.
+## (Later, consumables will use it too.)
+func use_interact() -> void:
+	if is_ghost():
+		if can_become_solid():
+			end_blessing(BlessingType.GHOST)
+		else:
+			Audio.play(&"ui_error")
+
+
+## No longer a ghost: solid again where they are - any bomb they're over
+## lets them walk off it, a teleporter pad sends them on at once - or,
+## inside a wall or crate, in a warp field, over a hole or in fire, that's
+## the end of them.
+func _end_ghost() -> void:
+	blessings.erase(BlessingType.GHOST)
+	if not arena or not is_alive:
+		return
+	if arena.is_hole(grid_pos):
+		_check_hole()
+		return
+	if not can_become_solid():
+		Log.info(_tag(), "Stuck in a wall at %s when the ghost wore off" % grid_pos)
+		arena.kill_player(self, Vector2.ZERO)
+		return
+	velocity = Vector2.ZERO
+	_stop_sliding()
+	_has_pending_step = false
+	if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
+		position = _clamp_to_walls(position)
+		_push_out_of_corners()
+	else:
+		position = Grid.grid_to_world(grid_pos)
+	_passable_bombs.clear()
+	for bomb: Bomb in arena.ground_bombs():
+		if _overlaps_rect(position, bomb.get_hitbox_rect()):
+			_passable_bombs.append(bomb)
+	_seen_bombs.clear()
+	_arrived_at = Vector2i(-1, -1)
+	if arena.get_teleporter_id(grid_pos) >= 0 and _check_passage(grid_pos, Vector2i.ZERO):
+		position = Grid.grid_to_world(grid_pos)  # (sent on through the pad)
+
+
 ## Tries to step one tile in direction. Kicks a bomb if one is in the way and
 ## the player can kick. Returns true if the player moved or kicked.
+## A ghost goes anywhere in the arena; a juggernaut smashes a crate in the
+## way (that's their step); a sapper defuses others' bombs and walks on.
 func try_move(direction: Vector2i) -> bool:
 	if not arena:
 		return false
@@ -453,8 +658,26 @@ func try_move(direction: Vector2i) -> bool:
 	facing_direction = direction
 	var target := grid_pos + direction
 
-	if has_kick and arena.has_bomb_at(target):
+	if is_ghost():
+		if not arena.is_in_bounds(target):
+			return false
+		if GameSettings.movement_mode == GameSettings.MovementMode.SMOOTH:
+			_pending_cell = target
+			_pending_direction = direction
+			_has_pending_step = true
+			return true
+		grid_pos = target
+		if GameSettings.movement_mode == GameSettings.MovementMode.SNAP:
+			position = Grid.grid_to_world(grid_pos)
+		return true
+
+	if has_blessing(BlessingType.SAPPER):
+		_defuse_bombs_at(target)
+	if can_kick() and arena.has_bomb_at(target):
 		arena.kick_bomb(target, direction)
+		return true
+	if has_blessing(BlessingType.JUGGERNAUT) and arena.get_cell_type(target) == Arena.CellType.SOFT_BLOCK:
+		arena.smash_block(target)
 		return true
 
 	if arena.is_tile_walkable(target):
@@ -476,38 +699,69 @@ func try_move(direction: Vector2i) -> bool:
 
 ## Bomb button: with the throw ability, deflect a bomb flying over our tile
 ## or throw the bomb we're standing on; otherwise drop a new bomb if we have
-## one available.
+## one available. A ghost can't do any of it; a chomper places no bombs.
 func use_bomb_action() -> void:
-	if not arena:
+	if not arena or is_ghost():
 		return
 	if has_throw and arena.deflect_bomb(grid_pos, facing_direction):
 		return
 	if has_throw and arena.has_bomb_at(grid_pos):
 		arena.throw_bomb(grid_pos, facing_direction)
 		return
-	if has_curse(CurseType.BOMBS):
-		return  # the curse drops our bombs - we can't (see _handle_curse_effects)
+	if has_curse(CurseType.BOMBS) or has_blessing(BlessingType.CHOMP):
+		return  # the curse drops our bombs - we can't (see _handle_curse_effects); chompers bite
 	_try_place_bomb()
 
 
-## Drops a new bomb on our tile if we have one available and the tile is
-## free. True if one was dropped.
+## Blink: fire would have got us - we teleport to `target` instead (see
+## Arena.blink_target).
+func blink_to(target: Vector2i) -> void:
+	var from := position
+	grid_pos = target
+	position = Grid.grid_to_world(target)
+	_last_shown_position = position
+	velocity = Vector2.ZERO
+	_has_pending_step = false
+	_stop_sliding()
+	_arrived_at = target  # (a pad there doesn't send us straight on)
+	arena.show_teleport(from, position, self)
+
+
+## Kick, or a juggernaut (who kicks without it).
+func can_kick() -> bool:
+	return has_kick or has_blessing(BlessingType.JUGGERNAUT)
+
+
+## Sapper: defuses every bomb on `cell` that isn't ours.
+func _defuse_bombs_at(cell: Vector2i) -> void:
+	for bomb in arena.bombs_at(cell):
+		if bomb.owner_id != player_id:
+			arena.defuse_bomb(bomb)
+
+
+## Drops a new bomb on our tile if we have one available (frenzy: always)
+## and the tile is free. True if one was dropped.
 func _try_place_bomb() -> bool:
-	if not arena or current_bombs >= max_bombs or not arena.can_place_bomb(grid_pos):
+	if not arena or not arena.can_place_bomb(grid_pos):
+		return false
+	if current_bombs >= max_bombs and not has_blessing(BlessingType.FRENZY):
 		return false
 	bomb_placed.emit(grid_pos)  # (the Game puts it there now)
 	return arena.has_bomb_at(grid_pos)
 
 
 ## Movement speed in tiles per second: base speed plus SPEED power-ups, or
-## the fixed curse speed while the speed curse is active.
+## the fixed curse speed while the speed curse is active. Someone else's
+## time stop slows us down.
 func get_speed() -> float:
 	var speed := GameSettings.curse_speed if has_curse(CurseType.SPEED) \
 		else GameSettings.player_speed + speed_bonus
-	if arena and arena.is_sticky(grid_pos):
+	if arena and arena.is_sticky(grid_pos) and not is_ghost():
 		speed *= 1.0 - GameSettings.sticky_slowdown / 100.0  # wading through goo
 	if is_speed_boosted():
 		speed *= 1.0 + GameSettings.speed_mist_boost / 100.0
+	if arena and arena.is_time_stopped_for(self):
+		speed *= 1.0 - GameSettings.blessing_time_stop_slowdown / 100.0
 	return maxf(speed, 0.1)
 
 
@@ -527,7 +781,7 @@ func get_speed_boost_left() -> float:
 ## Seconds per tile (the wait between grid steps), including ice sliding.
 func get_move_cooldown() -> float:
 	var cooldown := 1.0 / get_speed()
-	if is_sliding:
+	if is_sliding and not is_ghost():
 		cooldown *= ICE_SLIDE_MULTIPLIER
 	return cooldown
 
@@ -558,8 +812,8 @@ func free_move(input: Vector2, delta: float) -> void:
 	var max_speed := float(Grid.TILE_SIZE) / get_move_cooldown()
 	# input's length is how hard the player pushes (always 1 on a keyboard,
 	# 0..1 on an analog stick); the conveyor push is added on top.
-	var target_velocity := input.limit_length(1.0) * max_speed + _conveyor_push()
-	if arena.is_ice(grid_pos):
+	var target_velocity := input.limit_length(1.0) * max_speed + (_conveyor_push() if not is_ghost() else Vector2.ZERO)
+	if arena.is_ice(grid_pos) and not is_ghost():
 		# Low grip: velocity eases towards the input instead of jumping to it.
 		velocity = velocity.lerp(target_velocity, 1.0 - exp(-ICE_GRIP * delta))
 	else:
@@ -609,16 +863,25 @@ func _is_bomb_just_pressed() -> bool:
 	return Input.is_action_just_pressed(_action("bomb"))
 
 
+func _is_interact_just_pressed() -> bool:
+	if not is_local():
+		var pressed := remote_interact
+		remote_interact = false
+		return pressed
+	return Input.is_action_just_pressed(_action("interact"))
+
+
 ## This machine's raw controls for the player (no curse applied): held
-## direction, direction pressed this frame, bomb pressed this frame - what a
-## client sends the host.
+## direction, direction pressed this frame, bomb and interact pressed this
+## frame - what a client sends the host.
 func read_raw_input() -> Array:
 	var pressed := Vector2.ZERO
 	for action_name: String in _ACTION_DIRECTIONS:
 		if Input.is_action_just_pressed(_action(action_name)):
 			pressed += Vector2(_ACTION_DIRECTIONS[action_name])
 	return [Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down")),
-		to_cardinal(pressed), Input.is_action_just_pressed(_action("bomb"))]
+		to_cardinal(pressed), Input.is_action_just_pressed(_action("bomb")),
+		Input.is_action_just_pressed(_action("interact"))]
 
 
 ## Direction key pressed this frame (not just held), as one grid direction,
@@ -705,7 +968,9 @@ func _update_smooth_movement(delta: float) -> void:
 		return
 
 	_has_pending_step = false
-	if arena.is_tile_walkable(_pending_cell):
+	if is_ghost():
+		grid_pos = _pending_cell
+	elif arena.is_tile_walkable(_pending_cell):
 		grid_pos = _pending_cell
 		_check_tile_effects(_pending_direction)
 	else:
@@ -718,9 +983,14 @@ func _ripple_goo() -> void:
 		_goo_travel += position.distance_to(_last_goo_position)
 		if _goo_travel >= GOO_RIPPLE_EVERY:
 			_goo_travel = 0.0
+			var heavy := has_blessing(BlessingType.JUGGERNAUT)
 			var ripple := GooRipple.new()
-			ripple.setup(position + Vector2(0, 14))
+			ripple.setup(position + Vector2(0, 14), 1.8 if heavy else 1.0, arena)
 			arena.add_child(ripple)
+			if heavy:
+				var splash := GooSplash.new()
+				splash.setup(position + Vector2(0, 14), arena)
+				arena.add_child(splash)
 	else:
 		_goo_travel = GOO_RIPPLE_EVERY  # a ripple as soon as we step in
 	_last_goo_position = position
@@ -731,10 +1001,38 @@ func fall_if_on_hole() -> bool:
 	return _check_hole()
 
 
-## Kills the player if they are standing on a hole. Returns true if they fell.
+## The tile we're on (`cell`) fell away into the void: we have
+## GameSettings.void_escape_time to step off it before we fall too. Back on
+## it later, it's a hole like any other.
+func escape_void(cell: Vector2i) -> void:
+	_escape_cell = cell
+	_escape_time_left = GameSettings.void_escape_time
+	if _escape_time_left <= 0.0:
+		_check_hole()
+
+
+## Counts down the time to step off a tile that fell away under us - and
+## we fall if we're still on it when it's up.
+func _tick_void_escape(delta: float) -> void:
+	if _escape_cell == Vector2i(-1, -1):
+		return
+	if grid_pos != _escape_cell or is_ghost():
+		_escape_cell = Vector2i(-1, -1)  # made it off
+		return
+	_escape_time_left -= delta
+	if _escape_time_left <= 0.0:
+		_escape_cell = Vector2i(-1, -1)
+		_check_hole()
+
+
+## Kills the player if they are standing on a hole - unless it just fell
+## away under them and they still have time to step off (escape_void).
+## Returns true if they fell.
 func _check_hole() -> bool:
-	if not arena.is_hole(grid_pos) or GameSettings.debug_invincible:
-		return false  # (debug menu: invincible players walk over holes)
+	if not arena.is_hole(grid_pos) or GameSettings.debug_invincible or is_ghost():
+		return false  # (debug menu: invincible players walk over holes; ghosts float)
+	if grid_pos == _escape_cell and _escape_time_left > 0.0:
+		return false
 	Log.info(_tag(), "Fell into hole at %s" % grid_pos)
 	kill(true)  # out of the game right away; the fall is only an animation
 	arena.add_effect(FallEffect.for_player(self, grid_pos))
@@ -780,6 +1078,11 @@ func _move_axis(motion: Vector2) -> void:
 		return
 	var wanted := position + motion
 	var allowed := _collide_with_bombs(_clamp_to_walls(wanted), motion)
+	if not allowed.is_equal_approx(wanted) and has_blessing(BlessingType.JUGGERNAUT):
+		# Ran into a crate: smash it (we stop here this time).
+		var ahead := grid_pos + to_cardinal(motion)
+		if arena.get_cell_type(ahead) == Arena.CellType.SOFT_BLOCK:
+			arena.smash_block(ahead)
 	# Blocked: lose the speed along that axis (matters on ice).
 	if not is_equal_approx(allowed.x, wanted.x):
 		velocity.x = 0.0
@@ -792,6 +1095,10 @@ func _move_axis(motion: Vector2) -> void:
 ## Keeps grid_pos in sync with the pixel position.
 func _update_free_cell() -> void:
 	var cell := Grid.world_to_grid(position)
+	if is_ghost():
+		if arena.is_in_bounds(cell):
+			grid_pos = cell  # (floating: nothing on the floor does anything)
+		return
 	if cell != grid_pos and (arena.is_tile_walkable(cell) or _has_passable_bomb_at(cell)):
 		var came_from := grid_pos
 		grid_pos = cell
@@ -850,7 +1157,8 @@ func _check_passage(came_from: Vector2i, direction: Vector2i) -> bool:
 ## seconds in a row sends us on again - even from the pad we came out on, so
 ## a pad walled in by blocks can't trap us.
 func _tick_teleporter_wait(delta: float) -> void:
-	if not is_alive or GameSettings.teleporter_resend_time <= 0.0 or arena.get_teleporter_id(grid_pos) < 0:
+	if not is_alive or is_ghost() or GameSettings.teleporter_resend_time <= 0.0 \
+			or arena.get_teleporter_id(grid_pos) < 0:
 		_pad_time = 0.0
 		_pad_cell = Vector2i(-1, -1)
 		return
@@ -869,8 +1177,11 @@ func _tick_teleporter_wait(delta: float) -> void:
 
 
 ## True if a wall-like tile (not a bomb) blocks the cell. Bombs are handled
-## separately by _collide_with_bombs, using their own hitboxes.
+## separately by _collide_with_bombs, using their own hitboxes. A ghost is
+## only kept inside the arena.
 func _is_wall(cell: Vector2i) -> bool:
+	if is_ghost():
+		return not arena.is_in_bounds(cell)
 	return not arena.is_tile_walkable(cell) and not arena.has_bomb_at(cell)
 
 
@@ -975,11 +1286,14 @@ func _has_passable_bomb_at(cell: Vector2i) -> bool:
 ## without kick, or with nowhere for it to go, we just don't get further in.
 ## Moving away from it or along it is free.
 func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
+	if is_ghost():
+		return new_pos
 	var r := _hitbox_radius()
 	var result := new_pos
+	var sapper := has_blessing(BlessingType.SAPPER)
 	for bomb: Bomb in arena.ground_bombs():
-		if bomb in _passable_bombs:
-			continue
+		if bomb in _passable_bombs or (sapper and bomb.owner_id != player_id):
+			continue  # (a sapper walks over others' bombs - see Arena._defuse_for_sappers)
 		if bomb in _overlapping_bombs:
 			var toward := to_cardinal(bomb.position - position)
 			if Vector2(toward).dot(motion) > 0.0:
@@ -1009,7 +1323,7 @@ func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 
 
 func _can_kick(bomb: Bomb, direction: Vector2i) -> bool:
-	return has_kick and not bomb.is_moving \
+	return can_kick() and not bomb.is_moving \
 		and arena.can_bomb_move_to(bomb.grid_pos + direction)
 
 
@@ -1041,7 +1355,7 @@ func _mist_here() -> int:
 ## The mist in our cell (grid_pos, like every other rule): speed mist tops
 ## up the boost, poison mist poisons us more, and out of it we get better.
 func _tick_mists(delta: float) -> void:
-	var mist := _mist_here()
+	var mist := _mist_here() if not is_ghost() else LevelData.Tile.EMPTY
 	if mist == LevelData.Tile.SPEED_MIST:
 		speed_boost_time = GameSettings.speed_mist_linger
 	else:
@@ -1079,6 +1393,82 @@ func _tick_curse(delta: float) -> void:
 				_curse_bomb_timer = 0.0
 
 
+## Every machine: blessings that show in footsteps (`moved`: px since last
+## frame) - a juggernaut's stomps, left foot and right, shake the ground
+## (and the screen), a fire walker leaves embers drifting behind, a chomper
+## chomps away. The host's
+## sounds reach everyone (see Audio.play).
+func _footsteps(moved: float) -> void:
+	if not arena or moved > Grid.TILE_SIZE or not has_active_blessing():
+		return  # (a jump further than a tile is a teleport, not a step)
+	var feet := position + Vector2(0, _hitbox_radius() * 0.6)
+	if has_blessing(BlessingType.MAX_FIRE):
+		_ember_travel += moved
+		if _ember_travel >= EMBERS_EVERY:
+			_ember_travel = 0.0
+			var embers := FireFootprint.new()
+			embers.setup(feet, _motion_direction)
+			arena.add_child(embers)
+	_step_travel += moved
+	if _step_travel < FOOTSTEP_EVERY:
+		return
+	_step_travel = 0.0
+	_steps += 1
+	if has_blessing(BlessingType.JUGGERNAUT):
+		# Left foot, right foot: either side of the way they're going.
+		var side := _motion_direction.orthogonal() * (1.0 if _steps % 2 == 0 else -1.0)
+		var tremor := TremorEffect.new()
+		tremor.setup(feet + side * _hitbox_radius() * 0.45)
+		arena.add_child(tremor)
+		arena.shake(2.5)
+		_sprite.stomp()
+		if _steps % STOMP_SOUND_EVERY_STEPS == 0:
+			Audio.play(&"juggernaut_step")
+	if has_blessing(BlessingType.MAX_FIRE) and _steps % FIRE_SOUND_EVERY_STEPS == 0:
+		Audio.play(&"fire_step")
+	if has_blessing(BlessingType.CHOMP):
+		Audio.play(&"chomp_step")
+
+
+## Host: blessings that hum along while they last - a ticking clock, a
+## magnet's hum, a lucky chime, a ghost's moan, a drill's whirr.
+func _blessing_sounds(delta: float) -> void:
+	_blessing_sound_time -= delta
+	if _blessing_sound_time > 0.0:
+		return
+	match active_blessing:
+		BlessingType.TIME_STOP:
+			Audio.play(&"time_stop_tick")
+			_blessing_sound_time = 0.5
+		BlessingType.MAGNET:
+			Audio.play(&"magnet_hum")
+			_blessing_sound_time = 1.2
+		BlessingType.LUCKY:
+			Audio.play(&"lucky_chime")
+			_blessing_sound_time = 1.6
+		BlessingType.GHOST:
+			Audio.play(&"ghost_moan")
+			_blessing_sound_time = 2.8
+		BlessingType.PIERCE:
+			Audio.play(&"drill_whirr")
+			_blessing_sound_time = 2.5
+		_:
+			_blessing_sound_time = 0.3
+
+
+## Each blessing wears off on its own (a ghost then has to be somewhere they
+## can stand - see _end_ghost).
+func _tick_blessings(delta: float) -> void:
+	for blessing_type: BlessingType in blessings.keys():
+		if not blessings.has(blessing_type):
+			continue  # (ended by another one ending)
+		blessings[blessing_type] -= delta
+		if blessings[blessing_type] <= 0.0:
+			end_blessing(blessing_type)
+		if not is_alive:
+			return
+
+
 ## Bombs curse: drop a bomb automatically every
 ## GameSettings.curse_bombs_interval. When one's due but there's no bomb to
 ## drop (all out, or the tile isn't free), it's dropped the moment there is
@@ -1087,7 +1477,7 @@ func _tick_curse(delta: float) -> void:
 ## deflects a bomb flying over us, or it would keep bouncing our bombs. (The
 ## player can't drop bombs themselves meanwhile - see use_bomb_action.)
 func _handle_curse_effects(delta: float) -> void:
-	if not has_curse(CurseType.BOMBS):
+	if not has_curse(CurseType.BOMBS) or is_ghost() or has_blessing(BlessingType.CHOMP):
 		return
 	_curse_bomb_timer = maxf(_curse_bomb_timer - delta, 0.0)
 	if _curse_bomb_timer > 0.0 or not _try_place_bomb():

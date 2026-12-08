@@ -10,24 +10,26 @@ extends Node
 ##       created here at startup, because each must listen to one controller
 ##       only - the Input Map editor can't express that.
 ##
-## Every device has the same five actions: up, down, left, right, bomb.
+## Every device has the same six actions: up, down, left, right, bomb,
+## interact (ends a ghost blessing early; consumables later).
 ## Player code just asks for Controls.action(device, "up").
 ##
 ## Menus work with any controller too (set up in _add_menu_controls):
 ##   ui_accept  A          ui_cancel   B          (plus the keyboard keys)
-##   pause      Start / Escape - pauses the game (B doesn't, mid-round)
+##   pause      Start / Escape - pauses the game (B doesn't, mid-round: on a
+##              controller B and Y are interact)
 ##   ui_tab_previous / ui_tab_next   LB / RB, or Q / E - switch menu tabs
 
 ## Emitted when a controller is plugged in or unplugged.
 signal devices_changed
 
-const ACTIONS: Array[String] = ["up", "down", "left", "right", "bomb"]
+const ACTIONS: Array[String] = ["up", "down", "left", "right", "bomb", "interact"]
 
 ## Keyboard layouts, in the order they are offered.
 const KEYBOARD_LAYOUTS := {
-	"kb_wasd": "Keyboard  WASD + Space",
-	"kb_ijkl": "Keyboard  IJKL + O",
-	"kb_arrows": "Keyboard  Arrows + Enter",
+	"kb_wasd": "Keyboard  WASD + Space, E",
+	"kb_ijkl": "Keyboard  IJKL + O, P",
+	"kb_arrows": "Keyboard  Arrows + Enter, Right Shift",
 }
 
 const MAX_JOYPADS := 8
@@ -41,6 +43,7 @@ const _JOY_DIRECTIONS := {
 	"right": { "button": JOY_BUTTON_DPAD_RIGHT, "axis": JOY_AXIS_LEFT_X, "sign": 1.0 },
 }
 const _JOY_BOMB_BUTTONS: Array[JoyButton] = [JOY_BUTTON_A, JOY_BUTTON_X]
+const _JOY_INTERACT_BUTTONS: Array[JoyButton] = [JOY_BUTTON_B, JOY_BUTTON_Y]
 
 
 ## Tests pretend which controllers are connected, so they don't depend on
@@ -125,12 +128,13 @@ func _create_joypad_actions() -> void:
 			stick.axis_value = info["sign"]
 			_add_action(action(device, direction), index, [button, stick])
 
-		var bomb_events: Array[InputEvent] = []
-		for button_index in _JOY_BOMB_BUTTONS:
-			var bomb := InputEventJoypadButton.new()
-			bomb.button_index = button_index
-			bomb_events.append(bomb)
-		_add_action(action(device, "bomb"), index, bomb_events)
+		for button_action: Array in [["bomb", _JOY_BOMB_BUTTONS], ["interact", _JOY_INTERACT_BUTTONS]]:
+			var events: Array[InputEvent] = []
+			for button_index: JoyButton in button_action[1]:
+				var button := InputEventJoypadButton.new()
+				button.button_index = button_index
+				events.append(button)
+			_add_action(action(device, button_action[0]), index, events)
 
 
 ## Controller buttons for the menus (any controller), and the pause and tab

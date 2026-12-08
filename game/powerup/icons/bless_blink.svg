@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Blink: a sparkle jumping away from where it was. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M40 10 L44 24 L56 28 L44 32 L40 46 L36 32 L24 28 L36 24 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M12 50 L14 50 M19 45 L22 42 M26 38 L28 36" fill="none" stroke="#141726" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M40 10 L44 24 L56 28 L44 32 L40 46 L36 32 L24 28 L36 24 Z" fill="#fff1a8"/>
+    <path d="M12 50 L14 50 M19 45 L22 42 M26 38 L28 36" fill="none" stroke="#fff1a8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

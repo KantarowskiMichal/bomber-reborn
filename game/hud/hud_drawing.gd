@@ -6,6 +6,8 @@ class_name HudDrawing
 const BACKDROP := Color(0.05, 0.06, 0.1, 0.8)
 const CURSE_COLOR := Color(1.0, 0.36, 0.45)
 const CURSE_BACKDROP := Color(0.25, 0.04, 0.1, 0.85)
+const BLESSING_COLOR := Color(1.0, 0.84, 0.35)
+const BLESSING_BACKDROP := Color(0.22, 0.17, 0.03, 0.85)
 
 const CURSE_ICONS := {
 	Player.CurseType.SPEED: preload("res://game/powerup/icons/curse_speed.svg"),
@@ -78,6 +80,18 @@ static func curse_badge(canvas: CanvasItem, center: Vector2, radius: float, curs
 		canvas.draw_texture_rect(icon, Rect2(center - size * 0.5, size), false)
 	canvas.draw_arc(center, radius, 0.0, TAU, 32, Color(CURSE_COLOR, 0.25), 2.5, true)
 	canvas.draw_arc(center, radius, -PI / 2, -PI / 2 + TAU * fraction_left, 32, CURSE_COLOR, 2.5, true)
+
+
+## Round golden badge with the blessing's icon and a ring showing how much
+## is left.
+static func blessing_badge(canvas: CanvasItem, center: Vector2, radius: float, blessing: int,
+		fraction_left: float) -> void:
+	canvas.draw_circle(center, radius, BLESSING_BACKDROP)
+	var icon: Texture2D = Powerup.INFO[Powerup.type_for_blessing(blessing)]["icon"]
+	var size := Vector2.ONE * radius * 1.7
+	canvas.draw_texture_rect(icon, Rect2(center - size * 0.5, size), false)
+	canvas.draw_arc(center, radius, 0.0, TAU, 32, Color(BLESSING_COLOR, 0.25), 2.5, true)
+	canvas.draw_arc(center, radius, -PI / 2, -PI / 2 + TAU * fraction_left, 32, BLESSING_COLOR, 2.5, true)
 
 
 ## Rounded progress bar; `fraction` of it is filled from the left.

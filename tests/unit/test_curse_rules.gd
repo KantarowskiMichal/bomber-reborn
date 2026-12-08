@@ -69,7 +69,6 @@ func test_cursed_player_leaves_a_curse() -> void:
 
 func test_cursed_player_stacks_a_curse() -> void:
 	GameSettings.curse_when_cursed = GameSettings.CurseWhenCursed.STACK
-	GameSettings.curse_duration = 10.0
 	_build()
 	_touch(_curse_on_floor())
 	assert_eq(player.curses.keys(), [Player.CurseType.INVERT, Player.CurseType.SPEED], "both at once")
@@ -81,7 +80,6 @@ func test_cursed_player_stacks_a_curse() -> void:
 
 
 func test_the_same_curse_stacked_lasts_longer() -> void:
-	GameSettings.curse_duration = 10.0
 	_build()
 	player.apply_curse(Player.CurseType.SPEED)
 	player._tick_curse(4.0)
@@ -90,7 +88,6 @@ func test_the_same_curse_stacked_lasts_longer() -> void:
 
 
 func test_stacked_curses_wear_off_one_by_one() -> void:
-	GameSettings.curse_duration = 10.0
 	_build()
 	player.apply_curse(Player.CurseType.INVERT)
 	player._tick_curse(5.0)

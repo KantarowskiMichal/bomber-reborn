@@ -170,12 +170,58 @@ func test_whatever_is_on_the_tile_falls_too() -> void:
 	var player := _player_at(Vector2i(1, 1))
 	arena.place_bomb(Vector2i(3, 1), 1)
 	arena.spawn_powerup(Vector2i(4, 1), Powerup.Type.KICK)
+	GameSettings.void_escape_time = 1.0
 	arena.make_void(Vector2i(1, 1))
 	arena.make_void(Vector2i(3, 1))
 	arena.make_void(Vector2i(4, 1))
-	assert_false(player.is_alive, "the player fell")
+	assert_true(player.is_alive, "a moment to step off first")
+	player._tick_void_escape(1.01)
+	assert_false(player.is_alive, "too slow: the player fell")
 	assert_false(arena.bombs.has(Vector2i(3, 1)), "the bomb dropped in")
 	assert_false(arena.powerups.has(Vector2i(4, 1)), "the power-up is lost")
+
+
+func test_stepping_off_a_falling_tile_in_time() -> void:
+	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
+	GameSettings.void_escape_time = 1.0
+	_build(["######", "#....#", "######"])
+	var player := _player_at(Vector2i(1, 1))
+	arena.make_void(Vector2i(1, 1))
+	player._tick_void_escape(0.5)
+	assert_true(player.try_move(Vector2i.RIGHT))
+	player._tick_void_escape(1.0)
+	assert_true(player.is_alive, "made it off")
+	player._move_timer = 0.0
+	player.try_move(Vector2i.LEFT)
+	assert_false(player.is_alive, "back on it later: a hole like any other")
+
+
+func test_with_no_time_to_escape_they_fall_at_once() -> void:
+	GameSettings.void_escape_time = 0.0
+	_build(["######", "#....#", "######"])
+	var player := _player_at(Vector2i(1, 1))
+	arena.make_void(Vector2i(1, 1))
+	assert_false(player.is_alive)
+
+
+func test_the_bouncer_hops_anywhere_at_random() -> void:
+	_build(["############", "#..........#", "#..........#", "############"])
+	_only("sudden_death_weight_void")
+	var sudden := SuddenDeath.new()
+	sudden.setup(arena, true)
+	arena.add_child(sudden)
+	sudden.scenario = SuddenDeath.Scenario.VOID
+	sudden._bouncer = VoidBouncer.new()
+	arena.add_child(sudden._bouncer)
+	sudden._bouncer.cell = Vector2i(1, 1)
+	var far := false
+	for i in 200:
+		sudden._hop_to_next(false)
+		var target: Vector2i = sudden._bouncer._target
+		if absi(target.x - 1) + absi(target.y - 1) > 4:
+			far = true
+			break
+	assert_true(far, "far tiles too, not only near ones")
 
 
 func test_the_bouncer_breaks_tiles_where_it_lands() -> void:

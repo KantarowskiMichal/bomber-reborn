@@ -43,6 +43,14 @@ enum CurseWhenBlasted {
 	KNOCK_AWAY,  ## Knocked away to a random tile.
 }
 
+## A player who can't take a curse or blessing touches it (see
+## blessed_ignore_curses, cursed_ignore_blessings):
+enum ImperviousTouch {
+	LEAVE,       ## It stays where it is.
+	KNOCK_AWAY,  ## It's knocked away to a random tile.
+	DESTROY,     ## It burns up.
+}
+
 ## A player dies (death_drops): the power-ups they picked up...
 enum DeathDrops {
 	NONE,       ## ...go with them.
@@ -71,7 +79,9 @@ const DEFAULTS := {
 	"bomb_fly_delay": 0.12,
 	"bomb_throw_distance": 4,
 	"conveyor_move_interval": 0.3,
-	"curse_duration": 10.0,
+	"curse_speed_duration": 10.0,
+	"curse_invert_duration": 10.0,
+	"curse_bombs_duration": 10.0,
 	"curses_spread": true,
 	"curse_bombs_thrown": false,
 	"curse_bombs_interval": 0.05,
@@ -79,6 +89,38 @@ const DEFAULTS := {
 	"curse_when_blasted": CurseWhenBlasted.DESTROY,
 	"death_drops": DeathDrops.NONE,
 	"death_drop_percent": 50,
+	# Blessings (see Player.BlessingType): how long, the rules, which can drop
+	"blessed_ignore_curses": false,
+	"cursed_ignore_blessings": false,
+	"impervious_touch": ImperviousTouch.LEAVE,
+	"blessing_when_blessed": CurseWhenCursed.IGNORE,
+	"blessing_when_blasted": CurseWhenBlasted.DESTROY,
+	"blessing_chomp_weight": 10,
+	"blessing_ghost_weight": 10,
+	"blessing_max_fire_weight": 10,
+	"blessing_frenzy_weight": 10,
+	"blessing_pierce_weight": 10,
+	"blessing_lucky_weight": 10,
+	"blessing_juggernaut_weight": 10,
+	"blessing_time_stop_weight": 10,
+	"blessing_blink_weight": 10,
+	"blessing_magnet_weight": 10,
+	"blessing_sapper_weight": 10,
+	"blessing_superbomb_weight": 10,
+	"blessing_chomp_duration": 10.0,
+	"blessing_ghost_duration": 10.0,
+	"blessing_max_fire_duration": 10.0,
+	"blessing_frenzy_duration": 10.0,
+	"blessing_pierce_duration": 10.0,
+	"blessing_lucky_duration": 10.0,
+	"blessing_juggernaut_duration": 10.0,
+	"blessing_time_stop_duration": 10.0,
+	"blessing_blink_duration": 10.0,
+	"blessing_magnet_duration": 10.0,
+	"blessing_sapper_duration": 10.0,
+	"blessing_superbomb_duration": 10.0,
+	"blessing_magnet_radius": 3.0,
+	"blessing_time_stop_slowdown": 50,
 	# Speeds, in tiles per second
 	"player_speed": 3.3,
 	"speed_powerup_bonus": 1.0,
@@ -131,9 +173,11 @@ const DEFAULTS := {
 	# Sudden death: the arena falling into the void
 	"void_interval": 0.9,
 	"void_speedup": 3.0,
+	"void_escape_time": 1.0,
 	# Arena generation
 	"powerup_drop_chance": 0.3,
 	"curse_drop_chance": 25,
+	"blessing_drop_chance": 10,
 	# Player starting stats (classic rules: one bomb, short fire, no abilities)
 	"starting_max_bombs": 1,
 	"starting_bomb_range": 1,
@@ -197,7 +241,10 @@ var bomb_fly_delay: float = DEFAULTS.bomb_fly_delay
 var bomb_throw_distance: int = DEFAULTS.bomb_throw_distance
 ## Seconds between conveyor pushes.
 var conveyor_move_interval: float = DEFAULTS.conveyor_move_interval
-var curse_duration: float = DEFAULTS.curse_duration
+## How long each curse lasts (s) - see Player.curse_duration.
+var curse_speed_duration: float = DEFAULTS.curse_speed_duration
+var curse_invert_duration: float = DEFAULTS.curse_invert_duration
+var curse_bombs_duration: float = DEFAULTS.curse_bombs_duration
 ## Curses are catching: a cursed player passes their curse on to anyone
 ## without one they touch (see Arena._spread_curses).
 var curses_spread: bool = DEFAULTS.curses_spread
@@ -215,6 +262,47 @@ var curse_when_blasted: CurseWhenBlasted = DEFAULTS.curse_when_blasted
 var death_drops: DeathDrops = DEFAULTS.death_drops
 ## The share of them (percent) that fly off, when they do.
 var death_drop_percent: int = DEFAULTS.death_drop_percent
+## A blessed player can't be cursed (picking one up, or catching one), and
+## a cursed one can't be blessed; what happens to the one they touch
+## instead (see Arena._offer_powerup).
+var blessed_ignore_curses: bool = DEFAULTS.blessed_ignore_curses
+var cursed_ignore_blessings: bool = DEFAULTS.cursed_ignore_blessings
+var impervious_touch: ImperviousTouch = DEFAULTS.impervious_touch
+## What a blessed player touching another blessing does - the same choices
+## as for curses (see Arena._offer_powerup).
+var blessing_when_blessed: CurseWhenCursed = DEFAULTS.blessing_when_blessed
+## What an explosion does to a blessing lying on the floor.
+var blessing_when_blasted: CurseWhenBlasted = DEFAULTS.blessing_when_blasted
+## How likely crates drop each blessing, relative to each other (0 = never;
+## see Powerup.roll_type) - and how long each lasts (s).
+var blessing_chomp_weight: int = DEFAULTS.blessing_chomp_weight
+var blessing_ghost_weight: int = DEFAULTS.blessing_ghost_weight
+var blessing_max_fire_weight: int = DEFAULTS.blessing_max_fire_weight
+var blessing_frenzy_weight: int = DEFAULTS.blessing_frenzy_weight
+var blessing_pierce_weight: int = DEFAULTS.blessing_pierce_weight
+var blessing_lucky_weight: int = DEFAULTS.blessing_lucky_weight
+var blessing_juggernaut_weight: int = DEFAULTS.blessing_juggernaut_weight
+var blessing_time_stop_weight: int = DEFAULTS.blessing_time_stop_weight
+var blessing_blink_weight: int = DEFAULTS.blessing_blink_weight
+var blessing_magnet_weight: int = DEFAULTS.blessing_magnet_weight
+var blessing_sapper_weight: int = DEFAULTS.blessing_sapper_weight
+var blessing_superbomb_weight: int = DEFAULTS.blessing_superbomb_weight
+var blessing_chomp_duration: float = DEFAULTS.blessing_chomp_duration
+var blessing_ghost_duration: float = DEFAULTS.blessing_ghost_duration
+var blessing_max_fire_duration: float = DEFAULTS.blessing_max_fire_duration
+var blessing_frenzy_duration: float = DEFAULTS.blessing_frenzy_duration
+var blessing_pierce_duration: float = DEFAULTS.blessing_pierce_duration
+var blessing_lucky_duration: float = DEFAULTS.blessing_lucky_duration
+var blessing_juggernaut_duration: float = DEFAULTS.blessing_juggernaut_duration
+var blessing_time_stop_duration: float = DEFAULTS.blessing_time_stop_duration
+var blessing_blink_duration: float = DEFAULTS.blessing_blink_duration
+var blessing_magnet_duration: float = DEFAULTS.blessing_magnet_duration
+var blessing_sapper_duration: float = DEFAULTS.blessing_sapper_duration
+var blessing_superbomb_duration: float = DEFAULTS.blessing_superbomb_duration
+## Magnet: power-ups within this many tiles fly to the player.
+var blessing_magnet_radius: float = DEFAULTS.blessing_magnet_radius
+## Time stop: everyone else is this many percent slower.
+var blessing_time_stop_slowdown: int = DEFAULTS.blessing_time_stop_slowdown
 ## Base player speed in tiles per second (grid modes: steps per second).
 var player_speed: float = DEFAULTS.player_speed
 ## Speed each SPEED power-up adds, in tiles per second (stacks by adding).
@@ -266,6 +354,9 @@ var powerup_drop_chance: float = DEFAULTS.powerup_drop_chance
 ## Of what crates drop, the share that's curses (percent) - the rest are
 ## power-ups (see Powerup.roll_type).
 var curse_drop_chance: int = DEFAULTS.curse_drop_chance
+## Of what crates drop, the share that's blessings (percent - at most what
+## curses leave).
+var blessing_drop_chance: int = DEFAULTS.blessing_drop_chance
 
 var starting_max_bombs: int = DEFAULTS.starting_max_bombs
 var starting_bomb_range: int = DEFAULTS.starting_bomb_range
@@ -325,6 +416,9 @@ var sky_missile_range: int = DEFAULTS.sky_missile_range
 ## percent shorter with every tile.
 var void_interval: float = DEFAULTS.void_interval
 var void_speedup: float = DEFAULTS.void_speedup
+## Seconds a player has to step off a tile that falls away under them
+## before they fall too (0 = they fall at once). See Player.escape_void.
+var void_escape_time: float = DEFAULTS.void_escape_time
 ## Every killed player's body stays until an explosion reaches it again;
 ## then a death animation (picked as above) plays.
 var bodies_stay: bool = DEFAULTS.bodies_stay

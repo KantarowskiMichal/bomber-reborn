@@ -93,6 +93,9 @@ var finishing := false
 ## host; see GameSync): kind ("bomb", "explosion", "death", ...) and its
 ## details. Only emitted with authority.
 signal happened(kind: String, data: Dictionary)
+## The ground shakes (a juggernaut's stomp): the Game shakes the screen by
+## up to `strength` px. Every machine, for itself.
+signal shake_requested(strength: float)
 
 ## Random numbers for what happens in the round (power-up drops). Seeded by
 ## the Game, so a round can be repeated exactly from its seed - online, the
@@ -131,6 +134,13 @@ var _conveyor_entries: Dictionary = {}  # Vector2i -> Vector2i
 var _burning_cells: Dictionary = {}  # Vector2i -> int
 ## The bomb whose fire reached each burning cell most recently.
 var _blast_centers: Dictionary = {}  # Vector2i -> Vector2i
+## Crates hit by a lucky player's fire: they'll drop a power-up when they
+## break (see _on_soft_block_destroyed).
+var _lucky_blocks: Dictionary = {}  # Vector2i -> true
+## A juggernaut is smashing a crate (see smash_block) - not fire.
+var _smashing := false
+## Some bombs' fuses are stopped (a time stop - see _update_time_stop).
+var _time_stopped := false
 
 ## Spawn points defined by the level (player_index -> Vector2i). Empty = corners.
 var _spawn_overrides: Dictionary = {}  # int -> Vector2i
@@ -152,12 +162,18 @@ var _replica_bombs: Dictionary = {}  # int -> Bomb
 # =============================================================================
 
 func _process(delta: float) -> void:
-	if not authority or finishing:
+	if finishing:
+		return
+	_update_time_stop()
+	if not authority:
 		return
 	_process_conveyors()
 	_process_special_floors()
 	_apply_cells_to_players()
 	_spread_curses()
+	_chomp()
+	_defuse_for_sappers()
+	_pull_to_magnets()
 
 
 # =============================================================================
@@ -577,10 +593,25 @@ func can_bomb_move_to(pos: Vector2i) -> bool:
 # PUBLIC API - BOMBS & POWERUPS
 # =============================================================================
 
-## Places a new bomb (fuse: seconds, -1 = the players' setting). Returns
-## it, or null if the cell is blocked.
+## A player's new bomb on `pos`, with their fire range (the whole arena's
+## with max fire) and their blessings' fire (piercing, lucky, super). Returns it,
+## or null if the cell is blocked.
+func place_player_bomb(player: Player, pos: Vector2i) -> Bomb:
+	var explosion_range := maxi(width, height) if player.has_blessing(Player.BlessingType.MAX_FIRE) \
+		else player.bomb_range
+	var bomb := place_bomb(pos, explosion_range, player.player_color, -1.0, &"bomb_place", player.get_player_id(),
+		player.has_blessing(Player.BlessingType.SUPERBOMB))
+	if bomb:
+		bomb.pierce = player.has_blessing(Player.BlessingType.PIERCE)
+		bomb.lucky = player.has_blessing(Player.BlessingType.LUCKY)
+	return bomb
+
+
+## Places a new bomb (fuse: seconds, -1 = the players' setting; owner: the
+## player_id of who placed it, 0 = nobody; super_bomb: see Bomb.super_bomb).
+## Returns it, or null if the cell is blocked.
 func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB_COLOR,
-		fuse := -1.0, sound := &"bomb_place") -> Bomb:
+		fuse := -1.0, sound := &"bomb_place", owner := 0, super_bomb := false) -> Bomb:
 	if not can_place_bomb(pos):
 		Log.warn(LOG_TAG, "Cannot place bomb at %s - position blocked" % pos)
 		return null
@@ -590,6 +621,8 @@ func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB
 		bomb.fuse_time = fuse
 	bomb.setup(pos, explosion_range)
 	bomb.set_color(color)
+	bomb.owner_id = owner
+	bomb.super_bomb = super_bomb
 	bomb.net_id = _next_bomb_id
 	_next_bomb_id += 1
 	bomb.exploded.connect(_on_bomb_exploded.bind(bomb))
@@ -598,7 +631,7 @@ func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB
 	grid[pos.x][pos.y] = CellType.BOMB
 	Audio.play(sound)
 	report("bomb", { "id": bomb.net_id, "cell": pos, "range": explosion_range, "color": color,
-		"fuse": bomb.fuse_time })
+		"fuse": bomb.fuse_time, "owner": owner, "super": super_bomb })
 	Log.info(LOG_TAG, "Bomb placed at %s (range: %d)" % [pos, explosion_range])
 	return bomb
 
@@ -641,7 +674,8 @@ func can_become_void(pos: Vector2i) -> bool:
 
 ## The tile at `pos` falls away into the void (the arena's outer wall
 ## stays). Blocks, ice, belts and mist go; a power-up is lost; on the host a bomb
-## there drops in and a player standing there falls.
+## there drops in, and a player standing there has a moment to step off
+## before they fall (GameSettings.void_escape_time - see Player.escape_void).
 func make_void(pos: Vector2i) -> void:
 	if not is_in_bounds(pos) or is_hole(pos):
 		return
@@ -667,12 +701,15 @@ func make_void(pos: Vector2i) -> void:
 		_drop_bomb_into_hole(bomb, pos)
 	for player in players:
 		if is_instance_valid(player) and player.is_alive and player.grid_pos == pos:
-			player.fall_if_on_hole()
+			player.escape_void(pos)
 
 
-## Takes away whatever tiles are at `pos` (blocks, ice, belts, mist), leaving floor.
-func _remove_tile_nodes(pos: Vector2i) -> void:
-	if _soft_blocks.has(pos):
+## Takes away whatever tiles are at `pos` (blocks, ice, belts, mist), leaving
+## floor - but a crate, with keep_crate.
+func _remove_tile_nodes(pos: Vector2i, keep_crate := false) -> void:
+	if not keep_crate:
+		_lucky_blocks.erase(pos)
+	if _soft_blocks.has(pos) and not keep_crate:
 		var block: SoftBlock = _soft_blocks[pos]
 		_soft_blocks.erase(pos)
 		if is_instance_valid(block):
@@ -895,34 +932,53 @@ func _lift_powerup(pos: Vector2i) -> void:
 # PUBLIC API - CURSES ON THE FLOOR (see GameSettings.curse_when_cursed / _blasted)
 # =============================================================================
 
-## Host: a player is on a power-up's tile. A curse and a cursed player: the
-## rules decide (GameSettings.curse_when_cursed) - leave it, knock it away,
-## stack it, or replace theirs (knocking the old one away, maybe).
+## Host: a player is on a power-up's tile. A curse and a cursed player, or
+## a blessing and a blessed one: the rules decide
+## (GameSettings.curse_when_cursed, blessing_when_blessed) - leave it, knock
+## it away, stack it, or replace theirs (knocking the old one away, maybe).
+## A ghost picks up nothing. A curse a blessed player can't take (or a
+## blessing a cursed one can't - GameSettings.blessed_ignore_curses,
+## cursed_ignore_blessings): GameSettings.impervious_touch says what
+## happens to it.
 func _offer_powerup(player: Player, powerup: Powerup) -> void:
-	if not Powerup.is_curse(powerup.type) or not player.has_active_curse():
+	if player.is_ghost():
+		return
+	var curse := Powerup.is_curse(powerup.type)
+	var blessing := Powerup.is_blessing(powerup.type)
+	if (curse and not player.can_take_curse()) or (blessing and not player.can_take_blessing()):
+		match GameSettings.impervious_touch:
+			GameSettings.ImperviousTouch.KNOCK_AWAY:
+				knock_powerup(powerup)
+			GameSettings.ImperviousTouch.DESTROY:
+				powerup.force_destroy(false)
+		return
+	if not (curse and player.has_active_curse()) and not (blessing and player.has_active_blessing()):
 		powerup.try_collect(player)
 		return
-	match GameSettings.curse_when_cursed:
+	match GameSettings.curse_when_cursed if curse else GameSettings.blessing_when_blessed:
 		GameSettings.CurseWhenCursed.STACK:
 			powerup.collect_curse(player, true)
 		GameSettings.CurseWhenCursed.REPLACE:
 			powerup.collect_curse(player, false)
+			if blessing:
+				Audio.play(&"powerup_burn")  # (the old one burns up)
 		GameSettings.CurseWhenCursed.KNOCK_AWAY:
 			knock_powerup(powerup)
 		GameSettings.CurseWhenCursed.REPLACE_KNOCK_OLD:
-			var old: Array = player.curses.keys()
+			var old: Array = (player.curses if curse else player.blessings).keys()
 			powerup.collect_curse(player, false)
-			for curse_type: Player.CurseType in old:
-				throw_curse(Powerup.type_for_curse(curse_type), player.position)
+			for old_type: int in old:
+				throw_curse(Powerup.type_for_curse(old_type) if curse else Powerup.type_for_blessing(old_type),
+					player.position)
 
 
-## An explosion hit a curse that isn't simply destroyed
-## (GameSettings.curse_when_blasted): unharmed, or knocked away (the host
-## decides - clients hear about it).
+## An explosion hit a curse or blessing that isn't simply destroyed
+## (GameSettings.curse_when_blasted, blessing_when_blasted): unharmed, or
+## knocked away (the host decides - clients hear about it).
 func _on_powerup_blasted(powerup: Powerup) -> void:
 	if not authority or not is_instance_valid(powerup):
 		return
-	if GameSettings.curse_when_blasted == GameSettings.CurseWhenBlasted.KNOCK_AWAY:
+	if powerup.when_blasted() == GameSettings.CurseWhenBlasted.KNOCK_AWAY:
 		knock_powerup(powerup)
 
 
@@ -1058,6 +1114,259 @@ func powerup_landing_spots(except: Vector2i) -> Array[Vector2i]:
 func _pick_landing_spot(except: Vector2i) -> Vector2i:
 	var spots := powerup_landing_spots(except)
 	return spots[rng.randi_range(0, spots.size() - 1)] if not spots.is_empty() else NO_EXIT
+
+
+# =============================================================================
+# BLESSINGS (see Player.BlessingType)
+# =============================================================================
+
+## Host: a chomper touching another player - their bodies overlapping - eats
+## them. Ghosts can't be eaten (nor eat); chompers don't eat each other.
+func _chomp() -> void:
+	var touching := GameSettings.player_hitbox_size
+	for chomper in players:
+		if not _is_active_chomper(chomper):
+			continue
+		for other in players:
+			if other == chomper or not is_instance_valid(other) or not other.is_alive or other.is_ghost() \
+					or other.has_blessing(Player.BlessingType.CHOMP) or GameSettings.debug_invincible:
+				continue
+			if chomper.position.distance_to(other.position) < touching:
+				Log.info(LOG_TAG, "Player %d ate Player %d" % [chomper.get_player_id(), other.get_player_id()])
+				Audio.play(&"chomp")
+				kill_player(other, (other.position - chomper.position).normalized())
+
+
+func _is_active_chomper(player: Player) -> bool:
+	return is_instance_valid(player) and player.is_alive and not player.is_ghost() \
+		and player.has_blessing(Player.BlessingType.CHOMP)
+
+
+## True if a chomper is out there that could eat `player` (it shows - see
+## PlayerSprite.set_frightened).
+func is_chomper_hunting(player: Player) -> bool:
+	if player.has_blessing(Player.BlessingType.CHOMP) or player.is_ghost():
+		return false
+	for other in players:
+		if other != player and _is_active_chomper(other):
+			return true
+	return false
+
+
+## True while someone else's time stop slows `player` down.
+func is_time_stopped_for(player: Player) -> bool:
+	for other in players:
+		if other != player and is_instance_valid(other) and other.is_alive \
+				and other.has_blessing(Player.BlessingType.TIME_STOP):
+			return true
+	return false
+
+
+## True if a time stop holds `bomb`'s fuse: one blessed with it who isn't
+## the bomb's owner.
+func _is_time_stopped_for_bomb(bomb: Bomb) -> bool:
+	for player in players:
+		if is_instance_valid(player) and player.is_alive and player.get_player_id() != bomb.owner_id \
+				and player.has_blessing(Player.BlessingType.TIME_STOP):
+			return true
+	return false
+
+
+## Every machine: stops (or starts again) the fuses a time stop holds. Only
+## looks through the bombs while some time stop is on, or just ended.
+func _update_time_stop() -> void:
+	var any := players.any(func(player: Player) -> bool:
+		return is_instance_valid(player) and player.is_alive and player.has_blessing(Player.BlessingType.TIME_STOP))
+	if not any and not _time_stopped:
+		return
+	_time_stopped = any
+	for child in get_children():
+		if child is Bomb and not child.is_queued_for_deletion():
+			(child as Bomb).set_fuse_paused(any and _is_time_stopped_for_bomb(child))
+
+
+## Host: a sapper touching a bomb that isn't theirs - their bodies
+## overlapping (moving freely) or on its tile (on the grid) - defuses it.
+func _defuse_for_sappers() -> void:
+	for sapper in players:
+		if not is_instance_valid(sapper) or not sapper.is_alive or sapper.is_ghost() \
+				or not sapper.has_blessing(Player.BlessingType.SAPPER):
+			continue
+		var free := GameSettings.movement_mode == GameSettings.MovementMode.FREE
+		for bomb in ground_bombs():
+			if bomb.owner_id == sapper.get_player_id() or bomb.is_defused():
+				continue
+			if sapper.overlaps_rect(bomb.get_hitbox_rect()) if free else bomb.grid_pos == sapper.grid_pos:
+				defuse_bomb(bomb)
+
+
+## Host: the bomb goes out and is gone, without going off.
+func defuse_bomb(bomb: Bomb) -> void:
+	if bomb.is_defused():
+		return
+	Log.info(LOG_TAG, "Bomb at %s defused" % bomb.grid_pos)
+	_take_bomb(bomb.grid_pos, bomb)
+	Audio.play(&"bomb_defuse")
+	report("bomb_defused", { "id": bomb.net_id })
+	bomb.defuse()
+
+
+## Shakes the screen a little (see shake_requested).
+func shake(strength: float) -> void:
+	shake_requested.emit(strength)
+
+
+## Host: a juggernaut walked into the crate at `pos`: it's smashed to bits
+## (like fire breaking it: it may drop something).
+func smash_block(pos: Vector2i) -> void:
+	var block: SoftBlock = _soft_blocks.get(pos)
+	if not is_instance_valid(block) or block.is_queued_for_deletion():
+		return
+	_add_smash_effect(pos)
+	_smashing = true
+	block.destroy()
+	_smashing = false
+
+
+func _add_smash_effect(pos: Vector2i) -> void:
+	var smash := SmashEffect.new()
+	var nearest: Player = null
+	for player in players:
+		if is_instance_valid(player) and player.is_alive and (nearest == null \
+				or player.position.distance_to(Grid.grid_to_world(pos)) < nearest.position.distance_to(Grid.grid_to_world(pos))):
+			nearest = player
+	smash.setup(pos, (Grid.grid_to_world(pos) - nearest.position).normalized() if nearest else Vector2.ZERO)
+	add_child(smash)
+
+
+## Host: power-ups and blessings lying within GameSettings.blessing_magnet_radius
+## of a player blessed with the magnet fly to them (curses don't - nor a
+## blessing they wouldn't pick up, by the rules), and are picked up there.
+func _pull_to_magnets() -> void:
+	for player in players:
+		if not is_instance_valid(player) or not player.is_alive or player.is_ghost() \
+				or not player.has_blessing(Player.BlessingType.MAGNET):
+			continue
+		for cell: Vector2i in powerups.keys():
+			var powerup: Powerup = powerups[cell]
+			if not is_instance_valid(powerup) or powerup.is_flying() or cell == player.grid_pos \
+					or Powerup.is_curse(powerup.type) or Vector2(cell - player.grid_pos).length() > GameSettings.blessing_magnet_radius:
+				continue
+			if Powerup.is_blessing(powerup.type) and (not player.can_take_blessing() \
+					or GameSettings.blessing_when_blessed in [
+						GameSettings.CurseWhenCursed.IGNORE, GameSettings.CurseWhenCursed.KNOCK_AWAY]):
+				continue  # (they'd leave it: it would only fly to them and back)
+			_lift_powerup(cell)
+			report("powerup_magnet", { "cell": cell, "player": player.get_player_id() })
+			_magnetize(powerup, player)
+
+
+## The power-up (already off the floor) flies to `player`.
+func _magnetize(powerup: Powerup, player: Player) -> void:
+	powerup.grid_pos = NO_EXIT  # (in the air - picked up, it's gone from nowhere)
+	powerup.reached.connect(_on_powerup_reached.bind(powerup), CONNECT_ONE_SHOT)
+	powerup.fly_to_player(player)
+
+
+## A power-up a magnet pulled reached its player: picked up (a client lets
+## the host say so). If they can't take it - gone, a ghost now - it lands
+## on a free tile nearby.
+func _on_powerup_reached(player: Player, powerup: Powerup) -> void:
+	if not authority:
+		powerup.queue_free()
+		return
+	if is_instance_valid(player) and player.is_alive:
+		_offer_powerup(player, powerup)
+	if not is_instance_valid(powerup) or powerup.is_queued_for_deletion():
+		return
+	var target := _pick_landing_spot_near(Grid.world_to_grid(powerup.position))
+	if target == NO_EXIT:
+		powerup.queue_free()
+		return
+	report("powerup_knock", { "cell": NO_EXIT, "from": powerup.position, "to": target, "type": powerup.type })
+	_fly_powerup(powerup, target)
+
+
+## Host: fire caught a player blessed with blink - they teleport away
+## instead (see blink_target). False if there's nowhere to go: they burn.
+func _blink_away(player: Player) -> bool:
+	if not player.has_blessing(Player.BlessingType.BLINK):
+		return false
+	var target := blink_target(player)
+	if target == NO_EXIT:
+		return false
+	Log.info(LOG_TAG, "Player %d blinked out of the fire to %s" % [player.get_player_id(), target])
+	player.blink_to(target)
+	return true
+
+
+## Host: where a player blessed with blink escapes to - a random tile they
+## can stand on with nothing on it (no bomb, power-up, player, fire or
+## poison mist; not a hole, warp field, teleporter pad or launcher), out of
+## any bomb's reach, from which they can get away from a bomb of their own:
+## a free tile next to it and one round the corner from that
+## (has_escape_route). Failing that, any such tile out of reach; NO_EXIT if
+## there's none.
+func blink_target(player: Player) -> Vector2i:
+	var best: Array[Vector2i] = []
+	var safe: Array[Vector2i] = []
+	for x in width:
+		for y in height:
+			var cell := Vector2i(x, y)
+			if cell == player.grid_pos or not is_lob_target(cell) or is_burning(cell) or _has_player_at(cell) \
+					or get_mist(cell) == LevelData.Tile.POISON_MIST or get_teleporter_id(cell) >= 0 \
+					or is_launcher(cell) or is_in_bomb_reach(cell):
+				continue
+			safe.append(cell)
+			if has_escape_route(cell):
+				best.append(cell)
+	var choices := best if not best.is_empty() else safe
+	return choices[rng.randi_range(0, choices.size() - 1)] if not choices.is_empty() else NO_EXIT
+
+
+## True if someone on `cell` could drop a bomb and get out of its way: a
+## free tile next to it, and from that one a free tile round the corner (an
+## L - not a straight line, which a bomb's fire would reach).
+func has_escape_route(cell: Vector2i) -> bool:
+	for first in Grid.DIRECTIONS:
+		var next: Vector2i = cell + first
+		if not _is_free_floor(next):
+			continue
+		for turn: Vector2i in [Vector2i(first.y, first.x), Vector2i(-first.y, -first.x)]:
+			if _is_free_floor(next + turn):
+				return true
+	return false
+
+
+## Floor a player can step onto and stay on: walkable, no bomb, no hole, no
+## fire, no warp field or teleporter pad sending them off.
+func _is_free_floor(cell: Vector2i) -> bool:
+	return is_tile_walkable(cell) and not is_hole(cell) and not has_bomb_at(cell) and not is_burning(cell) \
+		and not is_warp(cell) and get_teleporter_id(cell) < 0
+
+
+## True if a bomb lying on the ground would set `cell` on fire: on its tile,
+## or in line with it within its range with no block in between (crates
+## don't stop piercing fire).
+func is_in_bomb_reach(cell: Vector2i) -> bool:
+	for bomb in ground_bombs():
+		var offset := cell - bomb.grid_pos
+		if offset == Vector2i.ZERO:
+			return true
+		if (offset.x != 0 and offset.y != 0) or absi(offset.x + offset.y) > bomb.explosion_range:
+			continue
+		var step := offset.clampi(-1, 1)
+		var at := bomb.grid_pos + step
+		var blocked := false
+		while at != cell:
+			var type := get_cell_type(at)
+			if type == CellType.HARD_BLOCK or (type == CellType.SOFT_BLOCK and not bomb.pierce):
+				blocked = true
+				break
+			at += step
+		if not blocked:
+			return true
+	return false
 
 
 # =============================================================================
@@ -1234,15 +1543,22 @@ func _is_conveyor(cell: int) -> bool:
 # PRIVATE - SIGNAL HANDLERS
 # =============================================================================
 
-## A soft block was destroyed: clear the cell and maybe drop a power-up.
+## A soft block was destroyed: clear the cell and maybe drop a power-up -
+## always one (never a curse or blessing) if a lucky player's fire hit it.
 func _on_soft_block_destroyed(pos: Vector2i) -> void:
 	grid[pos.x][pos.y] = floor_cell_type(pos)  # whatever floor it stood on
 	_soft_blocks.erase(pos)
 	_splatter.clear_cell(pos)  # stains on the crate go with it
 	Audio.play(&"block_break")
-	report("block", { "cell": pos })
-	if authority and not is_hole(pos) and rng.randf() < GameSettings.powerup_drop_chance:
-		spawn_powerup(pos, Powerup.roll_type(rng.randf(), GameSettings.curse_drop_chance / 100.0))
+	report("block", { "cell": pos, "smashed": _smashing })
+	var lucky: bool = _lucky_blocks.has(pos)
+	_lucky_blocks.erase(pos)
+	if not authority or is_hole(pos):
+		return
+	if lucky:
+		spawn_powerup(pos, Powerup.roll_power(rng.randf()))
+	elif rng.randf() < GameSettings.powerup_drop_chance:
+		spawn_powerup(pos, Powerup.roll_drop(rng.randf()))
 
 
 ## A power-up was collected or destroyed: clean up tracking.
@@ -1256,11 +1572,14 @@ func _on_powerup_removed(pos: Vector2i) -> void:
 func _on_bomb_exploded(pos: Vector2i, explosion_range: int, bomb: Bomb) -> void:
 	Log.info(LOG_TAG, "Bomb exploded at %s (range: %d)" % [pos, explosion_range])
 	Audio.play_explosion()  # a chain reaction builds into one bigger blast
-	report("explosion", { "id": bomb.net_id, "center": pos, "range": explosion_range })
+	report("explosion", { "id": bomb.net_id, "center": pos, "range": explosion_range, "pierce": bomb.pierce,
+		"super": bomb.super_bomb })
+	if bomb.super_bomb:
+		Audio.play(&"superbomb_blast")
 	# Only clears the cell if it's this bomb's: an airborne bomb (or one
 	# stacked under another) must not wipe out the bomb that is registered there.
 	_take_bomb(pos, bomb)
-	_create_explosion(pos, explosion_range)
+	_create_explosion(pos, explosion_range, bomb.pierce, bomb.lucky, bomb.super_bomb)
 
 
 func _track_bomb_movement(bomb: Bomb) -> void:
@@ -1291,9 +1610,14 @@ func _on_bomb_moved(old_pos: Vector2i, new_pos: Vector2i, bomb: Bomb) -> void:
 # =============================================================================
 
 ## Spreads an explosion from center in the 4 directions. Hard blocks stop it,
-## soft blocks are hit but stop it, power-ups are destroyed and let it through.
-func _create_explosion(center: Vector2i, explosion_range: int) -> void:
+## soft blocks are hit but stop it (piercing fire goes on through them),
+## power-ups are destroyed and let it through. Crates lucky fire hits drop a
+## power-up for sure. Superbomb fire destroys every tile it reaches but the
+## void (_obliterate) - a wall too, which stops it like a crate would.
+func _create_explosion(center: Vector2i, explosion_range: int, pierce := false, lucky := false,
+		superbomb := false) -> void:
 	_spawn_explosion_tile(center, center)
+	var wrecked := superbomb and _obliterate(center)
 
 	for dir in Grid.DIRECTIONS:
 		for i in range(1, explosion_range + 1):
@@ -1302,14 +1626,53 @@ func _create_explosion(center: Vector2i, explosion_range: int) -> void:
 				break
 
 			var cell: int = grid[pos.x][pos.y]
+			if superbomb:
+				wrecked = _obliterate(pos) or wrecked
 			if cell == CellType.HARD_BLOCK:
+				if superbomb and get_cell_type(pos) != CellType.HARD_BLOCK:
+					_spawn_explosion_tile(pos, center)  # (it's gone: the fire's there now)
+					if not pierce:
+						break
+					continue
 				break
 			if cell == CellType.SOFT_BLOCK:
 				_spawn_explosion_tile(pos, center)
-				break
+				if lucky:
+					_lucky_blocks[pos] = true
+				if not pierce:
+					break
+				continue
 			if cell == CellType.POWERUP and powerups.has(pos):
 				powerups[pos].force_destroy()
 			_spawn_explosion_tile(pos, center)
+	if wrecked:
+		_connect_tiles()
+
+
+## Superbomb fire on `pos`: every tile there goes - walls, floors (ice, goo,
+## belts, arrows, warp fields, pads, launchers), mist - leaving bare floor,
+## unless one is SUPERBOMB_PROOF (the void). A crate stays for the fire to
+## break as usual (it may drop something); bombs and power-ups stay too.
+## Returns true if something went.
+func _obliterate(pos: Vector2i) -> bool:
+	if not is_in_bounds(pos) or is_hole(pos) or cell_has_flag(pos, LevelData.TileFlag.SUPERBOMB_PROOF):
+		return false
+	var was := get_cell_type(pos)
+	var had_tiles := was == CellType.HARD_BLOCK or _connected_tiles.has(pos) or _mists.has(pos)
+	if not had_tiles:
+		return false
+	var color: Color = CrumbleEffect.COLORS.get(was, Color("4a5270"))
+	_remove_tile_nodes(pos, true)
+	if _soft_blocks.has(pos):
+		grid[pos.x][pos.y] = CellType.SOFT_BLOCK
+	elif bombs.has(pos):
+		grid[pos.x][pos.y] = CellType.BOMB
+	elif powerups.has(pos):
+		grid[pos.x][pos.y] = CellType.POWERUP
+	var debris := SmashEffect.new()
+	debris.setup(pos, Vector2.ZERO, color)
+	add_child(debris)
+	return true
 
 
 func _spawn_explosion_tile(pos: Vector2i, center: Vector2i) -> void:
@@ -1365,22 +1728,32 @@ func is_burning(pos: Vector2i) -> bool:
 # =============================================================================
 
 ## What happens to a player is decided by the cell they're in (grid_pos):
-## a burning cell kills them, a power-up in the cell is picked up.
+## a burning cell kills them, a power-up in the cell is picked up. A ghost
+## floats over all of it.
 func _apply_cells_to_players() -> void:
 	for player in players:
-		if not is_instance_valid(player) or not player.is_alive:
+		if not is_instance_valid(player) or not player.is_alive or player.is_ghost():
 			continue
 		if is_burning(player.grid_pos) and not GameSettings.debug_invincible:
+			if _blink_away(player):
+				continue
 			Log.info(LOG_TAG, "Explosion hit Player %d at %s" % [player.get_player_id(), player.grid_pos])
-			player.kill()
-			# The body stays until the fire is out, then a random death animation plays.
-			var wind := get_blast_direction(player.grid_pos)
-			var effect := DeathEffect.for_player(player, self, player.grid_pos, wind)
-			add_effect(effect)
-			report("death", { "player": player.get_player_id(), "kind": "fire", "cell": player.grid_pos,
-				"wind": wind, "style": effect.style, "seed": effect.effect_seed })
+			kill_player(player, get_blast_direction(player.grid_pos))
 		elif powerups.has(player.grid_pos):
 			_offer_powerup(player, powerups[player.grid_pos])
+
+
+## Host: kills a player where they stand - burnt, eaten by a chomper, stuck
+## in a wall - with a random death animation (the body stays until the fire
+## is out); `wind` is the way it blows them (ZERO: no way in particular).
+func kill_player(player: Player, wind: Vector2) -> void:
+	if not player.is_alive:
+		return
+	player.kill()
+	var effect := DeathEffect.for_player(player, self, player.grid_pos, wind)
+	add_effect(effect)
+	report("death", { "player": player.get_player_id(), "kind": "fire", "cell": player.grid_pos,
+		"wind": wind, "style": effect.style, "seed": effect.effect_seed })
 
 
 ## Curses are catching (GameSettings.curses_spread): a cursed player
@@ -1393,11 +1766,12 @@ func _spread_curses() -> void:
 		return
 	var touching := GameSettings.player_hitbox_size
 	for carrier in players:
-		if not is_instance_valid(carrier) or not carrier.is_alive or not carrier.has_active_curse():
+		if not is_instance_valid(carrier) or not carrier.is_alive or not carrier.has_active_curse() \
+				or carrier.is_ghost():
 			continue
 		for other in players:
 			if other == carrier or not is_instance_valid(other) or not other.is_alive \
-					or other.has_active_curse():
+					or other.has_active_curse() or other.is_ghost() or not other.can_take_curse():
 				continue
 			if carrier.position.distance_to(other.position) < touching:
 				other.catch_curse(carrier)
@@ -1405,7 +1779,7 @@ func _spread_curses() -> void:
 
 ## Host: a player breathed in poison mist too long (see Player).
 func poison_player(player: Player) -> void:
-	if not player.is_alive or GameSettings.debug_invincible:
+	if not player.is_alive or GameSettings.debug_invincible or player.is_ghost():
 		return
 	Log.info(LOG_TAG, "Poison mist got Player %d at %s" % [player.get_player_id(), player.grid_pos])
 	player.kill()
@@ -1511,12 +1885,13 @@ func _drop_bomb_into_hole(bomb: Bomb, hole: Vector2i) -> void:
 	bomb.queue_free()
 
 
-## True if a living player is in the cell (it's their grid_pos). Moving
-## freely, a bomb sliding into a cell next to one can end up overlapping
-## part of them - see Player._update_passable_bombs for what happens then.
+## True if a living player is in the cell (it's their grid_pos) - ghosts
+## don't count, bombs go through them. Moving freely, a bomb sliding into a
+## cell next to one can end up overlapping part of them - see
+## Player._update_passable_bombs for what happens then.
 func _has_player_at(pos: Vector2i) -> bool:
 	for player in players:
-		if player.is_alive and player.grid_pos == pos:
+		if player.is_alive and player.grid_pos == pos and not player.is_ghost():
 			return true
 	return false
 
@@ -1627,13 +2002,15 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			bomb.fuse_time = data["fuse"]
 			bomb.setup(data["cell"], data["range"])
 			bomb.set_color(data["color"])
+			bomb.owner_id = data.get("owner", 0)
+			bomb.super_bomb = data.get("super", false)
 			bomb.net_id = data["id"]
 			bomb.replica_target = bomb.position
 			add_child(bomb)
 			_replica_bombs[bomb.net_id] = bomb
 		"explosion":
 			_remove_replica_bomb(data["id"])
-			_create_explosion(data["center"], data["range"])
+			_create_explosion(data["center"], data["range"], data.get("pierce", false), false, data.get("super", false))
 		"bomb_fell":
 			var bomb: Bomb = _replica_bombs.get(data["id"])
 			if is_instance_valid(bomb):
@@ -1642,7 +2019,20 @@ func apply_event(kind: String, data: Dictionary) -> void:
 		"block":
 			var block: SoftBlock = _soft_blocks.get(data["cell"])
 			if is_instance_valid(block):
+				if data.get("smashed", false):
+					_add_smash_effect(data["cell"])
 				block.destroy()
+		"bomb_defused":
+			var defused: Bomb = _replica_bombs.get(data["id"])
+			_replica_bombs.erase(data["id"])
+			if is_instance_valid(defused):
+				defused.defuse()
+		"powerup_magnet":
+			var pulled: Powerup = powerups.get(data["cell"])
+			var magnet := get_player_by_id(data["player"])
+			if is_instance_valid(pulled) and magnet:
+				_lift_powerup(data["cell"])
+				_magnetize(pulled, magnet)
 		"powerup":
 			spawn_powerup(data["cell"], data["type"])
 		"void":

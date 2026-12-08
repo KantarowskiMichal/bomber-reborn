@@ -36,5 +36,5 @@ func test_keyboard_layouts_are_always_available() -> void:
 
 
 func test_device_names() -> void:
-	assert_eq(Controls.device_name("kb_ijkl"), "Keyboard  IJKL + O")
+	assert_eq(Controls.device_name("kb_ijkl"), "Keyboard  IJKL + O, P")
 	assert_true(Controls.device_name("joy0").begins_with("Controller 1"))

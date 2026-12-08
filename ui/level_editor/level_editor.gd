@@ -47,6 +47,10 @@ const SHORTCUTS := [
 const POWERUPS: Array[int] = [Powerup.Type.EXTRA_BOMB, Powerup.Type.FIRE_RANGE, Powerup.Type.SPEED,
 	Powerup.Type.KICK, Powerup.Type.THROW]
 const CURSES: Array[int] = [Powerup.Type.CURSE_SPEED, Powerup.Type.CURSE_INVERT, Powerup.Type.CURSE_BOMBS]
+const BLESSINGS: Array[int] = [Powerup.Type.BLESS_CHOMP, Powerup.Type.BLESS_GHOST, Powerup.Type.BLESS_MAX_FIRE,
+	Powerup.Type.BLESS_FRENZY, Powerup.Type.BLESS_PIERCE, Powerup.Type.BLESS_LUCKY, Powerup.Type.BLESS_JUGGERNAUT,
+	Powerup.Type.BLESS_TIME_STOP, Powerup.Type.BLESS_BLINK, Powerup.Type.BLESS_MAGNET, Powerup.Type.BLESS_SAPPER,
+	Powerup.Type.BLESS_SUPERBOMB]
 static var PALETTE: Array = [
 	{ "tab": "Floor", "sections": [
 		{ "title": "Surfaces", "tiles": [[LevelData.Tile.ICE], [LevelData.Tile.STICKY], [LevelData.Tile.HOLE]] },
@@ -59,6 +63,8 @@ static var PALETTE: Array = [
 		{ "title": "Power-ups", "tiles": POWERUPS.map(func(type: int) -> Array:
 			return [LevelData.Tile.POWERUP, { "type": type }]) },
 		{ "title": "Curses", "tiles": CURSES.map(func(type: int) -> Array:
+			return [LevelData.Tile.POWERUP, { "type": type }]) },
+		{ "title": "Blessings", "tiles": BLESSINGS.map(func(type: int) -> Array:
 			return [LevelData.Tile.POWERUP, { "type": type }]) },
 	]},
 	{ "tab": "Mists", "sections": [
@@ -839,8 +845,9 @@ static func _same_kind(a: int, b: int) -> bool:
 
 static func _label(tile: int, config: Dictionary) -> String:
 	if tile == LevelData.Tile.POWERUP:
-		# (Curses are in their own section: "Speed", not "Curse: Speed".)
-		return (Powerup.INFO[int(config.get("type", 0))]["name"] as String).trim_prefix("Curse: ")
+		# (Curses and blessings are in their own sections: "Speed", not "Curse: Speed".)
+		return (Powerup.INFO[int(config.get("type", 0))]["name"] as String).trim_prefix("Curse: ") \
+			.trim_prefix("Blessing: ")
 	if tile == LevelData.Tile.TELEPORTER:
 		return "Teleporter %d" % int(config.get("id", 1))
 	if LevelData.is_conveyor(tile):

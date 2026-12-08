@@ -101,10 +101,11 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -48.0
+offset_top = -76.0
 offset_bottom = -20.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_type_variation = &"MutedLabel"
-text = "Keyboard:  WASD + Space   ·   IJKL + O   ·   Arrows + Enter      Controller:  stick / d-pad + A      Esc / Start:  pause"
+text = "Move + bomb, interact      Keyboard:  WASD + Space, E   ·   IJKL + O, P   ·   Arrows + Enter, Right Shift
+Controller:  stick / d-pad + A, B      Esc / Start:  pause"
 horizontal_alignment = 1

@@ -384,7 +384,7 @@ func test_curse_expires() -> void:
 	_setup(["1"])
 	player.apply_curse(Player.CurseType.INVERT)
 	assert_true(player.has_active_curse())
-	player._process(GameSettings.curse_duration + 0.1)
+	player._process(Player.curse_duration(Player.CurseType.INVERT) + 0.1)
 	assert_false(player.has_active_curse())
 
 
@@ -777,7 +777,7 @@ func test_curse_time_left() -> void:
 	_setup(["1"])
 	assert_eq(player.get_curse_time_left(), 0.0)
 	player.apply_curse(Player.CurseType.INVERT)
-	assert_almost_eq(player.get_curse_time_left(), GameSettings.curse_duration)
+	assert_almost_eq(player.get_curse_time_left(), Player.curse_duration(player.active_curse))
 
 
 func test_move_cooldown_left() -> void:
@@ -834,7 +834,7 @@ func test_a_curse_spreads_to_a_player_you_touch() -> void:
 	other.position = player.position + Vector2(GameSettings.player_hitbox_size - 2.0, 0)
 	arena._spread_curses()
 	assert_eq(other.active_curse, Player.CurseType.INVERT, "caught it")
-	assert_eq(other.get_curse_time_left(), GameSettings.curse_duration, "on a full timer of their own")
+	assert_eq(other.get_curse_time_left(), Player.curse_duration(other.active_curse), "on a full timer of their own")
 	assert_eq(player.active_curse, Player.CurseType.INVERT, "the carrier keeps it")
 
 

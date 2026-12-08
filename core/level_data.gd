@@ -88,12 +88,15 @@ enum TileFlag {
 	## Nothing is aimed at it from above: bombs and missiles from the sky
 	## (sudden death) and bombs shot from a launcher land elsewhere.
 	NO_DROP_TARGET = 1,
+	## Superbomb fire doesn't destroy it (see Arena._obliterate).
+	SUPERBOMB_PROOF = 2,
 }
 
 ## Each tile's flags (TileFlag bits). Tiles not listed have none.
 const TILE_FLAGS := {
 	Tile.HARD_BLOCK: TileFlag.NO_DROP_TARGET,
 	Tile.WARP: TileFlag.NO_DROP_TARGET,  # treated like a wall from above
+	Tile.HOLE: TileFlag.SUPERBOMB_PROOF,  # the void
 }
 
 ## Teleporter colors to pick from first - and the old one-tile-per-color

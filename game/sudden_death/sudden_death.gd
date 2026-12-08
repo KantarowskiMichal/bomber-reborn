@@ -36,8 +36,6 @@ const TITLES := {
 ## However fast it gets, never quicker than this (s).
 const MIN_DROP_INTERVAL := 0.2
 const MIN_HOP_TIME := 0.15
-## Hops go to a tile at most this far away, if there is one.
-const HOP_REACH := 4
 
 var arena: Arena
 var authority := true
@@ -229,20 +227,16 @@ func _on_bouncer_landed(cell: Vector2i) -> void:
 	_hop_to_next(false)
 
 
-## Host: picks the next tile - one not far off if there is one - and hops.
+## Host: picks the next tile - any that can still fall away, at random,
+## however far - and hops.
 func _hop_to_next(from_sky: bool) -> void:
 	var here := _bouncer.cell
-	var near: Array[Vector2i] = []
-	var anywhere: Array[Vector2i] = []
+	var choices: Array[Vector2i] = []
 	for x in arena.width:
 		for y in arena.height:
 			var cell := Vector2i(x, y)
-			if not arena.can_become_void(cell) or cell == here:
-				continue
-			anywhere.append(cell)
-			if here.x >= 0 and absi(cell.x - here.x) + absi(cell.y - here.y) <= HOP_REACH:
-				near.append(cell)
-	var choices := near if not near.is_empty() else anywhere
+			if arena.can_become_void(cell) and cell != here:
+				choices.append(cell)
 	if choices.is_empty():
 		_bouncer.leave()  # nothing left to break
 		return

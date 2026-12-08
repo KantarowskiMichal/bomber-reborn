@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Piercing Fire: an arrow straight through a crate. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <rect x="21" y="19" width="22" height="24" rx="3" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M9 31 H53 M46 24 L53 31 L46 38" fill="none" stroke="#141726" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="21" y="19" width="22" height="24" rx="3" fill="#fff1a8"/>
+    <path d="M21 31 H43 M32 19 V43" stroke="#141726" stroke-opacity="0.3" stroke-width="2"/>
+    <path d="M9 31 H53 M46 24 L53 31 L46 38" fill="none" stroke="#fff1a8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

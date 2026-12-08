@@ -519,6 +519,177 @@ def curse_end():
     return normalize(mix((poof, 0, 0.7), (up, 0.04, 0.5)), 0.6)
 
 
+# --- Blessings: a warm golden shimmer, then what each one does ----------------
+
+def _blessing_shimmer(seed, start=0.0):
+    # A rising major chord in soft bells, with sparkles on top.
+    bells = blip_seq(["C5", "E5", "G5", "C6"], 0.05, dur=0.5, wave_type="sine", decay=0.25)
+    return mix((bells, start, 0.6), (_sparkle(seed, start + 0.12), 0, 0.8))
+
+
+def pickup_bless_chomp():
+    # Shimmer, then a quick "wakka" of a mouth snapping.
+    wakka = mix(*[(env(osc(sweep(f0, f1, 0.07), 0.08, "square", 0.3), attack=0.002, decay=0.05), i * 0.09, 0.5)
+                  for i, (f0, f1) in enumerate([(400, 700), (700, 400), (400, 700)])])
+    return normalize(mix((_blessing_shimmer(91), 0), (lowpass(wakka, 3500), 0.2)), 0.8)
+
+
+def pickup_bless_ghost():
+    # Shimmer fading into a hollow "oooo" that wobbles.
+    ooo = env(osc(note("A4"), 0.6, "sine", vibrato=0.04, vib_rate=5.0), attack=0.1, decay=0.35)
+    return normalize(mix((_blessing_shimmer(92), 0), (ooo, 0.15, 0.6)), 0.8)
+
+
+def pickup_bless_max_fire():
+    # Shimmer over a big rising roar of flame.
+    roar = shape(bandpass(noise(0.6, 93), 300, 2500), lambda t: math.sin(math.pi * min(t / 0.6, 1)) * 0.8)
+    rise = env(osc(sweep(150, 600, 0.5), 0.55, "saw"), attack=0.02, decay=0.3)
+    return normalize(mix((_blessing_shimmer(93), 0), (roar, 0.05, 0.6), (lowpass(rise, 2000), 0.05, 0.3)), 0.8)
+
+
+def pickup_bless_frenzy():
+    # Shimmer, then a rapid patter of bomb "pops".
+    pops = mix(*[(tone(note(n), 0.05, "square", 0.5, decay=0.02), i * 0.04, 0.4)
+                 for i, n in enumerate(["C5", "D5", "E5", "G5", "A5", "C6", "D6", "E6"])])
+    return normalize(mix((_blessing_shimmer(94), 0), (pops, 0.15)), 0.8)
+
+
+def pickup_bless_pierce():
+    # Shimmer and a sharp "shing" cutting straight through.
+    shing = env(osc(sweep(2000, 5000, 0.15), 0.4, "saw"), attack=0.001, decay=0.2)
+    return normalize(mix((_blessing_shimmer(95), 0), (lowpass(shing, 8000), 0.1, 0.35)), 0.8)
+
+
+def pickup_bless_lucky():
+    # Shimmer and a jingle of coins.
+    coins = mix(*[(tone(midi_freq(m), 0.15, "sine", decay=0.06), 0.05 * i, 0.4)
+                  for i, m in enumerate([88, 95, 91, 100, 96])])
+    return normalize(mix((_blessing_shimmer(96), 0), (coins, 0.12)), 0.8)
+
+
+def pickup_bless_juggernaut():
+    # A heavy stomp under the shimmer.
+    stomp = env(osc(sweep(160, 45, 0.18), 0.25, "sine"), attack=0.001, decay=0.12)
+    crunch = shape(lowpass(noise(0.15, 97), 1500), lambda t: math.exp(-t / 0.04))
+    return normalize(mix((_blessing_shimmer(97), 0.05), (stomp, 0, 1.0), (crunch, 0, 0.5)), 0.8)
+
+
+def pickup_bless_time_stop():
+    # Shimmer, a clock ticking twice, then everything sinking to a halt.
+    ticks = mix((tone(note("E6"), 0.03, "square", 0.3, decay=0.01), 0.1, 0.5),
+                (tone(note("B5"), 0.03, "square", 0.3, decay=0.01), 0.3, 0.5))
+    halt = env(osc(sweep(800, 120, 0.5), 0.55, "tri"), attack=0.01, decay=0.3)
+    return normalize(mix((_blessing_shimmer(98), 0), (ticks, 0), (halt, 0.35, 0.4)), 0.8)
+
+
+def pickup_bless_blink():
+    # Shimmer and two quick "bloops" jumping up.
+    bloop = lambda f0, f1: env(osc(sweep(f0, f1, 0.08), 0.1, "sine"), attack=0.002, decay=0.06)
+    return normalize(mix((_blessing_shimmer(99), 0), (bloop(500, 1500), 0.12, 0.6), (bloop(800, 2400), 0.24, 0.6)), 0.8)
+
+
+def pickup_bless_magnet():
+    # Shimmer over a humming pull that swells.
+    hum = env(osc(sweep(110, 220, 0.5), 0.55, "saw"), attack=0.15, decay=0.3)
+    return normalize(mix((_blessing_shimmer(100), 0), (lowpass(hum, 900), 0.05, 0.5)), 0.8)
+
+
+def pickup_bless_sapper():
+    # Shimmer, a snip and the hiss of a fuse going out.
+    snip = shape(highpass(noise(0.04, 101), 3000), lambda t: math.exp(-t / 0.01))
+    hiss = shape(highpass(noise(0.35, 102), 2500), lambda t: math.exp(-t / 0.1))
+    return normalize(mix((_blessing_shimmer(101), 0), (snip, 0.15, 0.8), (hiss, 0.18, 0.4)), 0.8)
+
+
+# --- Blessings at work: footsteps and hums while one lasts ------------------------
+
+def juggernaut_step():
+    # A heavy, low thud with a rumble of grit: the ground shakes.
+    thud = env(osc(sweep(110, 40, 0.2), 0.3, "sine"), attack=0.002, decay=0.14)
+    rumble = shape(lowpass(noise(0.3, 111), 400), lambda t: math.exp(-t / 0.1))
+    return normalize(mix((thud, 0, 1.0), (rumble, 0, 0.6)), 0.75)
+
+
+def fire_step():
+    # A soft "whumph" of flame catching underfoot.
+    whumph = shape(bandpass(noise(0.25, 112), 300, 1800), lambda t: math.sin(math.pi * min(t / 0.25, 1)) ** 2)
+    crackle = shape(highpass(noise(0.2, 113), 3000), lambda t: (math.sin(t * 160) > 0.7) * math.exp(-t / 0.08))
+    return normalize(mix((whumph, 0, 0.8), (crackle, 0.03, 0.3)), 0.5)
+
+
+def chomp_step():
+    # A quick little "wakka" as the jaws snap.
+    return normalize(lowpass(env(osc(sweep(350, 650, 0.06), 0.08, "square", 0.3), attack=0.002, decay=0.04), 3000), 0.4)
+
+
+def time_stop_tick():
+    # A clock's tick, a little hollow.
+    tick = tone(note("E6"), 0.03, "square", 0.3, decay=0.008)
+    body = env(osc(note("E4"), 0.06, "sine"), attack=0.001, decay=0.02)
+    return normalize(mix((tick, 0, 0.6), (body, 0, 0.4)), 0.4)
+
+
+def magnet_hum():
+    # An electric hum that swells and fades.
+    dur = 1.0
+    hum = mix((osc(100, dur, "saw"), 0, 0.5), (osc(200.5, dur, "sine"), 0, 0.4))
+    return normalize(shape(lowpass(hum, 700), lambda t: math.sin(math.pi * t / dur)), 0.35)
+
+
+def lucky_chime():
+    # A tiny two-note twinkle.
+    return normalize(blip_seq(["E7", "B7"], 0.07, dur=0.25, wave_type="sine", decay=0.1), 0.35)
+
+
+def ghost_moan():
+    # A hollow, wavering "oooOOooo".
+    dur = 1.1
+    moan = osc(lambda t: note("D4") * (1.0 + 0.06 * math.sin(math.pi * t / dur)), dur, "sine", vibrato=0.03, vib_rate=4.0)
+    return normalize(shape(lowpass(moan, 1500), lambda t: math.sin(math.pi * t / dur) ** 1.5), 0.4)
+
+
+def drill_whirr():
+    # A drill spinning up and down.
+    dur = 0.6
+    whirr = osc(sweep(250, 420, dur * 0.5), dur, "square", 0.3)
+    return normalize(shape(lowpass(whirr, 2200), lambda t: math.sin(math.pi * t / dur)), 0.3)
+
+
+def pickup_bless_superbomb():
+    # Shimmer over a charging whine that crackles at the top.
+    charge = env(osc(sweep(200, 1600, 0.45), 0.5, "saw"), attack=0.05, decay=0.3)
+    zap = shape(highpass(noise(0.15, 121), 3000), lambda t: (math.sin(t * 400) > 0.5) * math.exp(-t / 0.05))
+    return normalize(mix((_blessing_shimmer(120), 0), (lowpass(charge, 3000), 0.05, 0.35), (zap, 0.45, 0.5)), 0.8)
+
+
+def superbomb_blast():
+    # A deep, crushing boom with stone cracking apart under it.
+    boom = env(osc(sweep(90, 28, 0.8), 1.0, "sine"), attack=0.005, decay=0.45)
+    rubble = shape(lowpass(noise(1.0, 122), 1500), lambda t: math.exp(-t / 0.3))
+    crack = shape(bandpass(noise(0.3, 123), 1500, 6000), lambda t: math.exp(-t / 0.06))
+    return normalize(mix((boom, 0, 1.0), (rubble, 0, 0.6), (crack, 0.02, 0.5)), 0.85)
+
+
+def blessing_end():
+    # The shimmer falling away: a soft descending chime.
+    down = blip_seq(["C6", "G5", "E5", "C5"], 0.06, dur=0.3, wave_type="sine", decay=0.15)
+    return normalize(down, 0.55)
+
+
+def chomp():
+    # A quick bite: a snap with a crunchy edge.
+    snap = env(osc(sweep(600, 150, 0.08), 0.1, "square", 0.4), attack=0.001, decay=0.06)
+    crunch = shape(bandpass(noise(0.1, 103), 800, 4000), lambda t: math.exp(-t / 0.03))
+    return normalize(mix((lowpass(snap, 4000), 0, 0.8), (crunch, 0.01, 0.6)), 0.8)
+
+
+def bomb_defuse():
+    # The fuse fizzling out with a sad little drop.
+    hiss = shape(highpass(noise(0.4, 104), 2000), lambda t: math.exp(-t / 0.12))
+    drop = env(osc(sweep(700, 250, 0.25), 0.3, "tri"), attack=0.01, decay=0.15)
+    return normalize(mix((hiss, 0, 0.6), (drop, 0.08, 0.5)), 0.7)
+
+
 # --- Players -----------------------------------------------------------------
 
 def player_death():
@@ -802,6 +973,30 @@ SFX = {
     "pickup_curse_invert": pickup_curse_invert,
     "pickup_curse_bombs": pickup_curse_bombs,
     "curse_end": curse_end,
+    "pickup_bless_chomp": pickup_bless_chomp,
+    "pickup_bless_ghost": pickup_bless_ghost,
+    "pickup_bless_max_fire": pickup_bless_max_fire,
+    "pickup_bless_frenzy": pickup_bless_frenzy,
+    "pickup_bless_pierce": pickup_bless_pierce,
+    "pickup_bless_lucky": pickup_bless_lucky,
+    "pickup_bless_juggernaut": pickup_bless_juggernaut,
+    "pickup_bless_time_stop": pickup_bless_time_stop,
+    "pickup_bless_blink": pickup_bless_blink,
+    "pickup_bless_magnet": pickup_bless_magnet,
+    "pickup_bless_sapper": pickup_bless_sapper,
+    "blessing_end": blessing_end,
+    "pickup_bless_superbomb": pickup_bless_superbomb,
+    "superbomb_blast": superbomb_blast,
+    "juggernaut_step": juggernaut_step,
+    "fire_step": fire_step,
+    "chomp_step": chomp_step,
+    "time_stop_tick": time_stop_tick,
+    "magnet_hum": magnet_hum,
+    "lucky_chime": lucky_chime,
+    "ghost_moan": ghost_moan,
+    "drill_whirr": drill_whirr,
+    "chomp": chomp,
+    "bomb_defuse": bomb_defuse,
     "player_death": player_death,
     "player_fall": player_fall,
     "player_dust": player_dust,

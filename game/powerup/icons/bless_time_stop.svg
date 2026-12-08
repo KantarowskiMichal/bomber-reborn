@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Time Stop: an hourglass. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M18 11 H46 V15 C46 23 37 27 35 31 C37 35 46 39 46 47 V51 H18 V47 C18 39 27 35 29 31 C27 27 18 23 18 15 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M18 11 H46 V15 C46 23 37 27 35 31 C37 35 46 39 46 47 V51 H18 V47 C18 39 27 35 29 31 C27 27 18 23 18 15 Z" fill="#fff1a8"/>
+    <path d="M24 16 H40 C39 21 34 24 32 27 C30 24 25 21 24 16 Z M32 38 C28 40 23 43 23 47 H41 C41 43 36 40 32 38 Z" fill="#141726" fill-opacity="0.35"/>
+  </g>
+</svg>

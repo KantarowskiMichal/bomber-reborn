@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Chomper: a round beast, jaws open wide, all teeth. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M50 18 C44 10 36 9 30 9 C17 9 9 19 9 31 C9 43 17 53 30 53 C37 53 44 51 50 43 L33 34 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M50 18 C44 10 36 9 30 9 C17 9 9 19 9 31 C9 43 17 53 30 53 C37 53 44 51 50 43 L33 34 Z" fill="#fff1a8"/>
+    <path d="M50 18 L33 31 L50 43" fill="none" stroke="#141726" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M47 20.5 L44 27 L41 23 L38 29.5 L35 26.5 M47 41 L44 35 L41 39 L38 33.5 L35 36" fill="none" stroke="#141726" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="28" cy="20" r="3.2" fill="#141726"/>
+    <path d="M22 13.5 L33 17" stroke="#141726" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

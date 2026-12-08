@@ -152,7 +152,7 @@ func _swatch(color: Color, on_pressed: Callable) -> Button:
 
 
 func _add_powerup(layer: int, config: Dictionary) -> void:
-	_box.add_child(_heading("Power-up / curse"))
+	_box.add_child(_heading("Power-up / curse / blessing"))
 	var types := OptionButton.new()
 	types.name = "PowerupType"
 	types.add_theme_constant_override("icon_max_width", 20)

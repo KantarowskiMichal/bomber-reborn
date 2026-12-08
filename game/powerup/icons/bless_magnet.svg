@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Magnet: a horseshoe magnet. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M19 14 V31 C19 51 45 51 45 31 V14" fill="none" stroke="#141726" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M19 14 V31 C19 51 45 51 45 31 V14" fill="none" stroke="#fff1a8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M15 15 H23 M41 15 H49" stroke="#141726" stroke-width="2" stroke-opacity="0.5"/>
+  </g>
+</svg>

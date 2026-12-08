@@ -114,6 +114,7 @@ func _ready() -> void:
 	if not is_client() and not test_mode:
 		GameSettings.apply_level_rules(_level.settings if _plays_by_level_rules() else {})
 	_arena.build(_level)
+	_arena.shake_requested.connect(_shake_screen)
 	if test_mode:
 		TestLevel.spawn_powerups(_arena)
 
@@ -175,6 +176,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	_update_shake(delta)
 	if _sudden_death_hud:
 		_sudden_death_hud.show_time(_sudden_death.time_left)
 
@@ -374,6 +376,26 @@ func _spawn_player(index: int, slot: Dictionary, cell: Vector2i) -> void:
 
 	_arena.register_player(player)
 	players.append(player)
+
+
+## Screen shake: how far (px) the view jolts now; it dies down by
+## SHAKE_DECAY px a second.
+const SHAKE_DECAY := 20.0
+var _shake := 0.0
+
+
+## Shakes the screen (see Arena.shake_requested): up to `strength` px.
+func _shake_screen(strength: float) -> void:
+	_shake = maxf(_shake, strength)
+
+
+func _update_shake(delta: float) -> void:
+	if _shake <= 0.0:
+		return
+	_shake = maxf(_shake - SHAKE_DECAY * delta, 0.0)
+	# The clock, not randf(): that would change the round's random sequence.
+	var t := Time.get_ticks_msec() * 0.001
+	_camera.offset = Vector2(sin(t * 83.0), cos(t * 67.0)) * _shake
 
 
 ## Centers the camera on the arena and zooms out if the level is bigger than
@@ -687,9 +709,11 @@ func _create_disconnect_overlay() -> DisconnectOverlay:
 # GAMEPLAY EVENTS
 # =============================================================================
 
+## A player's bomb (Arena.place_player_bomb) takes one of their slots -
+## frenzy's don't (no bomb limit).
 func _on_player_bomb_placed(grid_pos: Vector2i, player: Player) -> void:
-	var bomb := _arena.place_bomb(grid_pos, player.bomb_range, player.player_color)
-	if bomb:
+	var bomb := _arena.place_player_bomb(player, grid_pos)
+	if bomb and not player.has_blessing(Player.BlessingType.FRENZY):
 		player.increment_bomb_count()
 
 

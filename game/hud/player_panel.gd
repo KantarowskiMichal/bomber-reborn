@@ -1,7 +1,7 @@
 class_name PlayerPanel
 extends Control
 ## One player's HUD panel for the "screen corners" HUD position: shape and
-## name, bomb icons with reload, the active curse with seconds left, and (in
+## name, bomb icons with reload, curses and blessings with seconds left, and (in
 ## SNAP mode) the step cooldown along the bottom. Dimmed once the player is out.
 ## Drawn with HudDrawing, like the PlayerHud that follows players around.
 
@@ -50,22 +50,40 @@ func _draw() -> void:
 	HudDrawing.bombs(self, Vector2(56 + BOMB_RADIUS, 47), count, player.get_bomb_reload_progress(),
 		player.player_color.lightened(0.2), BOMB_RADIUS, BOMB_SPACING)
 
-	# Curses, with seconds left - the newest on the right (several when they
-	# stack, see GameSettings.curse_when_cursed).
-	if alive and player.has_active_curse():
+	# Curses, then blessings, with seconds left - from the right, the newest
+	# first (several when they stack, see GameSettings.curse_when_cursed,
+	# blessing_when_blessed).
+	if alive:
+		var slot := 0
 		var newest_first: Array = player.curses.keys()
 		newest_first.reverse()
-		for i in newest_first.size():
-			var curse_type: Player.CurseType = newest_first[i]
+		for curse_type: Player.CurseType in newest_first:
 			var time_left := player.get_curse_time_left(curse_type)
-			var center := Vector2(size.x - CURSE_RADIUS - 10.0 - i * (CURSE_RADIUS * 2.0 + 6.0), size.y * 0.5 - 4.0)
+			var center := _badge_center(slot)
 			HudDrawing.curse_badge(self, center, CURSE_RADIUS, curse_type,
-				minf(time_left / maxf(GameSettings.curse_duration, 0.001), 1.0))
+				minf(time_left / maxf(Player.curse_duration(curse_type), 0.001), 1.0))
 			draw_string(font, center + Vector2(-20, CURSE_RADIUS + 13), "%.0fs" % ceilf(time_left),
 				HORIZONTAL_ALIGNMENT_CENTER, 40, 12, HudDrawing.CURSE_COLOR)
+			slot += 1
+		newest_first = player.blessings.keys()
+		newest_first.reverse()
+		for blessing_type: Player.BlessingType in newest_first:
+			var time_left := player.get_blessing_time_left(blessing_type)
+			var center := _badge_center(slot)
+			HudDrawing.blessing_badge(self, center, CURSE_RADIUS, blessing_type,
+				minf(time_left / maxf(Player.blessing_duration(blessing_type), 0.001), 1.0))
+			draw_string(font, center + Vector2(-20, CURSE_RADIUS + 13), "%.0fs" % ceilf(time_left),
+				HORIZONTAL_ALIGNMENT_CENTER, 40, 12, HudDrawing.BLESSING_COLOR)
+			slot += 1
 
 	# Step cooldown along the bottom edge.
 	if alive and GameSettings.movement_mode == GameSettings.MovementMode.SNAP:
 		var left := player.get_move_cooldown_left()
 		if left > 0.0:
 			HudDrawing.bar(self, Rect2(10, size.y - 7, size.x - 20, 2.5), left, Color(1, 1, 1, 0.85))
+
+
+## Where the badge in `slot` goes: the first at the right edge, the next
+## ones leftwards.
+func _badge_center(slot: int) -> Vector2:
+	return Vector2(size.x - CURSE_RADIUS - 10.0 - slot * (CURSE_RADIUS * 2.0 + 6.0), size.y * 0.5 - 4.0)

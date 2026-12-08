@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Superbomb: a bomb charged with a lightning bolt, its fuse bursting. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <circle cx="29" cy="35" r="15" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M38 23 Q41 16 47 15" fill="none" stroke="#141726" stroke-width="7.5" stroke-linecap="round"/>
+    <circle cx="29" cy="35" r="15" fill="#fff1a8"/>
+    <path d="M38 23 Q41 16 47 15" fill="none" stroke="#fff1a8" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M31 24 L23 37 L29 37 L26 47 L36 32 L30 32 L33 24 Z" fill="#141726"/>
+    <path d="M50 9 L52 14 L57 12 L54 16 L59 19 L53 19 L53 24 L50 20 L46 23 L47 18 L42 16 L47 15 Z" fill="#fff1a8" stroke="#141726" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+</svg>

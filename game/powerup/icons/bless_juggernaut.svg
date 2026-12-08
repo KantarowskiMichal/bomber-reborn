@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Juggernaut: a crate smashed open. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M14 20 H30 L27 30 L33 36 L29 46 H14 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M36 20 H50 V46 H35 L39 36 L33 29 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M8 12 L13 16 M32 8 V13 M56 12 L51 16" fill="none" stroke="#141726" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M14 20 H30 L27 30 L33 36 L29 46 H14 Z" fill="#fff1a8"/>
+    <path d="M36 20 H50 V46 H35 L39 36 L33 29 Z" fill="#fff1a8"/>
+    <path d="M8 12 L13 16 M32 8 V13 M56 12 L51 16" fill="none" stroke="#fff1a8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

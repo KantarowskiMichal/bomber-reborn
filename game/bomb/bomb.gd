@@ -46,6 +46,11 @@ const NORMAL_Z := 5
 const THROW_SPIN_SPEED := 7.0
 ## Height of the small hop when bouncing off another bomb.
 const BOUNCE_HEIGHT := 12.0
+## Time stopped for it: the body's tint.
+const TIME_STOP_TINT := Color(0.6, 0.85, 1.25)
+## A superbomb: its body's tint, and its glow.
+const SUPER_TINT := Color(1.25, 0.75, 1.5)
+const SUPER_GLOW := Color(0.85, 0.3, 1.0)
 const RING_WIDTH := 3.5
 ## The fuse in the bomb's art (bomb.svg), relative to the bomb's center:
 ## a cubic curve from the cap to the tip where the spark starts.
@@ -58,6 +63,15 @@ var explosion_range := 2
 var grid_pos := Vector2i.ZERO
 ## Its id within the round, so machines can talk about the same bomb.
 var net_id := 0
+## The player who placed it (Player.player_id); 0 = nobody's (from the sky).
+var owner_id := 0
+## Placed by a player blessed with piercing fire (its fire goes through
+## crates) or luck (crates it breaks always drop a power-up) - see Arena.
+var pierce := false
+var lucky := false
+## Placed by a player blessed with superbombs: its fire destroys whatever it
+## reaches but the void (see Arena._obliterate). It glows violet.
+var super_bomb := false
 ## Online, on a client, false: the host decides when it goes off and where
 ## it moves - this one only shows it (gliding to replica_target).
 var authority := true
@@ -101,6 +115,10 @@ var _color := Arena.DEFAULT_BOMB_COLOR
 var _fuse_timer: SceneTreeTimer = null
 ## Fuse seconds left when frozen (the round is decided - see freeze); -1 = not.
 var _frozen_fuse := -1.0
+## Fuse seconds left while time is stopped for it (see set_fuse_paused); -1 = not.
+var _paused_fuse := -1.0
+## Defused by a sapper: going out, then gone (see defuse).
+var _is_defused := false
 var _pulse_phase := 0.0
 ## How high above the ground the bomb is drawn (throw arc / bounce).
 var _height := 0.0
@@ -156,7 +174,60 @@ func _process(delta: float) -> void:
 func fuse_left() -> float:
 	if _frozen_fuse >= 0.0:
 		return _frozen_fuse
+	if _paused_fuse >= 0.0:
+		return _paused_fuse
 	return _fuse_timer.time_left if _fuse_timer else fuse_time
+
+
+## Time stop (see Arena._update_time_stop): the fuse stops burning down -
+## and goes on from where it was once time runs again. Fire still sets it off.
+func set_fuse_paused(paused: bool) -> void:
+	if paused == (_paused_fuse >= 0.0) or _frozen_fuse >= 0.0 or not _fuse_timer:
+		return
+	if paused:
+		_paused_fuse = _fuse_timer.time_left
+		if _fuse_timer.timeout.is_connected(_on_fuse_expired):
+			_fuse_timer.timeout.disconnect(_on_fuse_expired)
+	else:
+		_fuse_timer = get_tree().create_timer(maxf(_paused_fuse, 0.001), false)
+		_fuse_timer.timeout.connect(_on_fuse_expired)
+		_paused_fuse = -1.0
+
+
+func is_fuse_paused() -> bool:
+	return _paused_fuse >= 0.0
+
+
+## Defused by a sapper: it never goes off - the spark dies, it goes grey and
+## shrinks away (the Arena has taken it off the grid already).
+func defuse() -> void:
+	if _is_defused or _has_exploded:
+		return
+	_is_defused = true
+	_has_exploded = true  # (nothing sets it off, nothing treats it as a bomb any more)
+	if _fuse_timer and _fuse_timer.timeout.is_connected(_on_fuse_expired):
+		_fuse_timer.timeout.disconnect(_on_fuse_expired)
+	if _tween:
+		_tween.kill()
+	_step_id += 1  # (no step or flight under way carries on)
+	_flight_id += 1
+	is_moving = false
+	_collision_shape.set_deferred("disabled", true)
+	_spark.visible = false
+	var tween := create_tween()
+	tween.tween_property(_body, "modulate", Color(0.45, 0.45, 0.5), 0.15)
+	tween.parallel().tween_property(_glow, "modulate:a", 0.0, 0.3)
+	tween.tween_property(self, "_squash", Vector2(1.15, 0.85), 0.08)
+	tween.tween_property(self, "_squash", Vector2.ZERO, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(_visual, "modulate:a", 0.0, 0.35)
+	tween.tween_callback(queue_free)
+	var smoke := DefuseSmoke.new()
+	smoke.position = Vector2(0, -12)
+	add_child(smoke)
+
+
+func is_defused() -> bool:
+	return _is_defused
 
 
 ## The round is decided: it stops where it is, stops ticking and (out of
@@ -228,8 +299,8 @@ func is_settled() -> bool:
 ## lob (or sinking into the launcher for one): nothing sets it off until it
 ## lands (see Arena.on_bomb_lob_landed).
 func trigger_explosion() -> void:
-	if _frozen_fuse >= 0.0:
-		return  # the round is decided (a chain reaction queued just before)
+	if _frozen_fuse >= 0.0 or _is_defused:
+		return  # the round is decided (a chain reaction queued just before), or defused
 	if is_lobbed:
 		return
 	_explode()
@@ -374,7 +445,7 @@ func _half_step_time(cell: Vector2i) -> float:
 func _ripple_goo(cell: Vector2i) -> void:
 	if is_instance_valid(_arena):
 		var ripple := GooRipple.new()
-		ripple.setup(Grid.grid_to_world(cell) + Vector2(0, 10), 1.3)
+		ripple.setup(Grid.grid_to_world(cell) + Vector2(0, 10), 1.3, _arena)
 		_arena.add_child(ripple)
 
 
@@ -551,9 +622,18 @@ func _animate(delta: float) -> void:
 		_visual.rotation += THROW_SPIN_SPEED * delta
 	_glow.scale = _glow_scale * (1.0 - 0.35 * clampf(lift, 0.0, 1.0))
 
+	if _is_defused:
+		return  # (going out - see defuse)
 	# Red warning flashes over the last 40% of the fuse.
 	var warning := smoothstep(0.6, 1.0, progress) * beat if fuse_animated else 0.0
 	_body.modulate = Color.WHITE.lerp(FUSE_WARNING_COLOR, warning)
+	if super_bomb:
+		_body.modulate = _body.modulate * SUPER_TINT
+		_ring.queue_redraw()  # (its crackling glow)
+	# Time stopped for it: frosted over, the spark frozen still.
+	_spark.visible = not is_fuse_paused()
+	if is_fuse_paused():
+		_body.modulate = _body.modulate * TIME_STOP_TINT
 
 	# The spark burns from the fuse tip down towards the bomb. Its flicker
 	# uses the clock, not randf(), which would change the game's random
@@ -572,6 +652,14 @@ func _fuse_point(t: float) -> Vector2:
 ## Ring in the owner's color around the bomb's body (drawn by the Ring node).
 func _draw_ring() -> void:
 	_ring.draw_arc(Vector2(0, 4), 18.0, 0.0, TAU, 40, _color, RING_WIDTH, true)
+	if super_bomb:
+		# A crackling violet glow round it: arcs flickering on and off.
+		var t := Time.get_ticks_msec() * 0.001
+		_ring.draw_arc(Vector2(0, 4), 22.0, 0.0, TAU, 40, Color(SUPER_GLOW, 0.3 + 0.2 * sin(t * 9.0)), 3.0, true)
+		for i in 3:
+			var from := t * 4.0 + i * TAU / 3.0 + sin(t * 23.0 + i) * 0.5
+			_ring.draw_arc(Vector2(0, 4), 22.0 + 2.0 * sin(t * 31.0 + i), from, from + 0.6, 6,
+				Color(1.0, 0.8, 1.0, 0.8), 1.5, true)
 
 
 ## Rises to `peak` pixels and comes back down over `duration` seconds.
