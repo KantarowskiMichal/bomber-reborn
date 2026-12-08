@@ -61,8 +61,10 @@ const MAX_STEP := 8.0
 
 ## Which player this is, 1-8. Used for scores, spawn point and names in logs.
 @export_range(1, 8) var player_id := 1
-## Index into PlayerModels.MODELS - the player's shape and color.
+## Index into PlayerModels.MODELS - the player's color.
 var model := 0
+## What they wear, their shape too (see Cosmetics) - from their character.
+var outfit := Cosmetics.default_outfit()
 ## Name chosen in the lobby; "" = use the color name.
 var custom_name := ""
 ## The machine this player plays on (see Net, Lobby). Only that machine
@@ -300,7 +302,7 @@ func _show_state() -> void:
 	_footsteps(moved)
 	_sprite.look(facing_direction)
 	_sprite.set_curse(active_curse)
-	_sprite.set_blessing(active_blessing, get_blessing_time_left())
+	_sprite.set_blessing(active_blessing, get_blessing_time_left(), blessings.keys())
 	_sprite.set_ghost(has_blessing(BlessingType.GHOST))
 	_sprite.set_frightened(arena != null and arena.is_chomper_hunting(self))
 	_sprite.set_slowed(arena != null and arena.is_time_stopped_for(self))
@@ -358,7 +360,18 @@ func get_display_name() -> String:
 	return custom_name if custom_name != "" else get_color_name()
 
 
-## Picks the player model: sets the shape and the color.
+## The shape of their body, from their outfit (e.g. "star").
+func get_shape() -> String:
+	return outfit.get("shape", "circle")
+
+
+## Dresses the player in an outfit (see Cosmetics).
+func set_outfit(new_outfit: Dictionary) -> void:
+	outfit = Cosmetics.clean(new_outfit)
+	_update_shape()
+
+
+## Picks the player's color (index into PlayerModels).
 func set_model(model_index: int) -> void:
 	model = model_index
 	set_color(PlayerModels.get_color(model_index))
@@ -1494,7 +1507,7 @@ func _handle_curse_effects(delta: float) -> void:
 func _update_shape() -> void:
 	if not _sprite:
 		return
-	_sprite.setup(PlayerModels.get_shape(model), GameSettings.player_hitbox_size * 0.5, player_color)
+	_sprite.setup(outfit, GameSettings.player_hitbox_size * 0.5, player_color)
 
 
 ## Syncs the collision circle and the drawn shape with player_hitbox_size.

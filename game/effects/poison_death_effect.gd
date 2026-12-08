@@ -46,7 +46,7 @@ static func for_player(player: Player) -> PoisonDeathEffect:
 	effect.position = player.position
 	effect._radius = PlayerSprite.body_radius(GameSettings.player_hitbox_size * 0.5)
 	effect._color = player.player_color * BODY_TINT
-	effect._outline = PlayerShapes.by_name(PlayerModels.get_shape(player.model), effect._radius)
+	effect._outline = PlayerShapes.by_name(player.get_shape(), effect._radius)
 	effect._rng.seed = hash([player.get_player_id(), player.grid_pos])
 	effect._prepare()
 	return effect

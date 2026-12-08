@@ -36,7 +36,7 @@ static func for_player(player: Player, cell: Vector2i) -> FallEffect:
 	var sprite := PlayerSprite.new()
 	effect._visual = sprite
 	effect.add_child(sprite)
-	sprite.setup(PlayerModels.get_shape(player.model), GameSettings.player_hitbox_size * 0.5, player.player_color)
+	sprite.setup(player.outfit, GameSettings.player_hitbox_size * 0.5, player.player_color)
 	sprite.look(player.facing_direction)
 	sprite.panic = true
 	return effect

@@ -166,9 +166,11 @@ func test_client_movement_goes_through_the_host() -> void:
 	assert_true(await _start_round())
 	var hosted := host_game.players[1]
 	var start := hosted.grid_pos
-	_key(&"kb_wasd_left", true)
+	# (they start in a corner - whichever: walk away from its wall)
+	var way := &"kb_wasd_left" if start.x > 1 else &"kb_wasd_right"
+	_key(way, true)
 	var moved := await _until(func() -> bool: return hosted.grid_pos != start)
-	_key(&"kb_wasd_left", false)
+	_key(way, false)
 	assert_true(moved, "the host moved the client's player")
 
 

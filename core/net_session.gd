@@ -379,12 +379,13 @@ static func parse_address(text: String) -> Dictionary:
 # THE PARTY
 # =============================================================================
 
-## Sets this machine's players ([{ "device", "model", "name" }]) and shares
-## them with the party.
+## Sets this machine's players ([{ "device", "model", "name", "outfit" }],
+## and "character" - ours only, not shared) and shares them with the party.
 func set_local_slots(slots: Array[Dictionary]) -> void:
 	_local_slots.clear()
 	for slot in slots:
-		_local_slots.append({ "device": slot["device"], "model": slot["model"], "name": slot.get("name", "") })
+		_local_slots.append({ "device": slot["device"], "model": slot["model"], "name": slot.get("name", ""),
+			"outfit": Cosmetics.clean(slot.get("outfit")), "character": slot.get("character", "") })
 	match state:
 		State.HOSTING:
 			_merge(HOST_PEER, _local_slots)
@@ -436,6 +437,7 @@ func _merge(peer: int, slots: Array[Dictionary]) -> void:
 			"peer": peer, "model": model,
 			"device": device if device is String else Lobby.NO_DEVICE,
 			"name": Lobby.clean_name(player_name) if player_name is String else "",
+			"outfit": Cosmetics.clean(slot.get("outfit")),
 		})
 	for i in added.size():
 		party.insert(mini(at, party.size()) + i, added[i])

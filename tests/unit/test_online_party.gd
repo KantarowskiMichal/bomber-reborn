@@ -46,9 +46,22 @@ func test_hosting_brings_friends_into_the_lobby() -> void:
 	assert_true(Lobby.is_local(0))
 
 
+func test_outfits_travel_with_the_players() -> void:
+	var outfit := Cosmetics.default_outfit()
+	outfit["shape"] = "star"
+	outfit["hat"] = "crown"
+	friend.set_local_slots([{ "device": "kb_wasd", "model": 5, "name": "Pal", "outfit": outfit }] as Array[Dictionary])
+	assert_true(await _host_with_friend())
+	assert_true(await _until(func() -> bool: return Lobby.players[2]["outfit"]["hat"] == "crown"), "their crown")
+	var mine := Characters.create("Me")
+	Characters.dress(mine["id"], "eyes", "shades")
+	Lobby.set_character(0, mine["id"])
+	assert_true(await _until(func() -> bool: return friend.party[0]["outfit"]["eyes"] == "shades"), "and our shades")
+
+
 func test_our_edits_reach_the_friend() -> void:
 	assert_true(await _host_with_friend())
-	Lobby.set_player_name(0, "Me")
+	Lobby.set_character(0, Characters.create("Me")["id"])
 	assert_true(await _until(func() -> bool: return friend.party[0]["name"] == "Me"), "names too")
 	Lobby.add_player()
 	assert_true(await _until(func() -> bool: return friend.party.size() == 4))
@@ -75,7 +88,7 @@ func test_as_a_client_our_newer_edits_win_over_old_echoes() -> void:
 	assert_true(await _until(func() -> bool: return Net.state == NetSession.State.JOINED and Lobby.player_count() == 3))
 	var mine := Lobby.players.find_custom(func(slot: Dictionary) -> bool: return slot["peer"] == Net.local_peer_id())
 	assert_true(mine >= 0)
-	Lobby.set_player_name(mine, "Newest")
+	Lobby.set_character(mine, Characters.create("Newest")["id"])
 	# An echo of the party from before the edit arrives late:
 	var stale := friend.party.duplicate(true)
 	for slot: Dictionary in stale:

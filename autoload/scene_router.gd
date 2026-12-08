@@ -8,6 +8,7 @@ const MAIN_MENU := "res://ui/main_menu/main_menu.tscn"
 const SETTINGS_MENU := "res://ui/settings_menu/settings_menu.tscn"
 const MATCH_SETUP := "res://ui/match_setup/match_setup.tscn"
 const LOBBY := "res://ui/lobby/lobby.tscn"
+const CHARACTERS := "res://ui/characters/character_screen.tscn"
 const ONLINE := "res://ui/online/online_menu.tscn"
 const LEVEL_BROWSER := "res://ui/level_browser/level_browser.tscn"
 const LEVEL_EDITOR := "res://ui/level_editor/level_editor.tscn"
@@ -23,6 +24,8 @@ var _settings_request := {}
 ## The match setup screen as it was when leaving it for the match settings.
 var _match_setup_draft := {}
 
+## Where the Characters screen goes back to (see goto_characters).
+var _characters_return := MAIN_MENU
 ## Level the editor should open next (consumed by the editor on load).
 var _editor_level_path := ""
 ## When true the editor opens the level as a template: the name is left blank so
@@ -35,6 +38,27 @@ func goto_main_menu() -> void:
 	get_tree().paused = false
 	MatchState.end()
 	_change_scene(MAIN_MENU)
+
+
+## The Characters screen (from the main menu, or the Players screen -
+## `return_to` - to make a new one).
+func goto_characters(return_to := MAIN_MENU) -> void:
+	_characters_return = return_to
+	_change_scene(CHARACTERS)
+
+
+## For the Characters screen: where Back goes.
+func take_characters_return() -> String:
+	return _characters_return
+
+
+## Back from the Characters screen.
+func return_from_characters(return_to: String) -> void:
+	if return_to == LOBBY:
+		Audio.play_ui(&"ui_back")
+		_change_scene(LOBBY)
+	else:
+		goto_main_menu()
 
 
 ## The player's own settings (from the main menu).

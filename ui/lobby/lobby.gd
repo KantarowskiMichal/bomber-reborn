@@ -8,12 +8,13 @@ extends Control
 ##   can Create Match (which locks the party - see NetSession.locked -
 ##   and opens the match setup).
 ##
-## One row per player with an optional
-## name, their model (shape + color) and input device. Models and devices are exclusive - ones
-## taken by another player are greyed out in the dropdowns. Both dropdowns
-## also have "Not selected", which any number of players can pick, so two
-## players can swap without shuffling everyone. Leaving the screen with
-## someone still "not selected" asks first, and removes them.
+## One row per player: their color, input device and character (made on
+## the Characters screen - its name, shape and outfit; or a guest). Colors
+## and devices are exclusive - ones taken by another player are greyed out
+## in the dropdowns; so are characters another player here is. Color and
+## device also have "Not selected", which any number of players can pick,
+## so two players can swap without shuffling everyone. Leaving the screen
+## with someone still "not selected" asks first, and removes them.
 ##
 ## In an online party it shows everyone's players: this machine's can be
 ## edited as usual, other machines' are shown (labelled with their machine).
@@ -36,6 +37,8 @@ extends Control
 @onready var _ready_button: Button = %ReadyButton
 
 const NOT_SELECTED := "Not selected"
+## The character dropdown's "make a new one" item.
+const NEW_CHARACTER := "<new>"
 const READY_COLOR := Color(0.45, 0.9, 0.5)
 const NOT_READY_COLOR := Color(1, 0.6, 0.45)
 ## The player list's height: as tall as this, less if the screen is short
@@ -154,14 +157,10 @@ func _build_row(index: int) -> Control:
 	row.add_theme_constant_override("separation", 14)
 	panel.add_child(row)
 
-	var preview := ModelPreview.new()
-	preview.model = slot["model"]
-	row.add_child(preview)
-
-	row.add_child(_build_name_edit(index, slot))
-
+	row.add_child(_build_preview(slot))
 	row.add_child(_build_model_option(index, slot["model"]))
 	row.add_child(_build_device_option(index, slot["device"]))
+	row.add_child(_build_character_option(index, slot.get("character", Characters.GUEST)))
 
 	var remove_button := Button.new()
 	remove_button.text = "Remove"
@@ -185,9 +184,7 @@ func _build_remote_row(index: int) -> Control:
 	row.custom_minimum_size.y = 44
 	panel.add_child(row)
 
-	var preview := ModelPreview.new()
-	preview.model = slot["model"]
-	row.add_child(preview)
+	row.add_child(_build_preview(slot))
 
 	var name_label := Label.new()
 	name_label.text = Lobby.display_name(index)
@@ -225,25 +222,46 @@ static func _machine_name(peer: int) -> String:
 	return "On friend %d's machine" % maxi(index, 1)
 
 
-## Optional name. The placeholder shows the color name used when it's empty.
-func _build_name_edit(index: int, slot: Dictionary) -> LineEdit:
-	var edit := LineEdit.new()
-	edit.custom_minimum_size.x = 150
-	edit.max_length = Lobby.MAX_NAME_LENGTH
-	edit.text = slot.get("name", "")
-	var model: int = slot["model"]
-	edit.placeholder_text = Lobby.display_name(index) if slot.get("name", "") == "" else ""
-	edit.tooltip_text = "Player %d's name (leave empty to use the color)" % (index + 1)
-	if model != Lobby.NO_MODEL:
-		edit.add_theme_color_override("font_color", PlayerModels.get_color(model).lightened(0.3))
-	edit.text_changed.connect(func(text: String) -> void: Lobby.set_player_name(index, text))
-	edit.set_meta("focus_key", "name_%d" % index)
-	return edit
+## The player as they'll look: color and outfit.
+static func _build_preview(slot: Dictionary) -> ModelPreview:
+	var preview := ModelPreview.new()
+	preview.custom_minimum_size = Vector2(52, 52)
+	preview.model = slot["model"]
+	preview.outfit = slot.get("outfit", Cosmetics.default_outfit())
+	return preview
+
+
+## Who they are: one of this machine's characters (others taken by another
+## player here are greyed out), or a guest. The last item makes a new one.
+func _build_character_option(index: int, current: String) -> OptionButton:
+	var option := OptionButton.new()
+	option.custom_minimum_size.x = 190
+	var ids: Array[String] = [Characters.GUEST]
+	option.add_item("Guest  (called by color)")
+	for character in Characters.characters:
+		ids.append(character["id"])
+		option.add_item(character["name"])
+		option.set_item_disabled(ids.size() - 1, Lobby.is_character_taken(character["id"], index))
+	for i in ids.size():
+		option.set_item_metadata(i, ids[i])
+	option.add_item("Make characters...")
+	option.set_item_metadata(ids.size(), NEW_CHARACTER)
+	option.select(maxi(ids.find(current), 0))
+	option.item_selected.connect(func(item: int) -> void:
+		var id: String = option.get_item_metadata(item)
+		if id == NEW_CHARACTER:
+			Lobby.save_lobby()
+			SceneRouter.goto_characters(SceneRouter.LOBBY)
+			return
+		Lobby.set_character(index, id))
+	option.tooltip_text = "Make characters - a name, a shape and an outfit - on the Characters screen."
+	option.set_meta("focus_key", "character_%d" % index)
+	return option
 
 
 func _build_model_option(index: int, current: int) -> OptionButton:
 	var option := OptionButton.new()
-	option.custom_minimum_size.x = 200
+	option.custom_minimum_size.x = 150
 	# The model is kept in each item's metadata (an item id of -1 would mean
 	# "pick one automatically").
 	var models: Array[int] = [Lobby.NO_MODEL]

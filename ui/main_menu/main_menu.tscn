@@ -74,6 +74,11 @@ layout_mode = 2
 theme_type_variation = &"PrimaryButton"
 text = "Online Play"
 
+[node name="CharactersButton" type="Button" parent="Center/Layout/Card/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Characters"
+
 [node name="LevelsButton" type="Button" parent="Center/Layout/Card/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2

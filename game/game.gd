@@ -118,7 +118,7 @@ func _ready() -> void:
 	if test_mode:
 		TestLevel.spawn_powerups(_arena)
 
-	var spawn_cells := _arena.get_spawn_cells(party.size())
+	var spawn_cells := shuffled_spawns(_arena.get_spawn_cells(party.size()), round_seed)
 	for i in party.size():
 		_spawn_player(i, party[i], spawn_cells[i])
 
@@ -355,7 +355,23 @@ func _create_level() -> LevelData:
 	return LevelData.load_file(LevelLibrary.DEFAULT_LEVEL)
 
 
-## slot is a Lobby entry: { "device": String, "model": int, "name": String }.
+## Who starts where: the spawn points (1 to the number of players - see
+## Arena.get_spawn_cells) dealt out at random - the same way on every
+## machine, from the round's seed (and without touching the round's own
+## random numbers).
+static func shuffled_spawns(cells: Array[Vector2i], seed_value: int) -> Array[Vector2i]:
+	var shuffled := cells.duplicate()
+	var dealer := RandomNumberGenerator.new()
+	dealer.seed = hash([seed_value, "spawns"])
+	for i in range(shuffled.size() - 1, 0, -1):
+		var j := dealer.randi_range(0, i)
+		var swap: Vector2i = shuffled[i]
+		shuffled[i] = shuffled[j]
+		shuffled[j] = swap
+	return shuffled
+
+
+## slot is a Lobby entry: { "device": String, "model": int, "name": String, "outfit": Dictionary }.
 func _spawn_player(index: int, slot: Dictionary, cell: Vector2i) -> void:
 	var player: Player = PlayerScene.instantiate()
 	player.player_id = index + 1
@@ -370,6 +386,7 @@ func _spawn_player(index: int, slot: Dictionary, cell: Vector2i) -> void:
 
 	player.spawn_at(cell)
 	player.set_model(slot["model"])
+	player.set_outfit(slot.get("outfit", {}))
 	player.apply_starting_stats()
 	player.bomb_placed.connect(_on_player_bomb_placed.bind(player))
 	player.died.connect(_on_player_died)

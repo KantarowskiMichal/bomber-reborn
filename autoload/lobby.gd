@@ -1,6 +1,8 @@
 extends Node
 ## Who plays: one entry ("party slot") per player with the machine they play
-## on, their input device and player model. Set up on the Players screen.
+## on, their input device, their color (the slot's "model" - see
+## PlayerModels) and their character (see Characters: their name and outfit).
+## Set up on the Players screen.
 ## Autoloaded as "Lobby".
 ##
 ## Two sets of players (see the main menu's Local Play / Online Play):
@@ -14,18 +16,17 @@ extends Node
 ## exclusive per machine (two machines both have a keyboard), models across
 ## the whole party.
 ##
-## Devices and models are exclusive: no two players share either - except
+## Devices and colors are exclusive: no two players share either - except
 ## "not selected" (NO_DEVICE / NO_MODEL), which any number of players can
 ## have, so players can swap without shuffling everyone around. A lobby with
 ## a player left "not selected" can't start (see unassigned_players).
-## Names are optional ("" = use the model's color name, e.g. "Green").
+## Characters are exclusive on a machine too - but any number of players can
+## play as guests (Characters.GUEST: no name - they're called by their
+## color, e.g. "Green" - and a plain outfit). Shapes and outfits can repeat.
 ## Player i (0-based) gets player id i + 1.
 
 ## Emitted whenever the player list changes.
 signal changed
-## Emitted when a player's name changes (not `changed`: the Players screen
-## mustn't rebuild the text field being typed in).
-signal names_changed
 
 const MAX_PLAYERS := 8
 const MIN_PLAYERS := 2
@@ -35,7 +36,9 @@ const MAX_NAME_LENGTH := 12
 const NO_DEVICE := ""
 const NO_MODEL := -1
 
-## [{ "peer": int, "device": String, "model": int, "name": String }]
+## [{ "peer": int, "device": String, "model": int, "character": String,
+##    "name": String, "outfit": Dictionary }] - the name and outfit are the
+## character's (other machines' players have no "character": just those).
 var players: Array[Dictionary] = []
 ## Setting up (or playing with) this machine's players for an online party.
 var online_setup := false
@@ -44,6 +47,7 @@ var save_to_user_file := true
 
 
 func _ready() -> void:
+	Characters.changed.connect(_refresh_characters)
 	reset_to_default()
 	load_lobby()
 
@@ -76,12 +80,13 @@ func player_count() -> int:
 	return players.size()
 
 
-## Adds a player with the first free device (controllers first) and model -
-## "not selected" if none is free. Returns false if the lobby is full.
+## Adds a player with the first free device (controllers first), color
+## ("not selected" if none is free) and character (a guest if none is).
+## Returns false if the lobby is full.
 func add_player() -> bool:
 	if players.size() >= MAX_PLAYERS:
 		return false
-	players.append(_slot(_first_free_device(), _first_free_model()))
+	players.append(_slot(_first_free_device(), _first_free_model(), _first_free_character()))
 	changed.emit()
 	return true
 
@@ -112,15 +117,49 @@ func set_model(index: int, model: int) -> bool:
 	return true
 
 
-## Sets a player's custom name ("" = use the color name). Trimmed and cut to
-## MAX_NAME_LENGTH. Doesn't emit `changed`: a name affects nobody else, and
-## the Players screen must not rebuild the text field while it's being typed in.
-func set_player_name(index: int, player_name: String) -> void:
-	players[index]["name"] = clean_name(player_name)
-	names_changed.emit()
+## Makes a player one of this machine's characters (Characters.GUEST: a
+## guest). Returns false (and changes nothing) if another player here is
+## already that character, or there's no such character.
+func set_character(index: int, id: String) -> bool:
+	if (id != Characters.GUEST and Characters.find(id).is_empty()) or is_character_taken(id, index):
+		return false
+	players[index]["character"] = id
+	players[index].merge(Characters.look_of(id), true)
+	changed.emit()
+	return true
 
 
-## The name to show for a player: their custom name, or their color
+## True if a player other than except_index on this machine is the
+## character (any number can be guests).
+func is_character_taken(id: String, except_index: int = -1) -> bool:
+	if id == Characters.GUEST:
+		return false
+	for i in players.size():
+		if i != except_index and is_local(i) and players[i].get("character", Characters.GUEST) == id:
+			return true
+	return false
+
+
+## A character was renamed, re-dressed or deleted: our players show it (a
+## deleted one's player becomes a guest).
+func _refresh_characters() -> void:
+	var any := false
+	for i in players.size():
+		if not is_local(i):
+			continue
+		var id: String = players[i].get("character", Characters.GUEST)
+		if id != Characters.GUEST and Characters.find(id).is_empty():
+			id = Characters.GUEST
+			players[i]["character"] = id
+		var look := Characters.look_of(id)
+		if look["name"] != players[i].get("name") or look["outfit"] != players[i].get("outfit"):
+			players[i].merge(look, true)
+			any = true
+	if any:
+		changed.emit()
+
+
+## The name to show for a player: their character's, or their color
 ## ("Player 3" with no color selected).
 func display_name(index: int) -> String:
 	var custom: String = players[index].get("name", "")
@@ -211,6 +250,8 @@ func save_lobby(path: String = SAVE_PATH) -> Error:
 		if is_local(i):
 			var slot: Dictionary = players[i].duplicate()
 			slot.erase("peer")  # whichever machine id this one has next time
+			slot.erase("name")  # (the character's - it may be renamed by next time)
+			slot.erase("outfit")
 			local.append(slot)
 	cfg.set_value("lobby", "players", local)
 	return cfg.save(path)
@@ -231,20 +272,29 @@ func load_lobby(path: String = SAVE_PATH) -> void:
 		var valid_device := device == NO_DEVICE or Controls.KEYBOARD_LAYOUTS.has(device) or Controls.is_joypad(device)
 		var duplicate := loaded.any(func(p: Dictionary) -> bool:
 			return (device != NO_DEVICE and p["device"] == device) or (model != NO_MODEL and p["model"] == model))
-		var player_name: Variant = entry.get("name", "")
-		player_name = clean_name(player_name) if player_name is String else ""
+		var character: Variant = entry.get("character", Characters.GUEST)
+		if not character is String or Characters.find(character).is_empty() \
+				or loaded.any(func(p: Dictionary) -> bool: return p["character"] == character):
+			character = Characters.GUEST
 		if valid_device and model >= NO_MODEL and model < PlayerModels.count() and not duplicate:
-			var slot := _slot(device, model)
-			slot["name"] = player_name
-			loaded.append(slot)
+			loaded.append(_slot(device, model, character))
 	if not loaded.is_empty():
 		players = loaded
 		changed.emit()
 
 
 ## A new party slot on this machine.
-static func _slot(device: String, model: int) -> Dictionary:
-	return { "peer": Net.local_peer_id(), "device": device, "model": model, "name": "" }
+static func _slot(device: String, model: int, character := Characters.GUEST) -> Dictionary:
+	var slot := { "peer": Net.local_peer_id(), "device": device, "model": model, "character": character }
+	slot.merge(Characters.look_of(character))
+	return slot
+
+
+func _first_free_character() -> String:
+	for character in Characters.characters:
+		if not is_character_taken(character["id"]):
+			return character["id"]
+	return Characters.GUEST
 
 
 func _first_free_device() -> String:

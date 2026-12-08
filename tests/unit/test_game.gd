@@ -12,8 +12,7 @@ func _start(scene: PackedScene = GameScene) -> Game:
 func test_quick_game_spawns_two_players_in_corners() -> void:
 	var game := _start()
 	assert_eq(game.players.size(), 2)
-	assert_eq(game.players[0].grid_pos, Vector2i(1, 1))
-	assert_eq(game.players[1].grid_pos, Vector2i(11, 9))
+	_assert_on(game, [Vector2i(1, 1), Vector2i(11, 9)])
 	assert_false(game.get_node("ScoreHud").visible, "no score bar outside a match")
 
 
@@ -25,12 +24,33 @@ func test_players_get_starting_stats_and_colors() -> void:
 		assert_eq(player.player_color, PlayerModels.get_color(Lobby.players[player.get_player_id() - 1]["model"]))
 
 
+## The players stand on exactly `cells` (in any order).
+func _assert_on(game: Node, cells: Array, message := "") -> void:
+	var on: Array = game.players.map(func(player: Player) -> Vector2i: return player.grid_pos)
+	on.sort()
+	var expected := cells.duplicate()
+	expected.sort()
+	assert_eq(on, expected, message)
+
+
+func test_spawn_points_are_dealt_out_at_random() -> void:
+	var cells: Array[Vector2i] = [Vector2i(1, 1), Vector2i(2, 2), Vector2i(3, 3), Vector2i(4, 4)]
+	assert_eq(Game.shuffled_spawns(cells, 42), Game.shuffled_spawns(cells, 42), "the same seed: the same deal")
+	var deals := {}
+	for seed_value in 30:
+		var dealt := Game.shuffled_spawns(cells, seed_value)
+		var sorted := dealt.duplicate()
+		sorted.sort()
+		assert_eq(sorted, cells, "every point, once")
+		deals[str(dealt)] = true
+	assert_true(deals.size() > 5, "different rounds, different deals")
+
+
 func test_custom_level_spawns_are_used() -> void:
 	GameSettings.custom_level_path = "res://levels/classic.json"
 	var game := _start()
 	var level := LevelData.load_file("res://levels/classic.json")
-	assert_eq(game.players[0].grid_pos, level.get_spawn_points()[0])
-	assert_eq(game.players[1].grid_pos, level.get_spawn_points()[1])
+	_assert_on(game, [level.get_spawn_points()[0], level.get_spawn_points()[1]])
 
 
 func test_every_built_in_level_starts() -> void:
@@ -39,8 +59,7 @@ func test_every_built_in_level_starts() -> void:
 		var game := _start()
 		await get_tree().process_frame
 		var spawns := LevelData.load_file(preset["path"]).get_spawn_points()
-		assert_eq(game.players[0].grid_pos, spawns[0], preset["name"])
-		assert_eq(game.players[1].grid_pos, spawns[1], preset["name"])
+		_assert_on(game, [spawns[0], spawns[1]], preset["name"])
 		game.free()
 
 
@@ -49,7 +68,8 @@ func test_missing_level_falls_back_to_the_default_level() -> void:
 	var game := _start()
 	assert_eq(game.players.size(), 2)
 	var arena: Arena = game.get_node("Arena")
-	assert_eq(game.players[0].grid_pos, LevelData.load_file(LevelLibrary.DEFAULT_LEVEL).get_spawn_points()[0])
+	var spawns := LevelData.load_file(LevelLibrary.DEFAULT_LEVEL).get_spawn_points()
+	assert_has([spawns[0], spawns[1]], game.players[0].grid_pos)
 
 
 func test_quick_game_round_ends_when_a_player_dies() -> void:
@@ -236,7 +256,7 @@ func test_match_hud_lists_every_player() -> void:
 
 
 func test_custom_names_are_used() -> void:
-	Lobby.set_player_name(1, "Ana")
+	Lobby.set_character(1, Characters.create("Ana")["id"])
 	var game := _start()
 	assert_eq(game.players[0].get_display_name(), "Green", "no name: color")
 	assert_eq(game.players[1].get_display_name(), "Ana")
@@ -269,10 +289,11 @@ func test_hud_in_screen_corners() -> void:
 	assert_false(hud.visible, "nothing above the players")
 	assert_true(panels.visible)
 	assert_eq(panels.panel_count(), 3)
-	# Each panel goes to the corner nearest its player's spawn point.
-	assert_eq(panels.get_corner(game.players[0]), "top_left")
-	assert_eq(panels.get_corner(game.players[1]), "bottom_right")
-	assert_eq(panels.get_corner(game.players[2]), "top_right")
+	# Each panel goes to the corner nearest its player's spawn point (who
+	# starts where is dealt out at random).
+	var corners := { Vector2i(1, 1): "top_left", Vector2i(11, 9): "bottom_right", Vector2i(11, 1): "top_right" }
+	for player in game.players:
+		assert_eq(panels.get_corner(player), corners[player.grid_pos], "Player %d" % player.get_player_id())
 
 
 func test_hud_setting_off_hides_both() -> void:

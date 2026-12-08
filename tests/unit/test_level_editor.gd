@@ -84,7 +84,7 @@ func test_game_runs_an_even_sized_level() -> void:
 	var game: Game = add_temp(GameScene.instantiate())
 	var arena: Arena = game.get_node("Arena")
 	assert_eq(Vector2i(arena.width, arena.height), Vector2i(14, 12))
-	assert_eq(game.players[1].grid_pos, Vector2i(12, 10))
+	assert_has([Vector2i(1, 1), Vector2i(12, 10)], game.players[1].grid_pos, "on one of the spawn points")
 
 
 func test_the_editor_fits_a_720_high_screen() -> void:

@@ -242,9 +242,11 @@ static func default_spawn_cells(w: int, h: int, count: int = 8) -> Array[Vector2
 	return cells.slice(0, clampi(count, 0, cells.size()))
 
 
-## Spawn cells for `count` players, all different. Each player gets the
-## level's spawn tile if it has one, otherwise the default spawn cell; if that
-## cell is blocked (or already given to someone), the nearest free cell.
+## Spawn cells for `count` players, all different: spawn points 1 to
+## `count` - the level's spawn tile for each where it has one, otherwise the
+## default spawn cell; if that cell is blocked (or already given), the
+## nearest free cell. (Which player gets which is up to the Game - see
+## Game.shuffled_spawns.)
 func get_spawn_cells(count: int) -> Array[Vector2i]:
 	var defaults := default_spawn_cells(width, height)
 	var cells: Array[Vector2i] = []

@@ -7,6 +7,7 @@ extends Control
 
 @onready var _local_play_button: Button = %LocalPlayButton
 @onready var _online_play_button: Button = %OnlinePlayButton
+@onready var _characters_button: Button = %CharactersButton
 @onready var _levels_button: Button = %LevelsButton
 @onready var _settings_button: Button = %SettingsButton
 @onready var _test_arena_button: Button = %TestArenaButton
@@ -20,6 +21,7 @@ func _ready() -> void:
 
 	_local_play_button.pressed.connect(SceneRouter.goto_local_play)
 	_online_play_button.pressed.connect(SceneRouter.goto_online_play)
+	_characters_button.pressed.connect(SceneRouter.goto_characters.bind(SceneRouter.MAIN_MENU))
 	_levels_button.pressed.connect(SceneRouter.goto_level_browser)
 	_settings_button.pressed.connect(SceneRouter.goto_settings)
 	_test_arena_button.pressed.connect(SceneRouter.start_test_arena)

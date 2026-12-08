@@ -8,16 +8,33 @@ func after_each() -> void:
 		DirAccess.remove_absolute(TMP_PATH)
 
 
+## A slot as the Lobby makes it: a guest's (no name, a plain outfit) by default.
+static func _expected(device: String, model: int, character := Characters.GUEST) -> Dictionary:
+	var look := Characters.look_of(character)
+	return { "peer": 1, "device": device, "model": model, "character": character,
+		"name": look["name"], "outfit": look["outfit"] }
+
+
 func test_default_is_two_keyboard_players() -> void:
 	assert_eq(Lobby.player_count(), 2)
-	assert_eq(Lobby.players[0], { "peer": 1, "device": "kb_arrows", "model": 0, "name": "" })
-	assert_eq(Lobby.players[1], { "peer": 1, "device": "kb_wasd", "model": 1, "name": "" })
+	assert_eq(Lobby.players[0], _expected("kb_arrows", 0))
+	assert_eq(Lobby.players[1], _expected("kb_wasd", 1))
 	assert_true(Lobby.can_start())
 
 
 func test_add_player_takes_free_device_and_model() -> void:
 	assert_true(Lobby.add_player())
-	assert_eq(Lobby.players[2], { "peer": 1, "device": "kb_ijkl", "model": 2, "name": "" })
+	assert_eq(Lobby.players[2], _expected("kb_ijkl", 2))
+
+
+func test_add_player_takes_a_free_character() -> void:
+	var mike := Characters.create("Mike")
+	Lobby.set_character(0, mike["id"])
+	var anna := Characters.create("Anna")
+	Lobby.add_player()
+	assert_eq(Lobby.players[2]["character"], anna["id"], "Mike's taken")
+	Lobby.add_player()
+	assert_eq(Lobby.players[3]["character"], Characters.GUEST, "none left: a guest")
 
 
 func test_adding_with_no_free_device_leaves_it_not_selected() -> void:
@@ -60,7 +77,7 @@ func test_save_and_load() -> void:
 	Lobby.reset_to_default()
 	Lobby.load_lobby(TMP_PATH)
 	assert_eq(Lobby.player_count(), 3)
-	assert_eq(Lobby.players[2], { "peer": 1, "device": "kb_ijkl", "model": 7, "name": "" })
+	assert_eq(Lobby.players[2], _expected("kb_ijkl", 7))
 
 
 func test_load_drops_invalid_and_duplicate_entries() -> void:
@@ -71,28 +88,32 @@ func test_load_drops_invalid_and_duplicate_entries() -> void:
 		{ "device": "joy1", "model": 3 },      # same model
 		{ "device": "mouse", "model": 5 },     # unknown device
 		{ "device": "joy1", "model": 99 },     # unknown model
-		{ "device": "joy1", "model": 6, "name": "  Bombastic Maximus  " },
+		{ "device": "joy1", "model": 6, "character": "gone" },  # a deleted character: a guest
 	])
 	cfg.save(TMP_PATH)
 	Lobby.load_lobby(TMP_PATH)
-	assert_eq(Lobby.players, [
-		{ "peer": 1, "device": "kb_wasd", "model": 3, "name": "" },
-		{ "peer": 1, "device": "joy1", "model": 6, "name": "Bombastic Ma" },  # trimmed, cut to 12
-	])
+	assert_eq(Lobby.players, [_expected("kb_wasd", 3), _expected("joy1", 6)])
 
 
-func test_player_models_are_all_different() -> void:
-	assert_eq(PlayerModels.count(), Lobby.MAX_PLAYERS, "one model per possible player")
+func test_player_colors_are_all_different() -> void:
+	assert_eq(PlayerModels.count(), Lobby.MAX_PLAYERS, "one color per possible player")
 	var names := {}
-	var shapes := {}
 	var colors := {}
 	for model in PlayerModels.count():
 		names[PlayerModels.get_model_name(model)] = true
-		shapes[PlayerModels.get_shape(model)] = true
 		colors[PlayerModels.get_color(model)] = true
 	assert_eq(names.size(), PlayerModels.count())
-	assert_eq(shapes.size(), PlayerModels.count())
 	assert_eq(colors.size(), PlayerModels.count())
+
+
+func test_players_can_have_the_same_shape() -> void:
+	var a := Characters.create("A")
+	var b := Characters.create("B")
+	Characters.dress(a["id"], "shape", "star")
+	Characters.dress(b["id"], "shape", "star")
+	assert_true(Lobby.set_character(0, a["id"]))
+	assert_true(Lobby.set_character(1, b["id"]))
+	assert_eq(Lobby.players[0]["outfit"]["shape"], Lobby.players[1]["outfit"]["shape"])
 
 
 # --- Players screen ---------------------------------------------------------------
@@ -137,33 +158,45 @@ func test_screen_picking_a_model_updates_lobby() -> void:
 
 
 
-# --- Names -------------------------------------------------------------------------
+# --- Characters ------------------------------------------------------------------
 
-func test_name_falls_back_to_color() -> void:
-	assert_eq(Lobby.display_name(0), "Green")
-	Lobby.set_player_name(0, "  Michal ")
-	assert_eq(Lobby.players[0]["name"], "Michal")
+func test_a_player_is_their_character() -> void:
+	assert_eq(Lobby.display_name(0), "Green", "a guest: called by their color")
+	var mike := Characters.create("Mike")
+	Characters.dress(mike["id"], "hat", "crown")
+	assert_true(Lobby.set_character(0, mike["id"]))
+	assert_eq(Lobby.display_name(0), "Mike")
+	assert_eq(Lobby.players[0]["outfit"]["hat"], "crown")
+
+
+func test_a_character_is_one_player_but_guests_are_many() -> void:
+	var mike := Characters.create("Mike")
+	assert_true(Lobby.set_character(0, mike["id"]))
+	assert_false(Lobby.set_character(1, mike["id"]), "taken")
+	assert_true(Lobby.is_character_taken(mike["id"], 1))
+	assert_true(Lobby.set_character(0, Characters.GUEST))
+	assert_true(Lobby.set_character(1, Characters.GUEST), "two guests")
+
+
+func test_changing_a_character_shows_in_the_lobby() -> void:
+	var mike := Characters.create("Mike")
+	Lobby.set_character(0, mike["id"])
+	Characters.rename(mike["id"], "Michal")
+	Characters.dress(mike["id"], "eyes", "shades")
 	assert_eq(Lobby.display_name(0), "Michal")
-	Lobby.set_player_name(0, "   ")
-	assert_eq(Lobby.display_name(0), "Green", "blank means no name")
+	assert_eq(Lobby.players[0]["outfit"]["eyes"], "shades")
+	Characters.delete(mike["id"])
+	assert_eq(Lobby.players[0]["character"], Characters.GUEST, "deleted: a guest now")
+	assert_eq(Lobby.display_name(0), "Green")
 
 
-func test_names_are_saved() -> void:
-	Lobby.set_player_name(1, "Ana")
+func test_characters_are_remembered() -> void:
+	var ana := Characters.create("Ana")
+	Lobby.set_character(1, ana["id"])
 	Lobby.save_lobby(TMP_PATH)
 	Lobby.reset_to_default()
 	Lobby.load_lobby(TMP_PATH)
 	assert_eq(Lobby.display_name(1), "Ana")
-
-
-func test_typing_a_name_does_not_rebuild_the_screen() -> void:
-	var screen := _open_screen()
-	var edit: LineEdit = screen.find_children("*", "LineEdit", true, false)[0]
-	edit.text = "Zed"
-	edit.text_changed.emit("Zed")
-	await get_tree().process_frame
-	assert_true(is_instance_valid(edit) and not edit.is_queued_for_deletion(), "same text field")
-	assert_eq(Lobby.players[0]["name"], "Zed")
 
 
 # --- "Not selected" ----------------------------------------------------------------
@@ -287,12 +320,13 @@ func test_remote_players_devices_are_not_checked_here() -> void:
 # --- Local Play / Online Play ----------------------------------------------------------
 
 func test_online_players_are_set_up_fresh_and_not_saved() -> void:
-	Lobby.set_player_name(0, "Saved")
+	var saved := Characters.create("Saved")
+	Lobby.set_character(0, saved["id"])
 	Lobby.save_lobby(TMP_PATH)
 	Lobby.use_online_players()
 	assert_eq(Lobby.player_count(), 1, "one player is enough online")
 	assert_ne(Lobby.players[0]["device"], Lobby.NO_DEVICE, "with controls")
-	Lobby.set_player_name(0, "Online")
+	Lobby.set_character(0, Characters.create("Online")["id"])
 	Lobby.save_lobby(TMP_PATH)
 	Lobby.reset_to_default()
 	Lobby.load_lobby(TMP_PATH)

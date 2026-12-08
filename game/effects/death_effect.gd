@@ -172,7 +172,7 @@ func _setup(player: Player, arena: Arena, cell: Vector2i, wind: Vector2, seed_va
 	_cell = cell
 	_radius = PlayerSprite.body_radius(GameSettings.player_hitbox_size * 0.5)
 	_color = player.player_color
-	_outline = PlayerShapes.by_name(PlayerModels.get_shape(player.model), _radius)
+	_outline = PlayerShapes.by_name(player.get_shape(), _radius)
 	# Its details (grains, shards, sprays) from the arena's effects stream.
 	if seed_value < 0:
 		seed_value = arena.effects_rng.randi() if is_instance_valid(arena) else hash([player.get_player_id(), cell])

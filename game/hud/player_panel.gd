@@ -31,7 +31,7 @@ func _draw() -> void:
 
 	# Player shape.
 	var shape_center := Vector2(30, size.y * 0.5)
-	var points := PlayerShapes.by_name(PlayerModels.get_shape(player.model), 17.0)
+	var points := PlayerShapes.by_name(player.get_shape(), 17.0)
 	for i in points.size():
 		points[i] += shape_center
 	draw_colored_polygon(points, player.player_color)

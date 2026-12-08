@@ -3,7 +3,8 @@ extends Node2D
 ## Draws a player: a colored shape (star, triangle, ...) with an outline,
 ## a highlight, two eyes that look where the player is facing, and a drop
 ## shadow of the same shape offset behind it (seen from above, as if the light
-## came from the top-left).
+## came from the top-left) - dressed in their outfit (see Cosmetics: a hat,
+## glasses, something on the body, something in hand).
 ## Purely visual - the Player node owns all the logic and tells this what to show.
 ##
 ## Everything is drawn inside the hitbox circle (including the outline, the
@@ -16,29 +17,31 @@ extends Node2D
 ##
 ## Blessings (set_blessing) shine instead: a soft glow in the blessing's
 ## color, and in its last seconds (Player.BLESSING_WARNING_TIME) the whole
-## player flickers, faster and faster. And each has its own look (props
-## drawn over the body by _draw_props, effects round them by _draw):
-## - chomper: a round ball in the player's color, its mouth chomping the
-##   way they face - everyone it can eat turns pale blue and trembles
-##   (set_frightened),
-## - ghost (set_ghost): a pale, see-through ghost with a hint of the
-##   player's color (like the ghost death animation, GhostEffect) - hollow
-##   eyes and an "o" of a mouth, floating up off the ground, swaying and
-##   tilting, its hem rippling and a wispy tail trailing behind,
+## player flickers, faster and faster. Some put on items of their own
+## (Cosmetics.BLESSING_ITEMS) - over the player's own, in the same slot,
+## while they last. And each has its own look (effects over the body by
+## _draw_props, round them by _draw):
+## - chomper: a round ball in the player's color (its shape item), its mouth
+##   chomping the way they face - everyone it can eat turns pale blue and
+##   trembles (set_frightened),
+## - ghost (set_ghost): a pale, see-through ghost (its shape and face
+##   items) with a hint of the player's color (like the ghost death
+##   animation, GhostEffect), floating up off the ground, swaying and
+##   tilting, a wispy tail trailing behind,
 ## - max fire: walking on fire - flames licking up round their feet, embers
 ##   rising (and burning footprints - see Player._footsteps),
 ## - frenzy: little bombs whirling round them,
-## - piercing fire: a drill held out front, spinning,
+## - piercing fire: a drill in hand, spinning,
 ## - lucky: little four-leaf clovers drifting up round them, gold glints,
 ## - juggernaut: bigger, slamming down at every stomp
 ##   (stomp - the ground shakes, see Player._footsteps),
 ## - time stop: a clock dial round them, its hand ticking - and everyone
 ##   else frosted over, bobbing slowly (set_slowed),
 ## - blink: violet afterimages flickering round them,
-## - magnet: holding a horseshoe magnet out front, field rings closing in,
-## - sapper: in a padded bomb suit and visor helmet, pliers in hand,
-## - superbomb: a big crackling bomb held up overhead, violet sparks
-##   arcing round them.
+## - magnet: a horseshoe magnet in hand, field rings closing in,
+## - sapper: a padded bomb suit, a helmet with a visor, pliers in hand,
+## - superbomb: a big crackling bomb held up overhead (its hat), violet
+##   sparks arcing round them.
 ##
 ## `panic` (used by FallEffect when falling into a hole) swaps the face for
 ## huge bulging eyes with tiny darting pupils and a screaming mouth.
@@ -84,14 +87,8 @@ const POISON_SWAY := 0.22
 const POISON_SHAKE := 1.6
 ## Blessing looks: colors of the props.
 const FLAME_COLORS: Array[Color] = [Color(1.0, 0.35, 0.1), Color(1.0, 0.7, 0.15), Color(1.0, 0.95, 0.6)]
-const MAGNET_RED := Color(0.9, 0.15, 0.2)
-const MAGNET_STEEL := Color(0.85, 0.88, 0.95)
 const FIELD_COLOR := Color(0.55, 0.65, 1.0)
 const CLOVER_GREEN := Color(0.25, 0.8, 0.35)
-const SUIT_COLOR := Color(0.42, 0.5, 0.3)
-const VISOR_COLOR := Color(0.55, 0.8, 0.95, 0.45)
-const PLIERS_COLOR := Color(0.9, 0.25, 0.2)
-const DRILL_COLOR := Color(0.8, 0.83, 0.9)
 const DIAL_COLOR := Color(0.55, 0.88, 1.0)
 const BLINK_COLOR := Color(0.75, 0.5, 1.0)
 const JUGGERNAUT_SCALE := 1.15
@@ -104,16 +101,18 @@ const GHOST_HOVER := 6.0
 const GHOST_BOB := 2.5
 const GHOST_SWAY := 3.0
 const GHOST_SWAY_RATE := 3.0
-## Chomper: mouth snaps per second, and how wide it opens (radians, each side).
-const CHOMP_RATE := 3.5
-const CHOMP_OPEN := 0.75
 const FRIGHTENED_TINT := Color(0.45, 0.6, 1.0)
 const SLOWED_TINT := Color(0.7, 0.92, 1.1)
 ## Speed boost: the streaks trailing behind.
 const BOOST_COLOR := Color(0.75, 0.97, 1.0)
 const BOOST_STREAKS := 3
 
-var _shape := "star"
+## The player's own outfit (Cosmetics), and what they wear now - with
+## their blessings' items on (see set_blessing).
+var _outfit := Cosmetics.default_outfit()
+var _wearing := Cosmetics.default_outfit()
+## Every blessing on the player, oldest first.
+var _blessings: Array = []
 ## Radius of the shape itself, shrunk so the outline plus the larger of the
 ## bob and the shadow offset stay inside the hitbox.
 var _radius := 15.5
@@ -146,6 +145,14 @@ var _time := 0.0
 var _body: Node2D
 ## Blessing props, over the body (a child of it, so they bob along).
 var _props: Node2D
+## The item in hand (a child of the body too) - mirrored while they face
+## left (see look).
+var _hand_layer: Node2D
+## Over the body but on the ground (it doesn't bob): the front half of the
+## fire they walk on (see _draw_fire_underfoot).
+var _front: Node2D
+## Which way they last faced sideways (facing up or down keeps it).
+var _facing_left := false
 
 
 func _ready() -> void:
@@ -153,9 +160,17 @@ func _ready() -> void:
 	_body = Node2D.new()
 	_body.draw.connect(_draw_body)
 	add_child(_body)
+	_hand_layer = Node2D.new()
+	_hand_layer.draw.connect(_draw_hand)
+	_body.add_child(_hand_layer)
 	_props = Node2D.new()
 	_props.draw.connect(_draw_props)
 	_body.add_child(_props)
+	_front = Node2D.new()
+	_front.draw.connect(func() -> void:
+		if _blessing == Player.BlessingType.MAX_FIRE:
+			_draw_fire_underfoot(_front, true))
+	add_child(_front)
 
 
 func _process(delta: float) -> void:
@@ -210,6 +225,10 @@ func _process(delta: float) -> void:
 		_body.queue_redraw()  # darting, drooping or rolling eyes, a chomping mouth, a rippling hem
 	if blessed:
 		_props.queue_redraw()
+	_body.queue_redraw()  # (outfits move: a cape flutters, a balloon bobs)
+	_hand_layer.queue_redraw()
+	if _blessing == Player.BlessingType.MAX_FIRE:
+		_front.queue_redraw()
 
 
 ## A blessing's last seconds: flickers, faster and faster (4 to 14 times a
@@ -246,9 +265,16 @@ func set_speed_boost(amount: float, direction := Vector2.ZERO) -> void:
 
 
 ## Shows a blessing (Player.BlessingType; NONE stops it) and the seconds
-## it has left.
-func set_blessing(blessing: int, time_left: float) -> void:
+## it has left. `all`: every blessing on the player, oldest first - their
+## items are put on (see Cosmetics.wearing); by default just this one.
+func set_blessing(blessing: int, time_left: float, all: Array = []) -> void:
 	_blessing_left = time_left
+	if all.is_empty() and blessing != Player.BlessingType.NONE:
+		all = [blessing]
+	if all != _blessings:
+		_blessings = all.duplicate()
+		_wearing = Cosmetics.wearing(_outfit, _blessings)
+		_redraw()
 	if blessing != _blessing:
 		_blessing = blessing as Player.BlessingType
 		_redraw()
@@ -285,8 +311,10 @@ func set_curse(curse: int) -> void:
 		queue_redraw()
 
 
-func setup(shape: String, hitbox_radius: float, color: Color) -> void:
-	_shape = shape
+## The player's outfit (see Cosmetics), size and color.
+func setup(outfit: Dictionary, hitbox_radius: float, color: Color) -> void:
+	_outfit = outfit.duplicate()
+	_wearing = Cosmetics.wearing(_outfit, _blessings)
 	_radius = body_radius(hitbox_radius)
 	_color = color
 	_redraw()
@@ -302,6 +330,10 @@ static func body_radius(hitbox_radius: float) -> float:
 ## Points the eyes in a direction (e.g. the player's facing_direction).
 func look(direction: Vector2i) -> void:
 	var new_look := Vector2(direction).normalized()
+	if direction.x != 0:
+		_facing_left = direction.x < 0
+	if _hand_layer:
+		_hand_layer.scale.x = -1.0 if _facing_left else 1.0
 	if new_look != _look:
 		_look = new_look
 		_redraw()
@@ -344,7 +376,7 @@ func _draw_blessing_effects() -> void:
 	draw_circle(Vector2.ZERO, _radius + AURA_REACH, Color(color, 0.12))
 	match _blessing:
 		Player.BlessingType.MAX_FIRE:
-			_draw_fire_underfoot()
+			_draw_fire_underfoot(self, false)
 		Player.BlessingType.TIME_STOP:
 			_draw_clock_dial()
 		Player.BlessingType.MAGNET:
@@ -375,27 +407,35 @@ func _ghost_color() -> Color:
 	return Color.WHITE.lerp(_color, GHOST_TINT)
 
 
-## Max fire: walking on fire - a ring of flames licking up round their feet
-## (the body hides the middle), embers floating off.
-func _draw_fire_underfoot() -> void:
+## Max fire: walking on fire - a ring of flames licking up round their feet,
+## embers floating off. The ring's back half (and the glow and embers) is
+## drawn behind the body, on `canvas` this node; its front half (`front`)
+## over the body, by the _front layer - so it shows whatever the shape, a
+## cape or not.
+func _draw_fire_underfoot(canvas: CanvasItem, front: bool) -> void:
 	var feet := Vector2(0, _radius * 0.55)
-	draw_set_transform(feet, 0.0, Vector2(1.0, 0.45))
-	draw_circle(Vector2.ZERO, _radius * 1.05, Color(1.0, 0.4, 0.1, 0.35))
-	draw_set_transform(Vector2.ZERO)
+	if not front:
+		canvas.draw_set_transform(feet, 0.0, Vector2(1.0, 0.45))
+		canvas.draw_circle(Vector2.ZERO, _radius * 1.05, Color(1.0, 0.4, 0.1, 0.35))
+		canvas.draw_set_transform(Vector2.ZERO)
 	var tongues := 9
 	for i in tongues:
 		var angle := TAU * i / tongues + _time * 0.7
+		if (sin(angle) > 0.0) != front:
+			continue  # (the near half is in front of them, the far half behind)
 		var base := feet + Vector2(cos(angle), sin(angle) * 0.45) * _radius * 1.1
-		var height := _radius * (0.75 + 0.3 * sin(_time * 15.0 + i * 1.7))
+		var height := _radius * (0.75 + 0.3 * sin(_time * 15.0 + i * 1.7)) * (0.7 if front else 1.0)
 		for layer in FLAME_COLORS.size():
 			var k := 1.0 - layer * 0.3
 			var w := _radius * 0.2 * k
-			draw_colored_polygon(PackedVector2Array([base + Vector2(-w, 0),
+			canvas.draw_colored_polygon(PackedVector2Array([base + Vector2(-w, 0),
 				base + Vector2(sin(_time * 10.0 + i) * 2.0, -height * k), base + Vector2(w, 0)]), FLAME_COLORS[layer])
+	if front:
+		return
 	for i in 4:
 		var t := fposmod(_time * 0.8 + i * 0.25, 1.0)
 		var at := Vector2(sin(i * 2.2 + _time * 2.5) * _radius * 0.9, feet.y - _radius * (0.4 + 1.6 * t))
-		draw_circle(at, 1.6 * (1.0 - t) + 0.4, Color(FLAME_COLORS[1], 1.0 - t))
+		canvas.draw_circle(at, 1.6 * (1.0 - t) + 0.4, Color(FLAME_COLORS[1], 1.0 - t))
 
 
 ## Time stop: a clock dial round them - twelve marks, and a hand ticking
@@ -457,36 +497,65 @@ func _draw_poison_bubbles() -> void:
 		draw_arc(at, 1.5 + 2.0 * t, 0.0, TAU, 10, Color(POISON_BUBBLE_COLOR, 0.8 * (1.0 - t)), 1.2, true)
 
 
-## Shape, highlight and eyes (drawn by the bobbing child node).
+## The shape the body has now: what they wear - their own, when panicking.
+func _shape() -> String:
+	return _outfit["shape"] if panic else _wearing["shape"]
+
+
+## Shape, highlight, eyes and outfit (drawn by the bobbing child node).
 func _draw_body() -> void:
-	var ghostly := _blessing == Player.BlessingType.GHOST and not panic
+	var shape := _shape()
+	var ctx := _item_context()
+	var worn := _wearing if not panic else _outfit
+	for slot in Cosmetics.SLOTS:
+		if Cosmetics.is_behind(slot, worn.get(slot, Cosmetics.NONE)):
+			Cosmetics.draw_item(_body, slot, worn[slot], ctx)
+
+	var ghostly := shape == "ghost"
 	var fill := _ghost_color() if ghostly else _color
 	var outline_color := _color.darkened(0.6) if not ghostly else Color(_color.darkened(0.2), 0.6)
 	var points := _outline_points(_radius)
 	_body.draw_colored_polygon(points, fill)
 	_body.draw_polyline(_closed(points), outline_color, OUTLINE_WIDTH * (0.6 if ghostly else 1.0), true)
-
-	var chomping := _blessing == Player.BlessingType.CHOMP and not panic
-	var reshaped := (chomping or _blessing == Player.BlessingType.GHOST) and not panic
-	if not reshaped:
-		var highlight := PlayerShapes.by_name(_shape, _radius * 0.45)
+	if Cosmetics.is_plain_shape(shape):
+		var highlight := PlayerShapes.by_name(shape, _radius * 0.45)
 		var offset := Vector2(-_radius * 0.12, -_radius * 0.18)
 		for i in highlight.size():
 			highlight[i] += offset
 		_body.draw_colored_polygon(highlight, Color(_color.lightened(0.5), 0.45))
 
-	if panic:
-		_draw_panic_face()
-		return
-	if ghostly:
-		_draw_ghost_face()
-		return
+	for slot in Cosmetics.SLOTS:
+		var item: String = worn.get(slot, Cosmetics.NONE)
+		if slot == "shape" or slot == "hand" or Cosmetics.is_behind(slot, item):
+			continue  # (the hand's is drawn by _draw_hand)
+		if slot == "eyes":
+			if panic:
+				_draw_panic_face()
+				continue
+			if not Cosmetics.replaces_eyes(worn):
+				_draw_eyes(ctx["eyes"])
+		Cosmetics.draw_item(_body, slot, item, ctx)
+
+
+## What Cosmetics.draw_item needs to know to draw an item on this player.
+func _item_context() -> Dictionary:
+	return {
+		"r": _radius, "color": _color, "look": _look, "time": _time,
+		"eyes": Cosmetics.eyes_center(_shape(), _radius, _look), "eye_spacing": _radius * 0.24,
+	}
+
+
+## The item in hand, on its own layer: mirrored (the layer's scale) while
+## they face left - so it's drawn as if facing right, its look mirrored too.
+func _draw_hand() -> void:
+	var worn := _wearing if not panic else _outfit
+	var ctx := _item_context()
+	if _facing_left:
+		ctx["look"] = Vector2(-_look.x, _look.y)
+	Cosmetics.draw_item(_hand_layer, "hand", worn.get("hand", Cosmetics.NONE), ctx)
+func _draw_eyes(at: Vector2) -> void:
 	var eye_radius := _radius * 0.17
 	var eye_spacing := _radius * 0.24
-	var eyes_at := Vector2(0, _radius * 0.05)
-	if chomping:
-		# Up and away from the mouth (below it, when it faces up).
-		eyes_at = Vector2(-_look.x * _radius * 0.2, _radius * (0.4 if _look.y < -0.5 else -0.42))
 	var pupil_offset := _look * eye_radius * 0.45
 	# Poisoned: the eyes droop half shut, then the pupils roll round.
 	var droop := _stage(POISON_SWAY_AT, POISON_SHAKE_AT)
@@ -494,46 +563,17 @@ func _draw_body() -> void:
 	if roll > 0.0:
 		pupil_offset = pupil_offset.lerp(Vector2.RIGHT.rotated(_time * 9.0) * eye_radius * 0.45, roll)
 	for side in [-1, 1]:
-		var eye := eyes_at + Vector2(side * eye_spacing, 0)
+		var eye := at + Vector2(side * eye_spacing, 0)
 		_body.draw_set_transform(eye + Vector2(0, eye_radius * 0.3 * droop), 0.0, Vector2(1.0, 1.0 - 0.45 * droop))
 		_body.draw_circle(Vector2.ZERO, eye_radius, Color.WHITE)
 		_body.draw_circle(pupil_offset, eye_radius * 0.55, Color(0.05, 0.06, 0.1))
 	_body.draw_set_transform(Vector2.ZERO)
 
 
-## The body's outline (`r`: its radius): the player's shape - or, chomping,
-## a round ball with a wedge of a mouth the way they face, snapping open
-## and shut.
+## The body's outline (`r`: its radius), by the shape it has now (see
+## Cosmetics.shape_points).
 func _outline_points(r: float) -> PackedVector2Array:
-	if _blessing == Player.BlessingType.GHOST and not panic:
-		return _ghost_points(r)
-	if _blessing != Player.BlessingType.CHOMP or panic:
-		return PlayerShapes.by_name(_shape, r)
-	var open := 0.06 + CHOMP_OPEN * absf(sin(_time * PI * CHOMP_RATE))
-	var points := PackedVector2Array([Vector2.ZERO])
-	var steps := 28
-	for i in steps + 1:
-		var angle := _look.angle() + open + (TAU - 2.0 * open) * i / steps
-		points.append(Vector2.RIGHT.rotated(angle) * r)
-	return points
-
-
-## Ghost: a rounded dome on top, straight down the sides, and a soft wave
-## rolling along the hem.
-func _ghost_points(r: float) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	var top := -r * 0.15  # where the dome meets the sides
-	for i in 17:
-		points.append(Vector2(0, top) + Vector2.RIGHT.rotated(PI + PI * i / 16.0) * r * 0.85)
-	var bottom := r * 0.85
-	var waves := 3.0
-	var steps := 24
-	for i in steps + 1:
-		var f := float(i) / steps
-		var x := r * 0.85 - 1.7 * r * f
-		# A soft wave rolling along the hem.
-		points.append(Vector2(x, bottom + sin(f * waves * TAU + _time * 5.0) * r * 0.12))
-	return points
+	return Cosmetics.shape_points(_shape(), r, _look, _time)
 
 
 ## Each blessing's props, over the body (drawn by the _props child).
@@ -541,16 +581,8 @@ func _draw_props() -> void:
 	match _blessing:
 		Player.BlessingType.FRENZY:
 			_draw_whirling_bombs()
-		Player.BlessingType.PIERCE:
-			_draw_drill()
 		Player.BlessingType.LUCKY:
 			_draw_clovers()
-		Player.BlessingType.MAGNET:
-			_draw_held_magnet()
-		Player.BlessingType.SAPPER:
-			_draw_bomb_suit()
-		Player.BlessingType.SUPERBOMB:
-			_draw_superbomb()
 
 
 ## Frenzy: three little bombs whirling round them.
@@ -559,30 +591,6 @@ func _draw_whirling_bombs() -> void:
 		var angle := _time * 4.5 + TAU * i / 3.0
 		var at := Vector2(cos(angle), sin(angle) * 0.6) * (_radius + 6.0)
 		HudDrawing.bomb_icon(_props, at, 4.5, Color(0.15, 0.15, 0.2))
-
-
-## Piercing fire: a drill held out front, the way they face - its spiral
-## turning, a hot glow at the tip.
-func _draw_drill() -> void:
-	var side := _look.orthogonal()
-	var base := Vector2(0, _radius * 0.3) + _look * (_radius * 0.75)
-	var length := _radius * 0.9
-	var half := _radius * 0.32
-	var tip := base + _look * length
-	# The handle and chuck.
-	_props.draw_line(base - _look * 5.0, base, Color(0.3, 0.3, 0.35), 7.0, true)
-	# The bit: a cone...
-	_props.draw_colored_polygon(PackedVector2Array([base + side * half, tip, base - side * half]), DRILL_COLOR)
-	_props.draw_polyline(PackedVector2Array([base + side * half, tip, base - side * half, base + side * half]),
-		DRILL_COLOR.darkened(0.5), 1.5, true)
-	# ...with a spiral groove that runs along it as it spins.
-	var turns := 4
-	for i in turns:
-		var t := fposmod(float(i) / turns + _time * 3.0, 1.0)
-		var at := base.lerp(tip, t)
-		var width := half * (1.0 - t)
-		_props.draw_line(at + side * width, at - side * width + _look * 3.0, DRILL_COLOR.darkened(0.45), 1.5, true)
-	_props.draw_circle(tip, 2.5 + sin(_time * 30.0), Color(1.0, 0.7, 0.3, 0.8))
 
 
 ## Lucky: little four-leaf clovers drifting up round them, turning, and
@@ -605,82 +613,6 @@ func _draw_clovers() -> void:
 		var size := 4.0 * sin(t * PI)
 		_props.draw_line(spot - Vector2(size, 0), spot + Vector2(size, 0), Color(1.0, 0.9, 0.4), 1.5, true)
 		_props.draw_line(spot - Vector2(0, size), spot + Vector2(0, size), Color(1.0, 0.9, 0.4), 1.5, true)
-
-
-## Magnet: a horseshoe magnet held out in front, its open end forward.
-func _draw_held_magnet() -> void:
-	var at := _look * (_radius + 4.0)
-	var angle := _look.angle()
-	var r := 6.0
-	_props.draw_arc(at - _look * 2.0, r, angle + PI * 0.5, angle + PI * 1.5, 12, MAGNET_RED, 4.0, true)
-	var side := _look.orthogonal() * r
-	for f in [-1.0, 1.0]:
-		var start: Vector2 = at - _look * 2.0 + side * f
-		_props.draw_line(start, start + _look * 4.0, MAGNET_RED, 4.0, true)
-		_props.draw_line(start + _look * 4.0, start + _look * 7.0, MAGNET_STEEL, 4.0, true)
-
-
-## Superbomb: a big bomb held up overhead, glowing violet, its fuse
-## fizzing - and little bolts of lightning arcing round them.
-func _draw_superbomb() -> void:
-	var glow := Color(0.85, 0.3, 1.0)
-	var at := Vector2(0, -_radius * 1.15 + sin(_time * 4.0) * 1.0)
-	var pulse := 0.5 + 0.5 * sin(_time * 8.0)
-	_props.draw_circle(at, 10.0 + 2.0 * pulse, Color(glow, 0.25))
-	HudDrawing.bomb_icon(_props, at, 7.5, Color(0.3, 0.12, 0.4))
-	var tip := at + Vector2(7.0, -9.0)
-	_props.draw_circle(tip, 2.0 + 1.5 * absf(sin(_time * 29.0)), Color(1.0, 0.85, 1.0))
-	# Bolts: short zigzags flashing on and off at random-looking spots.
-	for i in 3:
-		var phase := fposmod(_time * 2.5 + i * 0.37, 1.0)
-		if phase > 0.35:
-			continue
-		var angle := floorf(_time * 2.5 + i * 0.37) * 2.39 + i * 2.1
-		var from := Vector2.RIGHT.rotated(angle) * (_radius + 2.0)
-		var outward := Vector2.RIGHT.rotated(angle)
-		var side := outward.orthogonal()
-		var bolt := PackedVector2Array([from, from + outward * 4.0 + side * 3.0,
-			from + outward * 7.0 - side * 3.0, from + outward * 11.0])
-		_props.draw_polyline(bolt, Color(1.0, 0.85, 1.0, 1.0 - phase / 0.35), 1.5, true)
-
-
-## Sapper: a padded bomb suit - a thick collar and quilted padding over the
-## body - a round helmet with a visor over the eyes, and pliers in hand.
-func _draw_bomb_suit() -> void:
-	var r := _radius
-	# Quilted padding across the middle.
-	for y in [0.25, 0.55]:
-		_props.draw_line(Vector2(-r * 0.7, r * y), Vector2(r * 0.7, r * y), Color(SUIT_COLOR, 0.85), r * 0.22, true)
-		for x in [-0.4, 0.0, 0.4]:
-			_props.draw_circle(Vector2(r * x, r * y), 1.2, SUIT_COLOR.darkened(0.4))
-	# The helmet, and its visor over the eyes.
-	var helmet := Vector2(0, -r * 0.1)
-	_props.draw_arc(helmet, r * 0.62, PI * 0.95, PI * 2.05, 18, SUIT_COLOR, r * 0.28, true)
-	_props.draw_rect(Rect2(-r * 0.55, -r * 0.2, r * 1.1, r * 0.42), VISOR_COLOR)
-	_props.draw_rect(Rect2(-r * 0.55, -r * 0.2, r * 1.1, r * 0.42), SUIT_COLOR.darkened(0.4), false, 1.5)
-	# Pliers held out to the side they face, snipping.
-	var hand := _look * (r + 2.0) + _look.orthogonal() * r * 0.35
-	var snip := 0.25 + 0.2 * absf(sin(_time * 6.0))
-	for f in [-1.0, 1.0]:
-		var jaw := _look.rotated(snip * f)
-		_props.draw_line(hand, hand + jaw * 7.0, Color(0.75, 0.78, 0.85), 2.5, true)
-		_props.draw_line(hand, hand - _look.rotated(-snip * f * 1.4) * 8.0, PLIERS_COLOR, 3.0, true)
-	_props.draw_circle(hand, 1.6, Color(0.5, 0.5, 0.55))
-
-
-## Ghost: big dark hollow eyes, glancing the way it looks, and a little "o"
-## of a mouth that slowly opens and closes - a moan.
-func _draw_ghost_face() -> void:
-	var hollow := Color(0.15, 0.17, 0.25, 0.9)
-	var glance := _look * _radius * 0.06
-	for side in [-1, 1]:
-		var eye := Vector2(side * _radius * 0.27, -_radius * 0.12) + glance
-		_body.draw_set_transform(eye, 0.0, Vector2(1.0, 1.25))
-		_body.draw_circle(Vector2.ZERO, _radius * 0.17, hollow)
-	_body.draw_set_transform(Vector2(0, _radius * 0.32) + glance, 0.0,
-		Vector2(1.0, 1.0 + 0.35 * sin(_time * 1.6)))
-	_body.draw_circle(Vector2.ZERO, _radius * 0.1, hollow)
-	_body.draw_set_transform(Vector2.ZERO)
 
 
 ## Huge bulging eyes with tiny pupils darting around, and a screaming "O".

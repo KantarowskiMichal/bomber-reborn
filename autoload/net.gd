@@ -47,7 +47,6 @@ func join(address: String) -> Error:
 func _watch_lobby() -> void:
 	if not Lobby.changed.is_connected(_on_lobby_changed):
 		Lobby.changed.connect(_on_lobby_changed)
-		Lobby.names_changed.connect(_on_lobby_changed)
 	_on_lobby_changed()
 
 
