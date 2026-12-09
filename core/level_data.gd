@@ -147,6 +147,11 @@ var configs: Dictionary = {}
 ## when the level is played (see GameSettings.apply_level_rules). Usually
 ## empty.
 var settings: Dictionary = {}
+## Extra large: too big to show whole - each player's camera follows them
+## instead (see Game). Only played when every player has a machine of their
+## own (a shared screen can't follow everyone): the match setup lists it
+## only then, and anywhere else it's zoomed out to fit like any level.
+var extra_large := false
 
 
 func _init(w: int = DEFAULT_WIDTH, h: int = DEFAULT_HEIGHT) -> void:
@@ -279,6 +284,7 @@ func resized(new_w: int, new_h: int) -> LevelData:
 		if key.x < new_w and key.y < new_h:
 			result.configs[key] = (configs[key] as Dictionary).duplicate()
 	result.settings = settings.duplicate()
+	result.extra_large = extra_large
 	return result
 
 
@@ -420,6 +426,8 @@ func to_dict() -> Dictionary:
 	out["config"] = entries
 	if not settings.is_empty():
 		out["settings"] = settings.duplicate()
+	if extra_large:
+		out["extra_large"] = true
 	return out
 
 
@@ -448,6 +456,7 @@ static func from_dict(data: Dictionary) -> LevelData:
 	var rules: Variant = data.get("settings", {})
 	if rules is Dictionary:
 		level.settings = level_settings(rules)
+	level.extra_large = data.get("extra_large", false) == true
 	return level
 
 

@@ -170,8 +170,8 @@ func test_an_orbital_strike_rains_missiles_where_its_aimed() -> void:
 	_give(Player.ItemType.ORBITAL)
 	player.use_interact()
 	assert_true(player.items.is_aiming())
-	# The crosshair moves at their own speed, smoothly.
-	player.items.steer(Vector2.RIGHT, 7.0 / player.get_speed())
+	# The crosshair moves at the item's own speed, smoothly.
+	player.items.steer(Vector2.RIGHT, 7.0 / GameSettings.item_orbital_aim_speed)
 	assert_eq(Grid.world_to_grid(player.items.aim), Vector2i(8, 1))
 	assert_almost_eq(player.items.aim.x, Grid.grid_to_world(Vector2i(8, 1)).x, 0.5)
 	player.use_interact()

@@ -66,6 +66,14 @@ enum MineLook {
 	FULL,   ## Plain to see.
 }
 
+## Where bombs show the tiles their fire will reach, before they go off (see
+## BlastWarning) - so a bomb off the screen can't kill without a warning.
+enum BlastWarning {
+	OFF,
+	EXTRA_LARGE,  ## ...on extra large levels (LevelData.extra_large).
+	ALWAYS,
+}
+
 ## A player dies (death_drops): the power-ups they picked up...
 enum DeathDrops {
 	NONE,     ## ...disappear with them.
@@ -93,6 +101,7 @@ const DEFAULTS := {
 	"hold_to_move": false,
 	# Timing
 	"bomb_fuse_time": 2.0,
+	"bomb_blast_warning": BlastWarning.EXTRA_LARGE,
 	"bomb_reload_time": 2.0,
 	"blocks_break_when_fire_ends": true,
 	"explosion_duration": 0.5,
@@ -230,7 +239,8 @@ const DEFAULTS := {
 	"item_smoke_weight": 7,
 	"item_void_bomb_weight": 7,
 	"item_aim_time": 5.0,
-	"item_aim_speed": 0.0,
+	"item_orbital_aim_speed": 7.0,
+	"item_teleport_aim_speed": 7.0,
 	"item_uses": 1,
 	"item_capacity": 1,
 	"item_drop_on_death": false,
@@ -245,7 +255,7 @@ const DEFAULTS := {
 	"item_remote_bomb_range": 0,
 	"item_void_bomb_size": 1,
 	"item_decoy_speed": 3.3,
-	"item_laser_speed": 4.0,
+	"item_laser_speed": 6.0,
 	"item_laser_grip": 1.0,
 	"item_orbital_delay": 1.0,
 	"item_orbital_missiles": 6,
@@ -335,11 +345,13 @@ const DEFAULTS := {
 	# shares of power-ups, curses, blessings and items add up to 100)
 	"powerup_drop_chance": 0.3,
 	"powerup_share": 55,
-	"powerup_extra_bomb_weight": 27,
-	"powerup_fire_range_weight": 27,
-	"powerup_speed_weight": 20,
+	"powerup_extra_bomb_weight": 25,
+	"powerup_fire_range_weight": 25,
+	"powerup_speed_weight": 18,
 	"powerup_kick_weight": 13,
 	"powerup_throw_weight": 13,
+	"powerup_radar_weight": 6,
+	"radar_only_extra_large": true,
 	"curse_drop_chance": 25,
 	"blessing_drop_chance": 10,
 	"item_drop_chance": 10,
@@ -389,6 +401,9 @@ var hold_to_move: bool = DEFAULTS.hold_to_move
 
 ## Seconds from placing a bomb until it explodes.
 var bomb_fuse_time: float = DEFAULTS.bomb_fuse_time
+## Bombs show the tiles their fire will reach, redder as the fuse burns
+## down (BlastWarning: off, on extra large levels, everywhere).
+var bomb_blast_warning: int = DEFAULTS.bomb_blast_warning
 ## Seconds from placing a bomb until the player gets that bomb slot back,
 ## independent of what happens to the bomb.
 var bomb_reload_time: float = DEFAULTS.bomb_reload_time
@@ -577,8 +592,10 @@ var item_void_bomb_weight: int = DEFAULTS.item_void_bomb_weight
 ## Aiming (orbital strike, teleport): seconds before it goes off wherever
 ## the crosshair is.
 var item_aim_time: float = DEFAULTS.item_aim_time
-## Aiming: how fast the crosshair moves (tiles/s; 0 = at the player's speed).
-var item_aim_speed: float = DEFAULTS.item_aim_speed
+## Aiming: how fast each item's crosshair moves (tiles/s), whatever the
+## player's own speed.
+var item_orbital_aim_speed: float = DEFAULTS.item_orbital_aim_speed
+var item_teleport_aim_speed: float = DEFAULTS.item_teleport_aim_speed
 ## Times an item can be used before it's gone, and how many a player can
 ## hold (used one after another, oldest first - see ItemUser).
 var item_uses: int = DEFAULTS.item_uses
@@ -726,6 +743,10 @@ var powerup_fire_range_weight: int = DEFAULTS.powerup_fire_range_weight
 var powerup_speed_weight: int = DEFAULTS.powerup_speed_weight
 var powerup_kick_weight: int = DEFAULTS.powerup_kick_weight
 var powerup_throw_weight: int = DEFAULTS.powerup_throw_weight
+var powerup_radar_weight: int = DEFAULTS.powerup_radar_weight
+## The radar only drops on extra large levels (LevelData.extra_large) -
+## elsewhere everyone's on the screen anyway.
+var radar_only_extra_large: bool = DEFAULTS.radar_only_extra_large
 ## Of what crates drop, the share that's curses (percent - see powerup_share).
 var curse_drop_chance: int = DEFAULTS.curse_drop_chance
 ## Of what crates drop, the share that's blessings (percent - see powerup_share).

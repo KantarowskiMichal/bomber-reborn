@@ -11,6 +11,7 @@ extends Control
 @onready var _levels_button: Button = %LevelsButton
 @onready var _settings_button: Button = %SettingsButton
 @onready var _test_arena_button: Button = %TestArenaButton
+@onready var _large_test_arena_button: Button = %LargeTestArenaButton
 @onready var _quit_button: Button = %QuitButton
 
 
@@ -25,10 +26,12 @@ func _ready() -> void:
 	_levels_button.pressed.connect(SceneRouter.goto_level_browser)
 	_settings_button.pressed.connect(SceneRouter.goto_settings)
 	_test_arena_button.pressed.connect(SceneRouter.start_test_arena)
+	_large_test_arena_button.pressed.connect(SceneRouter.start_large_test_arena)
 	_quit_button.pressed.connect(Audio.quit_game)
 
 	# The sandbox is a development tool - hide it in exported release builds.
 	_test_arena_button.visible = OS.is_debug_build()
+	_large_test_arena_button.visible = OS.is_debug_build()
 	# Quitting is the window manager's job on the web.
 	_quit_button.visible = OS.get_name() != "Web"
 

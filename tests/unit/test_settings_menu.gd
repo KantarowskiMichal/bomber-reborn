@@ -144,7 +144,8 @@ func test_match_setup_starts_with_the_built_in_levels() -> void:
 	var setup := _setup_screen()
 	var built_in: Array[String] = []
 	for entry in LevelLibrary.PRESETS:
-		built_in.append(entry["path"])
+		if not LevelLibrary.is_extra_large(entry["path"]):  # (local play: one screen)
+			built_in.append(entry["path"])
 	for path in built_in:
 		assert_has(setup.get_selected_paths(), path)
 	assert_false(setup._start_button.disabled)
@@ -157,13 +158,31 @@ func test_group_and_all_boxes_tick_everything_under_them() -> void:
 	assert_true(setup._start_button.disabled, "can't start without a level")
 	var built_in_box: CheckBox = setup._groups.keys()[0]
 	built_in_box.toggled.emit(true)
-	assert_eq(setup.get_selected_paths().size(), LevelLibrary.PRESETS.size(), "the group ticks its levels")
+	assert_eq(setup.get_selected_paths().size(), _shown_presets(), "the group ticks its levels")
 	setup._checks[LevelLibrary.PRESETS[0]["path"]].button_pressed = false
 	assert_false(built_in_box.button_pressed, "one unticked: the group isn't all ticked any more")
 	setup._checks[LevelLibrary.PRESETS[0]["path"]].button_pressed = true
 	assert_true(built_in_box.button_pressed, "and back")
-	assert_eq(setup._all_check.button_pressed, setup._checks.size() == LevelLibrary.PRESETS.size(),
+	assert_eq(setup._all_check.button_pressed, setup._checks.size() == _shown_presets(),
 		"All is ticked only when every level is")
+
+
+## The built-in levels local play lists: all but the extra large ones.
+func _shown_presets() -> int:
+	return LevelLibrary.PRESETS.filter(func(entry: Dictionary) -> bool:
+		return not LevelLibrary.is_extra_large(entry["path"])).size()
+
+
+func test_extra_large_levels_are_only_listed_when_nobody_shares_a_screen() -> void:
+	var setup := _setup_screen()
+	assert_false(setup._checks.has("res://levels/expanse.json"), "local play: one screen")
+	assert_eq(setup._hidden_large, LevelLibrary.PRESETS.size() - _shown_presets(), "said so")
+	setup.free()
+	Lobby.players[1]["peer"] = 2  # (as if on a machine of their own)
+	assert_true(Lobby.each_on_own_machine())
+	setup = _setup_screen()
+	assert_true(setup._checks.has("res://levels/expanse.json"))
+	assert_eq(setup._hidden_large, 0)
 
 
 func test_match_setup_remembers_its_picks() -> void:

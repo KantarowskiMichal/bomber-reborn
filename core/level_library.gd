@@ -12,7 +12,8 @@ const DEFAULT_LEVEL := "res://levels/classic.json"
 
 ## Built-in levels, shown in the match setup, level browser and editor.
 ## Built by tools/generate_levels.py (which also checks they're fair). They
-## come in all shapes and sizes; each fits 4 players or 8.
+## come in all shapes and sizes; each fits 4 players or 8. The extra large
+## ones are only played when every player has a machine of their own.
 const PRESETS: Array[Dictionary] = [
 	{ "name": "Classic", "path": "res://levels/classic.json" },
 	{ "name": "Open Arena", "path": "res://levels/open_arena.json" },
@@ -38,6 +39,9 @@ const PRESETS: Array[Dictionary] = [
 	{ "name": "Archipelago", "path": "res://levels/archipelago.json" },
 	{ "name": "Glacier Rift", "path": "res://levels/glacier_rift.json" },
 	{ "name": "Compass", "path": "res://levels/compass.json" },
+	# Extra large (LevelData.extra_large): the camera follows each player.
+	{ "name": "Expanse", "path": "res://levels/expanse.json" },
+	{ "name": "Frontier", "path": "res://levels/frontier.json" },
 ]
 
 
@@ -89,6 +93,12 @@ static func player_capacity(path: String) -> int:
 		return 0
 	var spawns := level.get_spawn_points().size()
 	return spawns if spawns > 0 else Lobby.MAX_PLAYERS
+
+
+## Whether the level is extra large (LevelData.extra_large).
+static func is_extra_large(path: String) -> bool:
+	var level := LevelData.load_file(path)
+	return level != null and level.extra_large
 
 
 ## The level's own match rules (LevelData.settings) - empty if it has none

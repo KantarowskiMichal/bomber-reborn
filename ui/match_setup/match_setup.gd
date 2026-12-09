@@ -3,7 +3,8 @@ extends Control
 ## start it. Reached from the Players screen (Local Play), or by the host of
 ## an online party - the match is then for the whole party.
 ##
-## Only levels with room for everyone (enough spawn points) are listed.
+## Only levels with room for everyone (enough spawn points) are listed -
+## and extra large levels only when every player has a machine of their own.
 ## Levels come in groups (built-in, the player's own). The "All levels" box
 ## and each group's box tick or untick everything under them, and show
 ## whether all of it is ticked. The picks, the win target and the order are
@@ -28,6 +29,8 @@ var _groups: Dictionary = {}
 var _all_check: CheckBox
 ## Levels left out for having too few spawn points.
 var _hidden_count := 0
+## Extra large levels left out: some players share a screen.
+var _hidden_large := 0
 
 @onready var _level_list: VBoxContainer = %LevelList
 @onready var _shuffle_check: CheckButton = %ShuffleCheck
@@ -55,6 +58,13 @@ func _ready() -> void:
 		note.theme_type_variation = &"MutedLabel"
 		note.text = "%d level%s hidden - room for fewer than %d players." % [
 			_hidden_count, "" if _hidden_count == 1 else "s", Lobby.player_count()]
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_level_list.add_child(note)
+	if _hidden_large > 0:
+		var note := Label.new()
+		note.theme_type_variation = &"MutedLabel"
+		note.text = "%d extra large level%s hidden - only played when every player has a machine of their own." % [
+			_hidden_large, "" if _hidden_large == 1 else "s"]
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_level_list.add_child(note)
 	_select_saved_levels()
@@ -99,12 +109,19 @@ func _make_box(text: String, header: bool) -> CheckBox:
 	return box
 
 
-## The entries whose level fits every player (counts the others).
+## The entries whose level fits every player (counts the others) - and,
+## extra large ones, only when every player has a machine of their own
+## (counted apart).
 func _with_room(entries: Array) -> Array:
 	var players := Lobby.player_count()
 	var fitting := entries.filter(func(entry: Dictionary) -> bool:
 		return LevelLibrary.player_capacity(entry["path"]) >= players)
 	_hidden_count += entries.size() - fitting.size()
+	if not Lobby.each_on_own_machine():
+		var small := fitting.filter(func(entry: Dictionary) -> bool:
+			return not LevelLibrary.is_extra_large(entry["path"]))
+		_hidden_large += fitting.size() - small.size()
+		fitting = small
 	return fitting
 
 

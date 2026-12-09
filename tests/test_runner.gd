@@ -85,3 +85,4 @@ func _reset_global_state() -> void:
 	Controls.simulate_joypads([])  # no controllers, whatever is plugged in
 	Characters.characters.clear()
 	Lobby.reset_to_default()
+	Powerup.on_extra_large_level = false

@@ -7,8 +7,9 @@ extends Node2D
 ## in hand is used up (GameSettings.item_uses each). Most go off at once;
 ## some take more:
 ## - aiming (orbital strike, teleport): a crosshair the movement keys move
-##   about smoothly, at the player's own speed or item_aim_speed (the
-##   player stands still) -
+##   about smoothly, at the item's own speed whatever the player's
+##   (item_orbital_aim_speed, item_teleport_aim_speed; the player stands
+##   still) -
 ##   the tile it's on is the one it's for; interact again fires, the bomb
 ##   button cancels (the item's kept), and after GameSettings.item_aim_time
 ##   it fires wherever the crosshair is,
@@ -290,14 +291,21 @@ func update(delta: float) -> void:
 		_done()  # (fire set it off, or it fell in a hole)
 
 
-## Host: the movement keys move the crosshair - smoothly, at the player's
-## own speed (or GameSettings.item_aim_speed) - or push the laser's beam about: it speeds up and slows down
+## How fast the crosshair of the item being aimed moves (tiles/s) - its
+## own setting, not the player's speed.
+func aim_speed() -> float:
+	if held == Player.ItemType.TELEPORT:
+		return GameSettings.item_teleport_aim_speed
+	return GameSettings.item_orbital_aim_speed
+
+
+## Host: the movement keys move the crosshair - smoothly, at the item's own
+## speed (aim_speed) - or push the laser's beam about: it speeds up and slows down
 ## like a player on ice, only slipperier (GameSettings.item_laser_grip).
 func steer(input: Vector2, delta: float) -> void:
 	var area := Rect2(Vector2.ZERO, Grid.grid_size_to_world(player.arena.width, player.arena.height))
 	if is_aiming():
-		var speed := GameSettings.item_aim_speed if GameSettings.item_aim_speed > 0.0 else player.get_speed()
-		aim = (aim + input.limit_length(1.0) * speed * Grid.TILE_SIZE * delta) \
+		aim = (aim + input.limit_length(1.0) * aim_speed() * Grid.TILE_SIZE * delta) \
 			.clamp(area.position, area.end - Vector2.ONE)
 	elif is_lasering() and _laser_warmup <= 0.0:
 		var wanted := input.limit_length(1.0) * GameSettings.item_laser_speed * Grid.TILE_SIZE
@@ -330,7 +338,7 @@ func _fire_aimed(timed_out: bool) -> void:
 	var cell := Grid.world_to_grid(aim)
 	match held:
 		Player.ItemType.ORBITAL:
-			player.arena.gadgets.orbital(cell)
+			player.arena.gadgets.orbital(cell, player.get_player_id())
 			_done()
 		Player.ItemType.TELEPORT:
 			if can_teleport_to(cell):

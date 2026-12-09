@@ -212,6 +212,17 @@ func is_local(index: int) -> bool:
 	return players[index]["peer"] == Net.local_peer_id()
 
 
+## Every player plays on a machine of their own (online, one each): no
+## screen is shared - what extra large levels need (LevelData.extra_large).
+func each_on_own_machine() -> bool:
+	var peers := {}
+	for slot in players:
+		if peers.has(slot["peer"]):
+			return false
+		peers[slot["peer"]] = true
+	return true
+
+
 ## Indices of players with their device or model "not selected".
 func unassigned_players() -> Array[int]:
 	var unassigned: Array[int] = []

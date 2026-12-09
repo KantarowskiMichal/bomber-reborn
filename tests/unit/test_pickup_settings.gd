@@ -303,14 +303,29 @@ func test_a_remote_bomb_can_go_off_by_itself_too() -> void:
 	assert_true(bomb.has_exploded(), "still theirs to set off sooner")
 
 
-func test_the_crosshair_can_have_its_own_speed() -> void:
-	GameSettings.item_aim_speed = 10.0
-	_build()
-	player.items.take(Player.ItemType.TELEPORT)
+func _crosshair_moves(type: Player.ItemType) -> float:
+	player.items.take(type)
 	player.items.interact()
 	var from := player.items.aim
 	player.items.steer(Vector2.RIGHT, 0.1)
-	assert_almost_eq(player.items.aim.x - from.x, Grid.TILE_SIZE * 1.0, 0.01)
+	return (player.items.aim.x - from.x) / Grid.TILE_SIZE
+
+
+func test_each_aimed_item_has_its_own_crosshair_speed() -> void:
+	GameSettings.item_teleport_aim_speed = 10.0
+	GameSettings.item_orbital_aim_speed = 5.0
+	_build()
+	assert_almost_eq(_crosshair_moves(Player.ItemType.TELEPORT), 1.0, 0.01)
+	player.items.cancel_aim()
+	player.items.held = Player.ItemType.NONE
+	assert_almost_eq(_crosshair_moves(Player.ItemType.ORBITAL), 0.5, 0.01)
+
+
+func test_the_crosshair_ignores_the_players_speed() -> void:
+	GameSettings.item_teleport_aim_speed = 10.0
+	_build()
+	player.speed_bonus = 5.0
+	assert_almost_eq(_crosshair_moves(Player.ItemType.TELEPORT), 1.0, 0.01)
 
 
 func test_portals_can_keep_bombs_out() -> void:

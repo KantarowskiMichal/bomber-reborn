@@ -45,7 +45,7 @@ const SHORTCUTS := [
 ## The palette: tabs (by layer), sections in them, tiles in those. A tile is
 ## [tile] or [tile, its settings] (each power-up type is its own button).
 const POWERUPS: Array[int] = [Powerup.Type.EXTRA_BOMB, Powerup.Type.FIRE_RANGE, Powerup.Type.SPEED,
-	Powerup.Type.KICK, Powerup.Type.THROW]
+	Powerup.Type.KICK, Powerup.Type.THROW, Powerup.Type.RADAR]
 const CURSES: Array[int] = [Powerup.Type.CURSE_SPEED, Powerup.Type.CURSE_INVERT, Powerup.Type.CURSE_BOMBS,
 	Powerup.Type.CURSE_BLIND, Powerup.Type.CURSE_EMP, Powerup.Type.CURSE_SLUGGISH, Powerup.Type.CURSE_SLIPPERY,
 	Powerup.Type.CURSE_AUTORUN, Powerup.Type.CURSE_SLOW_RELOAD, Powerup.Type.CURSE_LEAKY, Powerup.Type.CURSE_PARANOIA]
@@ -119,6 +119,7 @@ var _rules_screen := LevelRulesScreen.new()
 @onready var _status: Label = %Status
 @onready var _canvas_scroll: ScrollContainer = %Scroll
 @onready var _rules_button: Button = %RulesButton
+@onready var _extra_large_check: CheckBox = %ExtraLargeCheck
 
 
 func _ready() -> void:
@@ -130,6 +131,7 @@ func _ready() -> void:
 	_rules_screen.changed.connect(_update_rules_button)
 	_rules_screen.closed.connect(_rules_button.grab_focus)
 	_rules_button.pressed.connect(_show_rules)
+	_extra_large_check.toggled.connect(_on_extra_large_toggled)
 	_canvas.looks = _looks
 	_build_palette()
 	_width_spin.max_value = MAX_SIZE
@@ -169,6 +171,7 @@ func _set_level(level: LevelData) -> void:
 	_fit_canvas()
 	_width_spin.value = level.width
 	_height_spin.value = level.height
+	_extra_large_check.set_pressed_no_signal(level.extra_large)
 	_update_rules_button()
 
 
@@ -206,8 +209,16 @@ func _on_clear() -> void:
 	_record()
 	var cleared := LevelData.new(_level.width, _level.height)
 	cleared.settings = _level.settings  # the grid goes, the level's rules stay
+	cleared.extra_large = _level.extra_large
 	_set_level(cleared)
 	_set_status("Grid cleared")
+
+
+func _on_extra_large_toggled(on: bool) -> void:
+	_record()
+	_level.extra_large = on
+	_set_status("Extra large: the camera follows each player - played only when everyone has a machine of their own"
+		if on else "Not extra large: the whole level shows, zoomed out if need be")
 
 
 ## The Level Rules screen for the level.

@@ -14,6 +14,7 @@ const LEVEL_BROWSER := "res://ui/level_browser/level_browser.tscn"
 const LEVEL_EDITOR := "res://ui/level_editor/level_editor.tscn"
 const GAME := "res://game/game.tscn"
 const TEST_GAME := "res://game/test_game.tscn"
+const LARGE_TEST_GAME := "res://game/test_game_large.tscn"
 
 ## A problem to show on the Online screen when it opens (e.g. a lost connection).
 var _online_message := ""
@@ -177,6 +178,16 @@ func start_test_arena() -> void:
 	_change_scene(TEST_GAME)
 
 
+## The extra large sandbox, solo (see Game.large_test): only the first
+## player needs their controls and color.
+func start_large_test_arena() -> void:
+	MatchState.end()
+	if 0 in Lobby.unassigned_players() or Lobby.players.is_empty():
+		goto_lobby()
+		return
+	_change_scene(LARGE_TEST_GAME)
+
+
 func open_level_editor(level_path: String = "", as_copy: bool = false) -> void:
 	_editor_level_path = level_path
 	_editor_as_copy = as_copy
@@ -198,7 +209,7 @@ func _change_scene(path: String) -> void:
 	# have a frozen screen there - no button would work.
 	get_tree().paused = false
 	# Menus share one track; a Game starts its own music when the round does.
-	if path != GAME and path != TEST_GAME:
+	if path != GAME and path != TEST_GAME and path != LARGE_TEST_GAME:
 		Audio.play_music(&"menu")
 	var err := get_tree().change_scene_to_file(path)
 	if err != OK:

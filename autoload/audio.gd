@@ -122,6 +122,7 @@ const SOUNDS := {
 	&"pickup_speed": { "volume": -3.0 },
 	&"pickup_kick": { "volume": -3.0 },
 	&"pickup_throw": { "volume": -3.0 },
+	&"pickup_radar": { "volume": -3.0 },
 	&"pickup_curse_speed": { "volume": -3.0 },
 	&"pickup_curse_invert": { "volume": -3.0 },
 	&"pickup_curse_bombs": { "volume": -3.0 },

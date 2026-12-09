@@ -55,6 +55,10 @@ const _CONVEYOR_CELLS := {
 # =============================================================================
 
 ## Grid size in tiles.
+## The level is extra large (LevelData.extra_large).
+var extra_large := false
+## Shows where bombs' fire will reach (GameSettings.bomb_blast_warning).
+var blast_warning: BlastWarning
 var width := LevelData.DEFAULT_WIDTH
 var height := LevelData.DEFAULT_HEIGHT
 
@@ -192,6 +196,8 @@ func _process(delta: float) -> void:
 func build(level: LevelData) -> void:
 	width = level.width
 	height = level.height
+	Powerup.on_extra_large_level = level.extra_large
+	extra_large = level.extra_large
 	gadgets = Gadgets.new()
 	gadgets.name = "Gadgets"
 	gadgets.arena = self
@@ -200,6 +206,10 @@ func build(level: LevelData) -> void:
 	visions.name = "CurseVisions"
 	visions.arena = self
 	add_child(visions)
+	blast_warning = BlastWarning.new()
+	blast_warning.name = "BlastWarning"
+	blast_warning.arena = self
+	add_child(blast_warning)
 	grid.clear()
 	for x in range(width):
 		var column: Array[int] = []
@@ -1572,6 +1582,67 @@ func has_escape_route(cell: Vector2i) -> bool:
 func _is_free_floor(cell: Vector2i) -> bool:
 	return is_tile_walkable(cell) and not is_hole(cell) and not has_bomb_at(cell) and not is_burning(cell) \
 		and not is_warp(cell) and get_teleporter_id(cell) < 0
+
+
+## The tiles `bomb`'s fire will reach where it lies now - spreading like
+## _create_explosion: walls stop it, crates are hit and stop it (piercing
+## fire goes on), a superbomb's fire takes a wall with it (but stops there,
+## unless it pierces). A void bomb: the square that falls away.
+func blast_cells(bomb: Bomb) -> Array[Vector2i]:
+	var center := bomb.grid_pos
+	var cells: Array[Vector2i] = [center]
+	if bomb.void_bomb:
+		var size := GameSettings.item_void_bomb_size
+		cells.clear()
+		for x in range(center.x - size, center.x + size + 1):
+			for y in range(center.y - size, center.y + size + 1):
+				if is_in_bounds(Vector2i(x, y)):
+					cells.append(Vector2i(x, y))
+		return cells
+	for dir in Grid.DIRECTIONS:
+		for i in range(1, bomb.explosion_range + 1):
+			var pos: Vector2i = center + dir * i
+			if not is_in_bounds(pos):
+				break
+			var cell: int = grid[pos.x][pos.y]
+			if cell == CellType.HARD_BLOCK:
+				if bomb.super_bomb and not cell_has_flag(pos, LevelData.TileFlag.SUPERBOMB_PROOF):
+					cells.append(pos)
+					if bomb.pierce:
+						continue
+				break
+			cells.append(pos)
+			if cell == CellType.SOFT_BLOCK and not bomb.pierce:
+				break
+	return cells
+
+
+## Every bomb on the ground, with when it'll go off - sooner if another
+## bomb's fire will reach it first (a chain) - and the tiles its fire will
+## reach: [[Bomb, seconds left (INF: a remote bomb, set off at will), its
+## tiles], ...].
+func bomb_warnings() -> Array:
+	var entries := []
+	var at := {}
+	for bomb in ground_bombs():
+		if bomb.has_exploded() or bomb.is_flying:
+			continue
+		var left := INF if bomb.remote else bomb.fuse_left()
+		at[bomb.grid_pos] = at.get(bomb.grid_pos, []) + [entries.size()]
+		entries.append([bomb, left, blast_cells(bomb)])
+	# Chains: a bomb in another's fire goes off with it (as many links as
+	# there are bombs, at most).
+	for pass_number in entries.size():
+		var changed := false
+		for entry: Array in entries:
+			for cell: Vector2i in entry[2]:
+				for other: int in at.get(cell, []):
+					if entries[other][1] > entry[1]:
+						entries[other][1] = entry[1]
+						changed = true
+		if not changed:
+			break
+	return entries
 
 
 ## True if a bomb lying on the ground would set `cell` on fire: on its tile,

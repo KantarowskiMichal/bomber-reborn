@@ -671,6 +671,14 @@ def pickup_throw():
     return normalize(mix((whoosh, 0, 0.6), (chime, 0.1, 0.8)), 0.8)
 
 
+def pickup_radar():
+    # A sonar ping and its echo, then a rising "found you" blip.
+    ping = env(osc(note("E6"), 0.5, "sine"), attack=0.002, decay=0.18)
+    echo = env(osc(note("E6"), 0.4, "sine"), attack=0.002, decay=0.12)
+    blips = blip_seq(["B5", "E6"], 0.06, wave_type="tri", decay=0.08)
+    return normalize(mix((ping, 0, 0.7), (echo, 0.22, 0.3), (blips, 0.3, 0.5)), 0.8)
+
+
 # --- Curses: all share a low, dissonant drone, then show what they do --------
 
 def _curse_drone(dur, seed):
@@ -1294,6 +1302,7 @@ SFX = {
     "pickup_speed": pickup_speed,
     "pickup_kick": pickup_kick,
     "pickup_throw": pickup_throw,
+    "pickup_radar": pickup_radar,
     "pickup_curse_speed": pickup_curse_speed,
     "pickup_curse_invert": pickup_curse_invert,
     "pickup_curse_bombs": pickup_curse_bombs,

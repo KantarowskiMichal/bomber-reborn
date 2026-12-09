@@ -149,6 +149,9 @@ var current_bombs: int:
 		return _bomb_reloads.size()
 var has_kick := false
 var has_throw := false
+## Radar power-up: arrows at the screen's edge point to the players off it
+## (see RadarHud).
+var has_radar := false
 ## Extra speed from SPEED power-ups, in tiles per second (stacks by adding).
 var speed_bonus := 0.0
 ## Speed mist: seconds the boost lasts once out of it (topped up to
@@ -468,6 +471,8 @@ func collected_powerups() -> Array[Powerup.Type]:
 		result.append(Powerup.Type.KICK)
 	if has_throw and not GameSettings.starting_has_throw:
 		result.append(Powerup.Type.THROW)
+	if has_radar:
+		result.append(Powerup.Type.RADAR)
 	return result
 
 
@@ -476,6 +481,7 @@ func apply_starting_stats() -> void:
 	bomb_range = GameSettings.starting_bomb_range
 	has_kick = GameSettings.starting_has_kick
 	has_throw = GameSettings.starting_has_throw
+	has_radar = false
 
 
 func set_color(color: Color) -> void:
@@ -877,6 +883,11 @@ func can_kick() -> bool:
 
 
 ## Throw - unless an EMP switched off throw picked up this round.
+## The radar works: they have it, and no EMP switched it off.
+func has_working_radar() -> bool:
+	return has_radar and not has_curse(CurseType.EMP)
+
+
 func can_throw() -> bool:
 	return has_throw and (GameSettings.starting_has_throw or not has_curse(CurseType.EMP))
 
@@ -907,6 +918,8 @@ func lose_powerup(type: Powerup.Type) -> void:
 			has_kick = false
 		Powerup.Type.THROW:
 			has_throw = false
+		Powerup.Type.RADAR:
+			has_radar = false
 
 
 ## Sapper: defuses every bomb on `cell` that isn't ours.

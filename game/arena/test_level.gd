@@ -76,6 +76,7 @@ const ALL_POWERUPS: Array[Powerup.Type] = [
 	Powerup.Type.FIRE_RANGE,
 	Powerup.Type.SPEED,
 	Powerup.Type.THROW,
+	Powerup.Type.RADAR,
 ]
 
 const ALL_CURSES: Array[Powerup.Type] = [
@@ -157,3 +158,186 @@ static func _spawn_row(arena: Arena, types: Array[Powerup.Type], rows: Array) ->
 				pos.y += 1 if y < HEIGHT / 2 else -1
 			if arena.get_cell_type(pos) == Arena.CellType.EMPTY and pos not in starts:
 				arena.spawn_powerup(pos, types[i])
+
+
+# =============================================================================
+# THE LARGE TEST ARENA
+# =============================================================================
+# Extra large (LevelData.extra_large): played solo, the camera follows the
+# player. They start in the middle of the pickup hall - one of every
+# pickup in rows above and below them - with an area for every kind of tile
+# all round, each with room to try it in, and still dummies in the corners
+# (see Game.large_test) to blow up, and for the radar to point to.
+#
+#   top:     an ice rink (speed mist over its top) with a hole in it; a belt
+#            loop round some crates; a field of holes; sticky goo and a lane
+#            with kick arrows at both ends
+#   middle:  crossed teleporter pairs, and two more across a wall (left); the
+#            pickup hall; warp fields beside crates, and an L of them (right)
+#   bottom:  a pillar maze in poison mist; a ring of kick arrows round a
+#            launcher; a belt into a hole and a belt into a launcher; a
+#            classic grid of pillars and crates
+#   the lane over the bottom band: a race lane in speed mist; the lane under
+#            it: three pads that send you to one of the others (NETWORK)
+
+const LARGE_WIDTH := 61
+const LARGE_HEIGHT := 45
+## Where the player starts (the middle of the pickup hall), and the dummies.
+const LARGE_START := Vector2i(30, 22)
+const LARGE_DUMMIES: Array[Vector2i] = [Vector2i(1, 1), Vector2i(59, 1), Vector2i(1, 43), Vector2i(59, 43)]
+## The pickup hall's rows: items, blessings and power-ups above the start,
+## curses below (a step further off, so they're not walked into).
+const LARGE_ROWS := { "items": 17, "blessings": 18, "powerups": 19, "curses": 26 }
+const LARGE_NETWORK: Array[Vector2i] = [Vector2i(10, 42), Vector2i(30, 42), Vector2i(50, 42)]
+
+## [top-left corner, drawing] - drawn with SYMBOLS, on open floor.
+const LARGE_AREAS: Array[Array] = [
+	[Vector2i(3, 3), [
+		"iiiiiiiiiii",
+		"iiiiiiiiiii",
+		"iiiiiiiiiii",
+		"iiiiioiiiii",
+		"iiiiiiiiiii",
+		"iiiiiiiiiii",
+		"iiiiiiiiiii",
+	]],
+	[Vector2i(18, 3), [
+		">>>>>>>>>>v",
+		"^.........v",
+		"^..s...s..v",
+		"^.........v",
+		"^..s...s..v",
+		"^.........v",
+		"^<<<<<<<<<<",
+	]],
+	[Vector2i(33, 3), [
+		"ooo.ooo.ooo",
+		"o.........o",
+		"o..o...o..o",
+		"...........",
+		"o..o...o..o",
+		"o.........o",
+		"ooo.ooo.ooo",
+	]],
+	[Vector2i(48, 3), [
+		"gggggggggg",
+		"gggggggggg",
+		"gggggggggg",
+		"..........",
+		"→........←",
+		"..........",
+		"↑........↓",
+	]],
+	[Vector2i(3, 15), [
+		"A.........B",
+		"...........",
+		"...........",
+		"B.........A",
+		"...........",
+		"...........",
+		".....#.....",
+		"C....#....C",
+		".....#.....",
+		"...........",
+		"D.........D",
+	]],
+	[Vector2i(47, 15), [
+		".s.www.s...",
+		".s.www.s...",
+		".s.www.s...",
+		"...........",
+		"...........",
+		"...www.....",
+		"...www.....",
+		"...www.....",
+		"...wwwwwww.",
+		"...wwwwwww.",
+		"...wwwwwww.",
+	]],
+	[Vector2i(3, 31), [
+		"...........",
+		".#.#.#.#.#.",
+		"...........",
+		".#.#.#.#.#.",
+		"...........",
+		".#.#.#.#.#.",
+		"...........",
+		".#.#.#.#.#.",
+		"...........",
+	]],
+	[Vector2i(18, 31), [
+		"...........",
+		"..→.....↓..",
+		"...........",
+		".....L.....",
+		"...........",
+		"..↑.....←..",
+		"...........",
+	]],
+	[Vector2i(33, 31), [
+		"...........",
+		">>>>>>>>o..",
+		"...........",
+		"...........",
+		"...........",
+		"L<<<<<<<<..",
+		"...........",
+	]],
+	[Vector2i(48, 31), [
+		"ssssssssss",
+		"s#s#s#s#ss",
+		"ssssssssss",
+		"s#s#s#s#ss",
+		"ssssssssss",
+		"s#s#s#s#ss",
+		"ssssssssss",
+		"s#s#s#s#ss",
+		"ssssssssss",
+	]],
+]
+
+## Mists over the areas: [area, tile].
+const LARGE_LAYERS: Array[Array] = [
+	[Rect2i(3, 3, 11, 3), LevelData.Tile.SPEED_MIST],
+	[Rect2i(3, 31, 11, 9), LevelData.Tile.POISON_MIST],
+	[Rect2i(16, 29, 29, 1), LevelData.Tile.SPEED_MIST],
+]
+
+
+static func create_large() -> LevelData:
+	var level := LevelData.new(LARGE_WIDTH, LARGE_HEIGHT)
+	level.extra_large = true
+	for x in LARGE_WIDTH:
+		for y in LARGE_HEIGHT:
+			if x == 0 or y == 0 or x == LARGE_WIDTH - 1 or y == LARGE_HEIGHT - 1:
+				level.set_tile(Vector2i(x, y), LevelData.Tile.HARD_BLOCK)
+	for area: Array in LARGE_AREAS:
+		var corner: Vector2i = area[0]
+		var rows: Array = area[1]
+		for y in rows.size():
+			for x in (rows[y] as String).length():
+				var tile: int = SYMBOLS[rows[y][x]]
+				if tile != LevelData.Tile.EMPTY:
+					level.set_tile(corner + Vector2i(x, y), tile)
+	for entry in LARGE_LAYERS:
+		var rect: Rect2i = entry[0]
+		for x in range(rect.position.x, rect.end.x):
+			for y in range(rect.position.y, rect.end.y):
+				level.set_tile(Vector2i(x, y), entry[1])
+	for pad in LARGE_NETWORK:
+		level.set_tile(pad, LevelData.Tile.TELEPORTER, NETWORK_CONFIG)
+	level.set_tile(LARGE_START, LevelData.Tile.SPAWN_1)
+	for i in LARGE_DUMMIES.size():
+		level.set_tile(LARGE_DUMMIES[i], LevelData.Tile.SPAWN_2 + i)
+	return level
+
+
+## One of every pickup in the hall (see LARGE_ROWS), every other tile,
+## centered on the start.
+static func spawn_large_powerups(arena: Arena) -> void:
+	for kind: String in LARGE_ROWS:
+		var types: Array[Powerup.Type] = { "items": ALL_ITEMS, "blessings": ALL_BLESSINGS,
+			"powerups": ALL_POWERUPS, "curses": ALL_CURSES }[kind]
+		var first := LARGE_START.x - types.size() + 1
+		for i in types.size():
+			arena.spawn_powerup(Vector2i(first + i * 2, LARGE_ROWS[kind]), types[i])

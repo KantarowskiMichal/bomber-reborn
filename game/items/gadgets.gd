@@ -259,8 +259,9 @@ func _throw_curse(data: Dictionary) -> void:
 ## Host: after GameSettings.item_orbital_delay (the area marked meanwhile),
 ## item_orbital_missiles missiles rain down round `cell` - each one's
 ## crosshair shows item_orbital_warning first, item_orbital_stagger apart.
-func orbital(cell: Vector2i) -> void:
-	var data := { "cell": cell, "radius": GameSettings.item_orbital_radius, "delay": GameSettings.item_orbital_delay }
+func orbital(cell: Vector2i, by_id := 0) -> void:
+	var data := { "cell": cell, "radius": GameSettings.item_orbital_radius, "delay": GameSettings.item_orbital_delay,
+		"by": by_id, "lasts": orbital_duration() }
 	_show_orbital(data)
 	arena.report("orbital", data)
 	get_tree().create_timer(maxf(GameSettings.item_orbital_delay, 0.001), false).timeout.connect(func() -> void:
@@ -285,7 +286,33 @@ func _orbital_spots(cell: Vector2i) -> Array[Vector2i]:
 	return spots
 
 
+## How long an orbital strike takes, from the call to its last missile's
+## fire dying down (s).
+static func orbital_duration() -> float:
+	return GameSettings.item_orbital_delay + GameSettings.item_orbital_warning \
+		+ maxi(GameSettings.item_orbital_missiles - 1, 0) * GameSettings.item_orbital_stagger \
+		+ GameSettings.explosion_duration
+
+
+## Orbital strikes on their way or raining down (on every machine): who
+## called each one (Player.player_id), where (arena px) and until when
+## (Time.get_ticks_msec()) - the camera watches its player's (see Game).
+var strikes: Array[Dictionary] = []
+
+
+## Where the strike `player_id` called is, while it's on (INF: none).
+func strike_by(player_id: int) -> Vector2:
+	var now := Time.get_ticks_msec()
+	strikes = strikes.filter(func(strike: Dictionary) -> bool: return strike["until"] > now)
+	for strike in strikes:
+		if strike["by"] == player_id:
+			return strike["at"]
+	return Vector2.INF
+
+
 func _show_orbital(data: Dictionary) -> void:
+	strikes.append({ "by": int(data.get("by", 0)), "at": Grid.grid_to_world(data["cell"]),
+		"until": Time.get_ticks_msec() + int(float(data.get("lasts", orbital_duration())) * 1000.0) })
 	var marker := OrbitalMarker.new()
 	marker.setup(Grid.grid_to_world(data["cell"]), data["radius"] * Grid.TILE_SIZE, data["delay"])
 	add_child(marker)

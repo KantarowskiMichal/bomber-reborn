@@ -31,7 +31,8 @@ extends Node2D
 ##
 ## Which level is played:
 ##   round_data         -> the level the host sent (online, on a client)
-##   test_mode          -> the Test Arena sandbox (TestLevel)
+##   test_mode          -> the Test Arena sandbox (TestLevel) - or with
+##                         large_test, the extra large one, played solo
 ##   MatchState.active  -> the match's current level
 ##   otherwise          -> GameSettings.custom_level_path ("" = random arena)
 
@@ -45,6 +46,11 @@ const PlayerScene := preload("res://game/player/player.tscn")
 
 ## Play the Test Arena sandbox instead of a real level (set in test_game.tscn).
 @export var test_mode := false
+## With test_mode: the extra large Test Arena (TestLevel.create_large),
+## played solo - the first player in the Lobby, with dummies that stand
+## still in the corners (to blow up, and for the radar to point to). Set in
+## test_game_large.tscn.
+@export var large_test := false
 
 var players: Array[Player] = []
 ## The network session the game runs in (Net unless a test gives its own).
@@ -116,13 +122,24 @@ func _ready() -> void:
 	_arena.build(_level)
 	_arena.shake_requested.connect(_shake_screen)
 	if test_mode:
-		TestLevel.spawn_powerups(_arena)
+		if large_test:
+			TestLevel.spawn_large_powerups(_arena)
+		else:
+			TestLevel.spawn_powerups(_arena)
 
-	var spawn_cells := shuffled_spawns(_arena.get_spawn_cells(party.size()), round_seed)
+	var spawn_cells := _arena.get_spawn_cells(party.size())
+	if not large_test:  # (solo: the player starts in the pickup hall)
+		spawn_cells = shuffled_spawns(spawn_cells, round_seed)
 	for i in party.size():
 		_spawn_player(i, party[i], spawn_cells[i])
 
 	_fit_camera()
+
+	var radar := RadarHud.new()
+	radar.name = "RadarHud"
+	radar.players = players
+	radar.top_of_room = _hud_top
+	add_child(radar)
 
 	_player_panels.setup(players, Vector2i(_arena.width, _arena.height), MatchState.active)
 	_score_hud.visible = MatchState.active
@@ -177,6 +194,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_elapsed += delta
 	_update_shake(delta)
+	if follows_players():
+		_follow(delta)
 	if _sudden_death_hud:
 		_sudden_death_hud.show_time(_sudden_death.time_left)
 
@@ -220,7 +239,28 @@ func is_client() -> bool:
 func _party() -> Array:
 	if is_client():
 		return round_data["party"]
+	if test_mode and large_test:
+		return large_test_party()
 	return session.party if session.is_online() else Lobby.players
+
+
+## The large Test Arena's players: the first in the Lobby, and a dummy for
+## each corner - each "on a machine of its own" that sends nothing, so they
+## stand still and the camera still follows the player (see follows_players).
+static func large_test_party() -> Array:
+	var party: Array = [Lobby.players[0]]
+	var model := 0
+	for i in TestLevel.LARGE_DUMMIES.size():
+		while model == Lobby.players[0]["model"]:
+			model += 1
+		party.append({ "peer": DUMMY_PEER + i, "device": Lobby.NO_DEVICE, "model": model % PlayerModels.count(),
+			"name": "Dummy %d" % (i + 1) })
+		model += 1
+	return party
+
+
+## The large Test Arena's dummies' machines (none of them real).
+const DUMMY_PEER := 1000
 
 
 ## What a client needs to show this round: the level itself (custom levels
@@ -376,7 +416,7 @@ func _exit_tree() -> void:
 
 func _create_level() -> LevelData:
 	if test_mode:
-		return TestLevel.create()
+		return TestLevel.create_large() if large_test else TestLevel.create()
 
 	var path := MatchState.current_level_path() if MatchState.active else GameSettings.custom_level_path
 	if path != "":
@@ -447,11 +487,114 @@ func _update_shake(delta: float) -> void:
 	_camera.offset = Vector2(sin(t * 83.0), cos(t * 67.0)) * _shake
 
 
+## Extra large levels (LevelData.extra_large): the camera follows this
+## machine's player instead of showing the whole level - when every player
+## has a machine of their own (else it's fitted like any level).
+func follows_players() -> bool:
+	if not _level or not _level.extra_large:
+		return false
+	var peers := {}
+	for player in players:
+		if peers.has(player.peer):
+			return false
+		peers[player.peer] = true
+	return true
+
+
+## Following: the player the camera is on - this machine's own, or once
+## they're out, a survivor (the next one when that one's out too).
+var _followed: Player = null
+## Following: the camera glides over to a new player instead of jumping.
+var _gliding := false
+## How quickly the glide catches up (1/s).
+const GLIDE_RATE := 6.0
+
+
+## Following: what the camera is on - the player, or what they aim (see
+## _follow_point) - so it glides over when that changes.
+var _following_what := ""
+
+
+## Following: puts the camera on the followed player - or on what they're
+## aiming (see _follow_point) - see camera_center.
+func _follow(delta: float) -> void:
+	var target := _follow_target()
+	if target != _followed:
+		_gliding = _followed != null  # (the first one: straight there)
+		_followed = target
+	if _followed == null:
+		return
+	var point := _follow_point(_followed)
+	if point[0] != _following_what:
+		_gliding = _gliding or _following_what != ""
+		_following_what = point[0]
+	var view_size := get_viewport_rect().size
+	var center := camera_center(point[1], _arena.get_pixel_size(), view_size,
+		_camera.zoom.x, _hud_top())
+	if _gliding:
+		var glided := _camera.position.lerp(center, 1.0 - exp(-GLIDE_RATE * delta))
+		_gliding = glided.distance_to(center) > 2.0
+		if _gliding:
+			center = glided
+	_camera.position = center
+
+
+## What the camera follows of `player`: [what, where (arena px)] - the
+## crosshair while they aim an item, its beam while their laser burns, the
+## orbital strike they called while it rains down, else the player.
+func _follow_point(player: Player) -> Array:
+	var items := player.items
+	if items.is_lasering():
+		return ["laser", items.laser_pos]
+	if items.is_aiming():
+		return ["aim", items.aim]
+	var strike := _arena.gadgets.strike_by(player.get_player_id()) if _arena.gadgets else Vector2.INF
+	if strike != Vector2.INF:
+		return ["strike", strike]
+	return ["player", player.position]
+
+
+## This machine's player while they're in; then the one followed already,
+## while they're in; then the first player still in (null: nobody).
+func _follow_target() -> Player:
+	for player in players:
+		if is_instance_valid(player) and player.is_local() and player.is_alive:
+			return player
+	if is_instance_valid(_followed) and _followed.is_alive:
+		return _followed
+	for player in players:
+		if is_instance_valid(player) and player.is_alive:
+			return player
+	return null
+
+
+## Where the camera goes (arena px) to show `at` in the middle of the room
+## below the HUD at the top (`top`, screen px) - but never past the level's
+## edges: at an edge it stops, and if the level is narrower (or shorter)
+## than the screen, it's centered that way.
+static func camera_center(at: Vector2, arena_size: Vector2, view_size: Vector2, zoom: float,
+		top: float) -> Vector2:
+	var half := view_size / (2.0 * zoom)
+	var x := clampf(at.x, half.x, arena_size.x - half.x) if arena_size.x >= view_size.x / zoom \
+		else arena_size.x * 0.5
+	var lowest := half.y - top / zoom  # (the level's top edge right under the HUD)
+	var highest := arena_size.y - half.y
+	var y := clampf(at.y - top / (2.0 * zoom), lowest, highest) if lowest <= highest \
+		else arena_size.y * 0.5 - top / (2.0 * zoom)
+	return Vector2(x, y)
+
+
 ## Centers the camera on the arena and zooms out if the level is bigger than
 ## the screen (never zooms in) - keeping it clear of the HUD at the top (the
 ## score bar): if it would reach up under it, it's fitted into the room below
-## and moved down just enough.
+## and moved down just enough. Extra large levels aren't fitted: the camera
+## follows a player, at full size (see follows_players).
 func _fit_camera() -> void:
+	if follows_players():
+		_camera.zoom = Vector2.ONE
+		_gliding = false
+		_follow(0.0)
+		return
 	var arena_size := _arena.get_pixel_size()
 	var view_size := get_viewport_rect().size
 	var top := _hud_top()

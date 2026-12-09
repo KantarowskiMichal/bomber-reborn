@@ -127,6 +127,37 @@ func test_test_arena_has_all_powerups() -> void:
 		+ TestLevel.ALL_BLESSINGS.size() + TestLevel.ALL_ITEMS.size()) * 2)
 
 
+func test_the_large_test_arena_is_solo_and_follows_the_player() -> void:
+	var game := _start(preload("res://game/test_game_large.tscn"))
+	var arena: Arena = game.get_node("Arena")
+	assert_eq(arena.width, TestLevel.LARGE_WIDTH)
+	assert_eq(game.players.size(), 1 + TestLevel.LARGE_DUMMIES.size(), "the player and the dummies")
+	assert_eq(game.players[0].grid_pos, TestLevel.LARGE_START, "in the pickup hall")
+	assert_true(game.players[0].is_local())
+	for dummy in game.players.slice(1):
+		assert_false(dummy.is_local(), "dummies aren't played")
+		assert_has(TestLevel.LARGE_DUMMIES, dummy.grid_pos)
+	assert_true(game.follows_players(), "the camera follows")
+	assert_eq(arena.powerups.size(), TestLevel.ALL_POWERUPS.size() + TestLevel.ALL_CURSES.size()
+		+ TestLevel.ALL_BLESSINGS.size() + TestLevel.ALL_ITEMS.size(), "one of every pickup")
+	assert_true(Powerup.on_extra_large_level)
+
+
+func test_the_large_test_arena_has_every_tile() -> void:
+	var level := TestLevel.create_large()
+	assert_true(level.extra_large)
+	var found := {}
+	for layer in LevelData.Layer.size():
+		for x in level.width:
+			for y in level.height:
+				found[level.get_tile(Vector2i(x, y), layer)] = true
+	for tile: int in LevelData.Tile.values():
+		if tile in [LevelData.Tile.TELEPORTER_2, LevelData.Tile.TELEPORTER_3, LevelData.Tile.TELEPORTER_4,
+				LevelData.Tile.POWERUP] or LevelData.is_spawn(tile) and tile > LevelData.Tile.SPAWN_5:
+			continue  # (old pads are read as TELEPORTER; pickups are placed by the game)
+		assert_true(found.has(tile), LevelData.Tile.keys()[LevelData.Tile.values().find(tile)])
+
+
 func test_bomb_lost_in_hole_still_returns_its_slot() -> void:
 	GameSettings.bomb_reload_time = 0.3
 	var game := _start()

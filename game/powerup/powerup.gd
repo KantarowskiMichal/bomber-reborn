@@ -75,6 +75,8 @@ enum Type {
 	CURSE_SLOW_RELOAD,
 	CURSE_LEAKY,
 	CURSE_PARANOIA,
+	# More plain power-ups - last, so saved levels keep their numbers.
+	RADAR,        ## Shows where the players off the screen are
 }
 
 const LOG_TAG := "Powerup"
@@ -112,6 +114,7 @@ const INFO := {
 	Type.FIRE_RANGE: { "color": Color(1.0, 0.3, 0.2), "icon": preload("res://game/powerup/icons/fire_range.svg"), "name": "Fire Range" },
 	Type.SPEED: { "color": Color(0.2, 0.9, 0.9), "icon": preload("res://game/powerup/icons/speed.svg"), "name": "Speed" },
 	Type.THROW: { "color": Color(0.9, 0.2, 0.9), "icon": preload("res://game/powerup/icons/throw.svg"), "name": "Throw" },
+	Type.RADAR: { "color": Color(0.25, 0.8, 0.35), "icon": preload("res://game/powerup/icons/radar.svg"), "name": "Radar" },
 	Type.CURSE_SPEED: { "color": Color(0.8, 0.0, 0.0), "icon": preload("res://game/powerup/icons/curse_speed.svg"), "name": "Curse: Speed" },
 	Type.CURSE_INVERT: { "color": Color(0.5, 0.0, 0.5), "icon": preload("res://game/powerup/icons/curse_invert.svg"), "name": "Curse: Invert" },
 	Type.CURSE_BOMBS: { "color": Color(0.4, 0.4, 0.4), "icon": preload("res://game/powerup/icons/curse_bombs.svg"), "name": "Curse: Bombs" },
@@ -322,12 +325,21 @@ static func roll_drop(roll: float) -> Type:
 		item_weights(), curse_weights(), power_weights())
 
 
-## The plain power-ups with their chances (GameSettings.powerup_<name>_weight).
+## The level being played is extra large (LevelData.extra_large - set by
+## the Arena): the radar may drop (see GameSettings.radar_only_extra_large).
+static var on_extra_large_level := false
+
+
+## The plain power-ups with their chances (GameSettings.powerup_<name>_weight)
+## - the radar none if it only drops on extra large levels and this isn't one.
 static func power_weights() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for type: Type in [Type.EXTRA_BOMB, Type.FIRE_RANGE, Type.SPEED, Type.KICK, Type.THROW]:
+	for type: Type in [Type.EXTRA_BOMB, Type.FIRE_RANGE, Type.SPEED, Type.KICK, Type.THROW, Type.RADAR]:
 		var setting := "powerup_%s_weight" % (Type.keys()[type] as String).to_lower()
-		result.append({ "type": type, "weight": float(GameSettings.get(setting)) })
+		var weight := float(GameSettings.get(setting))
+		if type == Type.RADAR and GameSettings.radar_only_extra_large and not on_extra_large_level:
+			weight = 0.0
+		result.append({ "type": type, "weight": weight })
 	return result
 
 
@@ -649,6 +661,8 @@ func apply_effect(player: Player) -> void:
 				player.speed_bonus += GameSettings.speed_powerup_bonus
 		Type.THROW:
 			player.has_throw = true
+		Type.RADAR:
+			player.has_radar = true
 		_:
 			if is_curse(type):
 				player.apply_curse(_CURSES[type])

@@ -222,7 +222,8 @@ func test_presets_are_valid() -> void:
 		assert_not_null(level, preset["name"])
 		if level == null:
 			continue
-		assert_true(level.width >= 9 and level.width <= 25 and level.height >= 9 and level.height <= 25,
+		var most := 60 if level.extra_large else 25  # (extra large: the camera follows)
+		assert_true(level.width >= 9 and level.width <= most and level.height >= 9 and level.height <= most,
 			"%s is a sensible size" % preset["name"])
 		var spawns := level.get_spawn_points()
 		assert_true(spawns.has(0) and spawns.has(1), "%s has spawns for both players" % preset["name"])

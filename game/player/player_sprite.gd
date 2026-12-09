@@ -387,6 +387,8 @@ func _redraw() -> void:
 	queue_redraw()
 	if _body:
 		_body.queue_redraw()
+	if _front:
+		_front.queue_redraw()  # (max fire's flames in front: gone with the blessing)
 
 
 ## Drop shadow on the ground (drawn by this node, so it doesn't bob):

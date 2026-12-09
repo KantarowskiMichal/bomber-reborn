@@ -465,6 +465,75 @@ LEVELS["Miasma"] = ("miasma", mirror([
 ]))
 
 
+# --- Extra large: far bigger than the screen ---------------------------------------
+# The camera follows each player (LevelData.extra_large) - so these are only
+# played when every player has a machine of their own. Drawn by field():
+# too big to draw by hand.
+
+EXTRA_LARGE = set()
+
+
+def field(w, h, crate_at, special=lambda x, y: None, spawns="PQR"):
+    """A quarter (w x h, middle row and column included) of the classic
+    grid: an outer wall, a pillar on every even x and y, crates where
+    crate_at(x, y) says - but none near a spawn, so each has room to start.
+    special(x, y) can put anything else in a cell (None: the grid's own).
+    The spawns go in the corner (P), the middle of the top (Q) and of the
+    left (R)."""
+    places = {"P": (1, 1), "Q": (w - 1, 1), "R": (1, h - 1)}
+    starts = [places[s] for s in spawns]
+    rows = []
+    for y in range(h):
+        row = ""
+        for x in range(w):
+            other = special(x, y)
+            if x == 0 or y == 0:
+                c = "#"
+            elif (x, y) in starts:
+                c = spawns[starts.index((x, y))]
+            elif other is not None:
+                c = other
+            elif x % 2 == 0 and y % 2 == 0:
+                c = "#"
+            elif any(abs(x - sx) + abs(y - sy) <= 2 for sx, sy in starts):
+                c = "."
+            else:
+                c = "s" if crate_at(x, y) else "."
+            row += c
+        rows.append(row)
+    return rows
+
+
+# The classic grid, stretched far past the screen: hunt each other down.
+EXTRA_LARGE.add("expanse")
+LEVELS["Expanse"] = ("expanse", mirror(field(21, 16, lambda x, y: (x * 7 + y * 13) % 10 < 7)))
+
+
+def _frontier(x, y):
+    # A lake round an island in the middle (bridges across it on the middle
+    # lines), an icy field in each quarter, and a teleporter pad in each
+    # quarter - all four go to each other.
+    cx, cy = 22, 16
+    ring = max(abs(x - cx), abs(y - cy) * 1.25)
+    if (x == cx or y == cy) and 5 <= ring < 8:
+        return "."  # a bridge, and a way onto it
+    if 5 <= ring < 7:
+        return "o"
+    if ring < 5:
+        return "#" if (x, y) in ((cx - 2, cy - 2),) else None
+    if 12 <= x <= 16 and 4 <= y <= 8:
+        return "i"
+    if (x, y) == (8, 9):
+        return "A"
+    return None
+
+
+# Wide open country: a lake round an island in the middle, icy fields, and
+# pads that take you to the other side.
+EXTRA_LARGE.add("frontier")
+LEVELS["Frontier"] = ("frontier", mirror(field(23, 17, lambda x, y: (x * 5 + y * 11) % 9 < 5, _frontier)))
+
+
 # =============================================================================
 # CHECKS
 # =============================================================================
@@ -622,7 +691,10 @@ def write_json(path, data):
     lines.append('\t"config": [')
     for j, entry in enumerate(entries):
         lines.append("\t\t" + json.dumps(entry) + ("," if j < len(entries) - 1 else ""))
-    lines += ["\t]", "}", ""]
+    lines.append("\t]," if data.get("extra_large") else "\t]")
+    if data.get("extra_large"):
+        lines.append('\t"extra_large": true')
+    lines += ["}", ""]
     with open(path, "w") as f:
         f.write("\n".join(lines))
 
@@ -630,7 +702,10 @@ def write_json(path, data):
 def main():
     if "--check" not in sys.argv:
         for name, (file_name, *drawings) in LEVELS.items():
-            write_json(os.path.join(LEVEL_DIR, file_name + ".json"), to_json(*drawings))
+            data = to_json(*drawings)
+            if file_name in EXTRA_LARGE:
+                data["extra_large"] = True
+            write_json(os.path.join(LEVEL_DIR, file_name + ".json"), data)
             print("wrote %-15s %dx%d" % (name, len(drawings[0][0]), len(drawings[0])))
     failed = False
     for file_name in sorted(os.listdir(LEVEL_DIR)):
