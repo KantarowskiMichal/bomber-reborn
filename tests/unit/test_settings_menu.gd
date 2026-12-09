@@ -345,3 +345,119 @@ func test_mouse_wheel_elsewhere_still_scrolls_the_list() -> void:
 	get_viewport().push_input(wheel, true)
 	await get_tree().process_frame
 	assert_true(screen._scroll.scroll_vertical > 0, "scrolled down")
+
+
+# --- Pickups: linked percentages, typed values, subsections ----------------------------
+
+func _open_pickups() -> Control:
+	var screen := _open(SettingsCatalog.MATCH)
+	var tabs := SettingsCatalog.tabs(SettingsCatalog.MATCH)
+	for i in tabs.size():
+		if tabs[i]["tab"] == "Pickups":
+			screen.show_tab(i)
+	return screen
+
+
+func _type(screen: Control, key: String, text: String) -> void:
+	var field: LineEdit = screen._numbers[key][2]
+	field.text = text
+	field.text_submitted.emit(text)
+
+
+func test_every_linked_group_adds_up_to_100_by_default() -> void:
+	var groups := SettingsCatalog.linked_groups(SettingsCatalog.MATCH)
+	for group: String in ["kinds", "powerups", "curses", "blessings", "items"]:
+		assert_true(groups.has(group), group)
+	for group: String in groups:
+		var total := 0
+		for key: String in groups[group]:
+			total += int(GameSettings.DEFAULTS[key])
+		assert_eq(total, 100, group)
+
+
+func test_moving_a_linked_slider_rebalances_the_rest() -> void:
+	var screen := _open_pickups()
+	var slider: HSlider = screen.get_option("curse_drop_chance")
+	slider.value = 45
+	assert_eq(GameSettings.curse_drop_chance, 45)
+	assert_eq(screen.linked_total("kinds"), 100)
+	assert_true(GameSettings.powerup_share < 55, "the others gave way")
+	assert_eq(GameSettings.blessing_drop_chance, GameSettings.item_drop_chance, "in proportion")
+	assert_eq((screen._numbers["powerup_share"][2] as LineEdit).text, str(GameSettings.powerup_share), "shown")
+
+
+func test_typing_a_linked_value_leaves_the_rest() -> void:
+	var screen := _open_pickups()
+	_type(screen, "curse_drop_chance", "30")
+	assert_eq(GameSettings.curse_drop_chance, 30)
+	assert_eq(GameSettings.powerup_share, 55, "not recalculated")
+	assert_eq(screen.unbalanced_groups(), ["kinds"] as Array[String])
+	assert_true((screen._linked_totals["kinds"] as Label).text.contains("105%"), (screen._linked_totals["kinds"] as Label).text)
+
+
+func test_going_back_unbalanced_asks_and_can_put_them_back() -> void:
+	var screen := _open_pickups()
+	_type(screen, "curse_drop_chance", "30")
+	screen._on_back_pressed()
+	var dialog: ConfirmationDialog = screen.get_node_or_null("UnbalancedDialog")
+	assert_not_null(dialog, "asks")
+	assert_true(dialog.dialog_text.contains("105%"), dialog.dialog_text)
+	dialog.confirmed.emit()  # "Fix them": stays
+	assert_eq(GameSettings.curse_drop_chance, 30, "still there to fix")
+	screen.put_back(screen.unbalanced_groups())
+	assert_eq(GameSettings.curse_drop_chance, 25, "as it was")
+	assert_true(screen.unbalanced_groups().is_empty())
+
+
+func test_typed_values_are_kept_in_range_and_bad_ones_ignored() -> void:
+	var screen := _open_pickups()
+	_type(screen, "curse_speed_duration", "500")
+	assert_eq(GameSettings.curse_speed_duration, 30.0, "the slider's most")
+	_type(screen, "curse_speed_duration", "12.5")
+	assert_eq(GameSettings.curse_speed_duration, 12.5, "finer than the slider's steps")
+	_type(screen, "curse_speed_duration", "lots")
+	assert_eq(GameSettings.curse_speed_duration, 12.5, "not a number: unchanged")
+	assert_eq((screen._numbers["curse_speed_duration"][2] as LineEdit).text, "12.5")
+
+
+func test_the_crate_chance_is_shown_and_typed_as_a_percentage() -> void:
+	var screen := _open_pickups()
+	assert_eq((screen._numbers["powerup_drop_chance"][2] as LineEdit).text, "30")
+	_type(screen, "powerup_drop_chance", "45%")
+	assert_almost_eq(GameSettings.powerup_drop_chance, 0.45, 0.0001)
+	assert_eq(SettingsCatalog.describe("powerup_drop_chance", 0.45), "Crates that drop something (%): 45.0%")
+
+
+func test_headings_with_nothing_shown_under_them_are_left_out() -> void:
+	var tab := { "tab": "T", "sections": [{ "title": "S", "items": [
+		{ "heading": "Shown" }, { "key": "kick_distance", "label": "a" },
+		{ "heading": "Hidden" }, { "key": "bomb_move_delay", "label": "b", "advanced": true },
+	]}]}
+	var headings := func(advanced: bool) -> Array:
+		var result := []
+		for section: Dictionary in SettingsCatalog.visible_sections(tab, advanced):
+			for item: Dictionary in section["items"]:
+				if SettingsCatalog.is_heading(item):
+					result.append(item["heading"])
+		return result
+	assert_eq(headings.call(false), ["Shown"], "only an advanced setting under it: left out")
+	assert_eq(headings.call(true), ["Shown", "Hidden"])
+	assert_eq(SettingsCatalog.describe("curse_blind_duration", 8.0), "Blind - Lasts (s): 8.0")
+
+
+func test_old_weights_are_scaled_to_100_when_loaded() -> void:
+	var path := "user://test_old_shares.cfg"
+	var cfg := ConfigFile.new()
+	for entry: Dictionary in Powerup.blessing_weights():
+		cfg.set_value(GameSettings.SECTION, Powerup.blessing_setting(entry["type"], "weight"), 10)
+	cfg.set_value(GameSettings.SECTION, "curse_drop_chance", 30)
+	cfg.save(path)
+	GameSettings.load_settings(path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var total := 0
+	for entry: Dictionary in Powerup.blessing_weights():
+		total += int(entry["weight"])
+	assert_eq(total, 100, "12 blessings, equal")
+	assert_eq(GameSettings.powerup_share, 50, "what the others left")
+	assert_eq(GameSettings.to_percentages([1, 1, 1]), [34, 33, 33] as Array[int])
+	assert_eq(GameSettings.to_percentages([0, 0], 10), [5, 5] as Array[int])

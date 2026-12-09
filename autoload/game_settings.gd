@@ -68,10 +68,16 @@ enum MineLook {
 
 ## A player dies (death_drops): the power-ups they picked up...
 enum DeathDrops {
-	NONE,       ## ...go with them.
-	NEARBY,     ## ...fly off (a share, death_drop_percent) onto tiles around where they died.
-	SCATTERED,  ## ...fly off (a share) onto tiles all over the arena.
+	NONE,     ## ...disappear with them.
+	SCATTER,  ## ...fly off (a share, death_drop_percent) onto tiles within
+	          ## death_drop_radius of where they died (0: anywhere).
 }
+
+## A pickup every player starts each round with (start_curse,
+## start_blessing, start_item): none, a random one (by the crates' chances),
+## or - any other value - that Powerup.Type.
+const START_NONE := -1
+const START_RANDOM := -2
 
 ## Where the player HUDs are shown.
 enum HudPosition {
@@ -105,17 +111,17 @@ const DEFAULTS := {
 	"curse_slow_reload_duration": 10.0,
 	"curse_leaky_duration": 10.0,
 	"curse_paranoia_duration": 12.0,
-	"curse_speed_weight": 10,
-	"curse_invert_weight": 8,
-	"curse_bombs_weight": 7,
-	"curse_blind_weight": 6,
-	"curse_emp_weight": 6,
-	"curse_sluggish_weight": 6,
-	"curse_slippery_weight": 5,
-	"curse_autorun_weight": 5,
-	"curse_slow_reload_weight": 5,
-	"curse_leaky_weight": 5,
-	"curse_paranoia_weight": 5,
+	"curse_speed_weight": 15,
+	"curse_invert_weight": 12,
+	"curse_bombs_weight": 10,
+	"curse_blind_weight": 9,
+	"curse_emp_weight": 9,
+	"curse_sluggish_weight": 9,
+	"curse_slippery_weight": 8,
+	"curse_autorun_weight": 7,
+	"curse_slow_reload_weight": 7,
+	"curse_leaky_weight": 7,
+	"curse_paranoia_weight": 7,
 	"curse_sluggish_speed": 1.5,
 	"curse_slippery_grip": 0.6,
 	"curse_slow_reload_factor": 3.0,
@@ -129,24 +135,57 @@ const DEFAULTS := {
 	"curse_when_blasted": CurseWhenBlasted.DESTROY,
 	"death_drops": DeathDrops.NONE,
 	"death_drop_percent": 50,
+	"death_drop_radius": 2.5,
+	# Pickups lying on the floor (see Powerup): how long each kind lies
+	# there before it vanishes (0 = it stays), how long fire can't burn a
+	# new one, what fire does to a plain power-up
+	"powerup_lifetime": 0.0,
+	"curse_lifetime": 0.0,
+	"blessing_lifetime": 0.0,
+	"item_lifetime": 0.0,
+	"powerup_immunity_time": 0.6,
+	"powerup_when_blasted": CurseWhenBlasted.DESTROY,
+	# Crates: the most pickups one holds, and the chance of each one more
+	"crate_max_pickups": 1,
+	"crate_extra_pickup_chance": 25,
+	# Plain power-ups: the most anyone can have (0 = no limit); kick, throw
+	"max_bombs_cap": 0,
+	"bomb_range_cap": 0,
+	"speed_powerups_cap": 0,
+	"kick_distance": 0,
+	"kick_through_players": false,
+	"throw_wraps": false,
+	# Curses: what shows on whose screen, and their own tuning
+	"curse_visions_everyone": false,
+	"curse_paranoia_reach": 3,
+	"curse_paranoia_fire": 3,
+	"curse_blind_softness": 1.0,
+	"curse_blind_fade": 3.0,
+	"curse_leaky_radius": 2.5,
+	"curse_emp_blessings_items": false,
+	# Every player starts each round with (START_NONE, START_RANDOM or a
+	# Powerup.Type)
+	"start_curse": START_NONE,
+	"start_blessing": START_NONE,
+	"start_item": START_NONE,
 	# Blessings (see Player.BlessingType): how long, the rules, which can drop
 	"blessed_ignore_curses": false,
 	"cursed_ignore_blessings": false,
 	"impervious_touch": ImperviousTouch.LEAVE,
 	"blessing_when_blessed": CurseWhenCursed.IGNORE,
 	"blessing_when_blasted": CurseWhenBlasted.DESTROY,
-	"blessing_chomp_weight": 10,
-	"blessing_ghost_weight": 10,
-	"blessing_max_fire_weight": 10,
-	"blessing_frenzy_weight": 10,
-	"blessing_pierce_weight": 10,
-	"blessing_lucky_weight": 10,
-	"blessing_juggernaut_weight": 10,
-	"blessing_time_stop_weight": 10,
-	"blessing_blink_weight": 10,
-	"blessing_magnet_weight": 10,
-	"blessing_sapper_weight": 10,
-	"blessing_superbomb_weight": 10,
+	"blessing_chomp_weight": 9,
+	"blessing_ghost_weight": 9,
+	"blessing_max_fire_weight": 9,
+	"blessing_frenzy_weight": 9,
+	"blessing_pierce_weight": 8,
+	"blessing_lucky_weight": 8,
+	"blessing_juggernaut_weight": 8,
+	"blessing_time_stop_weight": 8,
+	"blessing_blink_weight": 8,
+	"blessing_magnet_weight": 8,
+	"blessing_sapper_weight": 8,
+	"blessing_superbomb_weight": 8,
 	"blessing_chomp_duration": 10.0,
 	"blessing_ghost_duration": 10.0,
 	"blessing_max_fire_duration": 10.0,
@@ -160,24 +199,46 @@ const DEFAULTS := {
 	"blessing_sapper_duration": 10.0,
 	"blessing_superbomb_duration": 10.0,
 	"blessing_magnet_radius": 3.0,
+	"blessing_warning_time": 2.0,
+	"blessings_spread": false,
+	"blessing_blink_charges": 0,
+	"blessing_max_fire_range": 0,
+	"blessing_frenzy_bombs": 0,
+	"blessing_ghost_pickups": false,
+	"blessing_chomp_bombs": false,
+	"blessing_chomp_eats_bombs": false,
+	"blessing_chomp_can_end": true,
+	"blessing_lucky_powerups": true,
+	"blessing_lucky_curses": false,
+	"blessing_lucky_blessings": false,
+	"blessing_lucky_items": false,
 	# Items (see Player.ItemType): the rules, how likely each, tuning
 	"item_when_holding": ItemWhenHolding.IGNORE,
 	"item_when_blasted": CurseWhenBlasted.DESTROY,
-	"item_mega_bomb_weight": 10,
-	"item_laser_weight": 10,
-	"item_orbital_weight": 10,
-	"item_panic_weight": 10,
-	"item_teleport_weight": 10,
-	"item_remote_bomb_weight": 10,
-	"item_mine_weight": 10,
-	"item_swap_weight": 10,
-	"item_shockwave_weight": 10,
-	"item_curse_grenade_weight": 10,
-	"item_decoy_weight": 10,
-	"item_portal_weight": 10,
-	"item_smoke_weight": 10,
-	"item_void_bomb_weight": 10,
+	"item_mega_bomb_weight": 8,
+	"item_laser_weight": 8,
+	"item_orbital_weight": 7,
+	"item_panic_weight": 7,
+	"item_teleport_weight": 7,
+	"item_remote_bomb_weight": 7,
+	"item_mine_weight": 7,
+	"item_swap_weight": 7,
+	"item_shockwave_weight": 7,
+	"item_curse_grenade_weight": 7,
+	"item_decoy_weight": 7,
+	"item_portal_weight": 7,
+	"item_smoke_weight": 7,
+	"item_void_bomb_weight": 7,
 	"item_aim_time": 5.0,
+	"item_aim_speed": 0.0,
+	"item_uses": 1,
+	"item_capacity": 1,
+	"item_drop_on_death": false,
+	"item_orbital_warning": 0.35,
+	"item_orbital_stagger": 0.12,
+	"item_decoy_straightness": 70,
+	"item_remote_bomb_fuse": 0.0,
+	"item_portals_carry_bombs": true,
 	"item_laser_time": 6.0,
 	"item_laser_warning": 0.4,
 	"item_mega_bomb_fuse": 3.0,
@@ -270,8 +331,15 @@ const DEFAULTS := {
 	"void_interval": 0.9,
 	"void_speedup": 3.0,
 	"void_escape_time": 1.0,
-	# Arena generation
+	# Arena generation: how many crates drop something, and what (the
+	# shares of power-ups, curses, blessings and items add up to 100)
 	"powerup_drop_chance": 0.3,
+	"powerup_share": 55,
+	"powerup_extra_bomb_weight": 27,
+	"powerup_fire_range_weight": 27,
+	"powerup_speed_weight": 20,
+	"powerup_kick_weight": 13,
+	"powerup_throw_weight": 13,
 	"curse_drop_chance": 25,
 	"blessing_drop_chance": 10,
 	"item_drop_chance": 10,
@@ -350,8 +418,9 @@ var curse_autorun_duration: float = DEFAULTS.curse_autorun_duration
 var curse_slow_reload_duration: float = DEFAULTS.curse_slow_reload_duration
 var curse_leaky_duration: float = DEFAULTS.curse_leaky_duration
 var curse_paranoia_duration: float = DEFAULTS.curse_paranoia_duration
-## How likely crates drop each curse, relative to each other (0 = never;
-## see Powerup.roll_drop) - a curse grenade picks by them too.
+## How likely crates drop each curse (percent of the curses - they add up
+## to 100; 0 = never; see Powerup.roll_drop) - a curse grenade picks by
+## them too.
 var curse_speed_weight: int = DEFAULTS.curse_speed_weight
 var curse_invert_weight: int = DEFAULTS.curse_invert_weight
 var curse_bombs_weight: int = DEFAULTS.curse_bombs_weight
@@ -390,9 +459,63 @@ var curse_when_cursed: CurseWhenCursed = DEFAULTS.curse_when_cursed
 ## What an explosion does to a curse lying on the floor (see Arena._on_powerup_blasted).
 var curse_when_blasted: CurseWhenBlasted = DEFAULTS.curse_when_blasted
 ## What happens to a dead player's power-ups (see Arena._drop_powerups_of).
+## (Older versions also had "all over the arena": now SCATTER with
+## death_drop_radius 0 - see _migrate_death_drops.)
 var death_drops: DeathDrops = DEFAULTS.death_drops
 ## The share of them (percent) that fly off, when they do.
 var death_drop_percent: int = DEFAULTS.death_drop_percent
+## ...landing within this many tiles of where they died (farther only if
+## there's no room closer; 0 = anywhere in the arena).
+var death_drop_radius: float = DEFAULTS.death_drop_radius
+## Seconds each kind of pickup lies on the floor before it vanishes (it
+## blinks first; 0 = it stays) - see Powerup.lifetime.
+var powerup_lifetime: float = DEFAULTS.powerup_lifetime
+var curse_lifetime: float = DEFAULTS.curse_lifetime
+var blessing_lifetime: float = DEFAULTS.blessing_lifetime
+var item_lifetime: float = DEFAULTS.item_lifetime
+## Seconds a pickup can't be burnt after it appears (or lands).
+var powerup_immunity_time: float = DEFAULTS.powerup_immunity_time
+## What an explosion does to a plain power-up lying on the floor.
+var powerup_when_blasted: CurseWhenBlasted = DEFAULTS.powerup_when_blasted
+## The most pickups a crate holds; past the first, each one more is there
+## with this chance (percent) - the extra ones fly out onto tiles nearby
+## (see Arena._on_soft_block_destroyed).
+var crate_max_pickups: int = DEFAULTS.crate_max_pickups
+var crate_extra_pickup_chance: int = DEFAULTS.crate_extra_pickup_chance
+## The most bombs, fire range and speed power-ups anyone can have (0 = no
+## limit); more of them are picked up for nothing.
+var max_bombs_cap: int = DEFAULTS.max_bombs_cap
+var bomb_range_cap: int = DEFAULTS.bomb_range_cap
+var speed_powerups_cap: int = DEFAULTS.speed_powerups_cap
+## Kicked bombs slide at most this many tiles (0 = until something stops
+## them), and slide on under players rather than stopping at them.
+var kick_distance: int = DEFAULTS.kick_distance
+var kick_through_players: bool = DEFAULTS.kick_through_players
+## Thrown bombs flying off the arena's edge come in from the other side
+## (over the outer wall) instead of coming down there.
+var throw_wraps: bool = DEFAULTS.throw_wraps
+## When every player has a screen of their own (each on their own machine):
+## blind and paranoia show on everyone's screen, not only the cursed
+## player's. Otherwise (screens shared) they always show on everyone's -
+## see CurseVisions.
+var curse_visions_everyone: bool = DEFAULTS.curse_visions_everyone
+## Paranoia: fake bombs appear up to this many tiles from the cursed
+## player, their fire reaching 1 to curse_paranoia_fire tiles.
+var curse_paranoia_reach: int = DEFAULTS.curse_paranoia_reach
+var curse_paranoia_fire: int = DEFAULTS.curse_paranoia_fire
+## Blind: how soft the edge of the light is (tiles), and how fast the
+## darkness comes and goes (per second).
+var curse_blind_softness: float = DEFAULTS.curse_blind_softness
+var curse_blind_fade: float = DEFAULTS.curse_blind_fade
+## Leaky pockets: power-ups land within this many tiles of the player.
+var curse_leaky_radius: float = DEFAULTS.curse_leaky_radius
+## EMP switches off blessings (but a ghost's) and items too.
+var curse_emp_blessings_items: bool = DEFAULTS.curse_emp_blessings_items
+## What every player starts each round with: START_NONE, START_RANDOM or a
+## Powerup.Type (see Game._give_starting_pickups).
+var start_curse: int = DEFAULTS.start_curse
+var start_blessing: int = DEFAULTS.start_blessing
+var start_item: int = DEFAULTS.start_item
 ## A blessed player can't be cursed (picking one up, or catching one), and
 ## a cursed one can't be blessed; what happens to the one they touch
 ## instead (see Arena._offer_powerup).
@@ -404,8 +527,9 @@ var impervious_touch: ImperviousTouch = DEFAULTS.impervious_touch
 var blessing_when_blessed: CurseWhenCursed = DEFAULTS.blessing_when_blessed
 ## What an explosion does to a blessing lying on the floor.
 var blessing_when_blasted: CurseWhenBlasted = DEFAULTS.blessing_when_blasted
-## How likely crates drop each blessing, relative to each other (0 = never;
-## see Powerup.roll_type) - and how long each lasts (s).
+## How likely crates drop each blessing (percent of the blessings - they
+## add up to 100; 0 = never; see Powerup.roll_type) - and how long each
+## lasts (s).
 var blessing_chomp_weight: int = DEFAULTS.blessing_chomp_weight
 var blessing_ghost_weight: int = DEFAULTS.blessing_ghost_weight
 var blessing_max_fire_weight: int = DEFAULTS.blessing_max_fire_weight
@@ -434,7 +558,8 @@ var blessing_superbomb_duration: float = DEFAULTS.blessing_superbomb_duration
 ## and fire hitting one on the floor.
 var item_when_holding: ItemWhenHolding = DEFAULTS.item_when_holding
 var item_when_blasted: CurseWhenBlasted = DEFAULTS.item_when_blasted
-## How likely crates drop each item, relative to each other (0 = never).
+## How likely crates drop each item (percent of the items - they add up to
+## 100; 0 = never).
 var item_mega_bomb_weight: int = DEFAULTS.item_mega_bomb_weight
 var item_laser_weight: int = DEFAULTS.item_laser_weight
 var item_orbital_weight: int = DEFAULTS.item_orbital_weight
@@ -452,6 +577,25 @@ var item_void_bomb_weight: int = DEFAULTS.item_void_bomb_weight
 ## Aiming (orbital strike, teleport): seconds before it goes off wherever
 ## the crosshair is.
 var item_aim_time: float = DEFAULTS.item_aim_time
+## Aiming: how fast the crosshair moves (tiles/s; 0 = at the player's speed).
+var item_aim_speed: float = DEFAULTS.item_aim_speed
+## Times an item can be used before it's gone, and how many a player can
+## hold (used one after another, oldest first - see ItemUser).
+var item_uses: int = DEFAULTS.item_uses
+var item_capacity: int = DEFAULTS.item_capacity
+## A player who dies drops the items they held: they fly off where they died.
+var item_drop_on_death: bool = DEFAULTS.item_drop_on_death
+## Orbital strike: how long each missile's crosshair shows (s), and the
+## time between missiles (s).
+var item_orbital_warning: float = DEFAULTS.item_orbital_warning
+var item_orbital_stagger: float = DEFAULTS.item_orbital_stagger
+## Decoy: how often it goes on straight where it could turn (percent).
+var item_decoy_straightness: int = DEFAULTS.item_decoy_straightness
+## Remote bomb: goes off by itself after this long too (s; 0 = only when
+## its player sets it off).
+var item_remote_bomb_fuse: float = DEFAULTS.item_remote_bomb_fuse
+## Portals send bombs through too, like the level's teleporter pads.
+var item_portals_carry_bombs: bool = DEFAULTS.item_portals_carry_bombs
 ## Laser: how long it burns (s), how fast its beam can go (tiles/s) and how
 ## quickly it picks up speed or turns (the lower, the more it drifts - a
 ## player on ice has 2.5).
@@ -460,13 +604,13 @@ var item_laser_speed: float = DEFAULTS.item_laser_speed
 var item_laser_grip: float = DEFAULTS.item_laser_grip
 ## Laser: the warning before its beam strikes (s) - a moment to run.
 var item_laser_warning: float = DEFAULTS.item_laser_warning
-## Mega bomb: its fuse (s).
+## Mega bomb: its fuse (s; 0 = the players' bombs' - bomb_fuse_time).
 var item_mega_bomb_fuse: float = DEFAULTS.item_mega_bomb_fuse
 ## Remote bomb: its fire range (0 = the player's own).
 var item_remote_bomb_range: int = DEFAULTS.item_remote_bomb_range
 ## Void bomb: how far round it the tiles fall away (1 = 3 x 3, 2 = 5 x 5...).
 var item_void_bomb_size: int = DEFAULTS.item_void_bomb_size
-## Decoy: how fast it wanders (tiles/s).
+## Decoy: how fast it wanders (tiles/s; 0 = as fast as its player is).
 var item_decoy_speed: float = DEFAULTS.item_decoy_speed
 ## Orbital strike: the wait before the missiles (s), how many, over how
 ## wide (tiles) and each one's fire range.
@@ -476,7 +620,7 @@ var item_orbital_radius: float = DEFAULTS.item_orbital_radius
 var item_orbital_range: int = DEFAULTS.item_orbital_range
 ## Panic button: seconds nothing can hurt them after the jump.
 var item_panic_grace: float = DEFAULTS.item_panic_grace
-## Land mine: its fire range; whether its owner sets it off too, once
+## Land mine: its fire range (0 = its owner's, when they placed it); whether its owner sets it off too, once
 ## they've stepped off it; how others' mines look on a shared screen.
 var item_mine_range: int = DEFAULTS.item_mine_range
 var item_mine_hurts_owner: bool = DEFAULTS.item_mine_hurts_owner
@@ -496,6 +640,30 @@ var item_smoke_radius: float = DEFAULTS.item_smoke_radius
 var item_smoke_time: float = DEFAULTS.item_smoke_time
 ## Magnet: power-ups within this many tiles fly to the player.
 var blessing_magnet_radius: float = DEFAULTS.blessing_magnet_radius
+## The last seconds of a blessing: the player flickers, faster and faster.
+var blessing_warning_time: float = DEFAULTS.blessing_warning_time
+## Blessings are catching, like curses: a blessed player passes theirs on
+## to anyone without one they touch (see Arena._spread_blessings).
+var blessings_spread: bool = DEFAULTS.blessings_spread
+## Blink: escapes before the blessing ends (0 = as many as it takes).
+var blessing_blink_charges: int = DEFAULTS.blessing_blink_charges
+## Max fire: this much more range (0 = across the whole arena).
+var blessing_max_fire_range: int = DEFAULTS.blessing_max_fire_range
+## Frenzy: this many more bombs (0 = no limit).
+var blessing_frenzy_bombs: int = DEFAULTS.blessing_frenzy_bombs
+## A ghost picks things up as they float over them.
+var blessing_ghost_pickups: bool = DEFAULTS.blessing_ghost_pickups
+## A chomper can place bombs; eats bombs they walk into; can end the
+## blessing early with the interact button.
+var blessing_chomp_bombs: bool = DEFAULTS.blessing_chomp_bombs
+var blessing_chomp_eats_bombs: bool = DEFAULTS.blessing_chomp_eats_bombs
+var blessing_chomp_can_end: bool = DEFAULTS.blessing_chomp_can_end
+## Lucky: what crates their fire breaks can drop (by the crates' own
+## chances, among these) - plain power-ups only, by default.
+var blessing_lucky_powerups: bool = DEFAULTS.blessing_lucky_powerups
+var blessing_lucky_curses: bool = DEFAULTS.blessing_lucky_curses
+var blessing_lucky_blessings: bool = DEFAULTS.blessing_lucky_blessings
+var blessing_lucky_items: bool = DEFAULTS.blessing_lucky_items
 ## Time stop: everyone else is this many percent slower.
 var blessing_time_stop_slowdown: int = DEFAULTS.blessing_time_stop_slowdown
 ## Base player speed in tiles per second (grid modes: steps per second).
@@ -545,15 +713,24 @@ var draw_window: float = DEFAULTS.draw_window
 ## Match: true = every player in a draw gets a point, false = nobody does.
 var draw_awards_points: bool = DEFAULTS.draw_awards_points
 
+## The chance (0-1) a crate leaves something behind when it breaks.
 var powerup_drop_chance: float = DEFAULTS.powerup_drop_chance
-## Of what crates drop, the share that's curses (percent) - the rest are
-## power-ups (see Powerup.roll_type).
+## Of what crates drop, the share (percent) that's plain power-ups - with
+## curse_drop_chance, blessing_drop_chance and item_drop_chance it adds up
+## to 100 (see Powerup.roll_drop).
+var powerup_share: int = DEFAULTS.powerup_share
+## How likely crates drop each plain power-up (percent of the power-ups -
+## they add up to 100; see Powerup.power_weights).
+var powerup_extra_bomb_weight: int = DEFAULTS.powerup_extra_bomb_weight
+var powerup_fire_range_weight: int = DEFAULTS.powerup_fire_range_weight
+var powerup_speed_weight: int = DEFAULTS.powerup_speed_weight
+var powerup_kick_weight: int = DEFAULTS.powerup_kick_weight
+var powerup_throw_weight: int = DEFAULTS.powerup_throw_weight
+## Of what crates drop, the share that's curses (percent - see powerup_share).
 var curse_drop_chance: int = DEFAULTS.curse_drop_chance
-## Of what crates drop, the share that's blessings (percent - at most what
-## curses leave).
+## Of what crates drop, the share that's blessings (percent - see powerup_share).
 var blessing_drop_chance: int = DEFAULTS.blessing_drop_chance
-## Of what crates drop, the share that's items (percent - at most what
-## curses and blessings leave).
+## Of what crates drop, the share that's items (percent - see powerup_share).
 var item_drop_chance: int = DEFAULTS.item_drop_chance
 
 var starting_max_bombs: int = DEFAULTS.starting_max_bombs
@@ -710,6 +887,10 @@ func save_settings(path: String = SETTINGS_PATH) -> Error:
 ## Replaces the rules of the level before, if they're still on.
 func apply_level_rules(rules: Dictionary) -> void:
 	clear_level_rules()
+	if rules.get("death_drops") == 2:  # (see _migrate_death_drops)
+		rules = rules.duplicate()
+		rules["death_drops"] = DeathDrops.SCATTER
+		rules.get_or_add("death_drop_radius", 0.0)
 	for key: String in rules:
 		var value: Variant = typed_value(key, rules[key])
 		if value == null:
@@ -758,6 +939,8 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 		else:
 			_load_legacy_key(cfg, key)
 	_migrate_step_time(cfg)
+	_migrate_shares(cfg)
+	_migrate_death_drops(cfg)
 
 
 ## Restores gameplay settings. The selected level and the volumes are kept
@@ -802,6 +985,55 @@ func _migrate_step_time(cfg: ConfigFile) -> void:
 			if seconds_per_tile > 0.0:
 				player_speed = 1.0 / seconds_per_tile
 			return
+
+
+## Older versions had three choices for death_drops: none, nearby (2.5
+## tiles) and all over the arena (2) - now that's SCATTER with
+## death_drop_radius 0.
+func _migrate_death_drops(cfg: ConfigFile) -> void:
+	if cfg.get_value(SECTION, "death_drops", 0) == 2 and not cfg.has_section_key(SECTION, "death_drop_radius"):
+		death_drops = DeathDrops.SCATTER
+		death_drop_radius = 0.0
+
+
+## Older versions had the chances in each group of what crates drop
+## (SettingsCatalog "linked") as weights, relative to each other, and no
+## power-up share (it was what the others left): now each group adds up to
+## 100 - the old ones are scaled to.
+func _migrate_shares(cfg: ConfigFile) -> void:
+	if not cfg.has_section_key(SECTION, "powerup_share"):
+		powerup_share = maxi(100 - curse_drop_chance - blessing_drop_chance - item_drop_chance, 0)
+	for keys: Array in SettingsCatalog.linked_groups(SettingsCatalog.MATCH).values():
+		var total := 0
+		for key: String in keys:
+			total += int(get(key))
+		if total != 100 and total > 0:
+			var shares := to_percentages(keys.map(func(key: String) -> float: return float(get(key))))
+			for i in keys.size():
+				set(keys[i], shares[i])
+
+
+## `weights` as whole percentages that add up to exactly `total` (100), in
+## proportion (the biggest remainders rounded up); all 0: shared evenly.
+static func to_percentages(weights: Array, total_percent := 100) -> Array[int]:
+	var result: Array[int] = []
+	if weights.is_empty():
+		return result
+	var total := 0.0
+	for weight: float in weights:
+		total += maxf(weight, 0.0)
+	var exact: Array[float] = []
+	for weight: float in weights:
+		exact.append(total_percent * maxf(weight, 0.0) / total if total > 0.0 else float(total_percent) / weights.size())
+	var order: Array = range(weights.size())
+	var left := total_percent
+	for value in exact:
+		result.append(floori(value))
+		left -= floori(value)
+	order.sort_custom(func(a: int, b: int) -> bool: return exact[a] - floorf(exact[a]) > exact[b] - floorf(exact[b]))
+	for i in left:
+		result[order[i % order.size()]] += 1
+	return result
 
 
 ## Older versions stored keys in UPPER_CASE (and the level path in a [state]

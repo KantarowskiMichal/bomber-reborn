@@ -4,6 +4,13 @@ extends Control
 ## Tabs at the top, sections within each tab, built from the catalog.
 ## Advanced options only show with "Show advanced" on.
 ##
+## Number settings have a slider and a box to type the value in. Linked
+## percentages (SettingsCatalog "linked" - what crates drop) add up to 100:
+## moving one's slider rebalances the rest of its group in proportion;
+## typing one in doesn't, and the group's total shows whether it's right.
+## Going back with a group that doesn't add up asks to fix it - or puts it
+## back as it was when the screen opened.
+##
 ## Changing the display settings (mode, resolution, aspect ratio) asks
 ## whether to keep them, and puts the old ones back after REVERT_SECONDS
 ## unless "Keep" is pressed - in case the new ones leave the screen unusable.
@@ -22,6 +29,9 @@ const ROW_ACCENT := Color(1, 0.69, 0.35, 1)
 ## The selected tab is filled in, so it doesn't look like the focus outline.
 const TAB_SELECTED := Color(1, 0.62, 0.3, 1)
 const TAB_SELECTED_TEXT := Color(0.12, 0.07, 0.03, 1)
+const HEADING_COLOR := Color(1, 0.8, 0.55, 1)
+const TOTAL_OK_COLOR := Color(0.6, 0.9, 0.6, 1)
+const TOTAL_BAD_COLOR := Color(1, 0.4, 0.35, 1)
 
 ## Which settings this screen shows: SettingsCatalog.USER or MATCH.
 var menu := SettingsCatalog.USER
@@ -31,6 +41,13 @@ var _tab_buttons: Array[Button] = []
 var _return_to := ""
 ## Share sliders' value labels: group -> { setting key: Label }.
 var _share_labels: Dictionary = {}
+## Number settings in the tab shown: key -> [item, HSlider, LineEdit].
+var _numbers: Dictionary = {}
+## Linked groups' totals in the tab shown: group -> Label.
+var _linked_totals: Dictionary = {}
+## Each linked setting's value when the screen opened (what a group that
+## doesn't add up is put back to).
+var _linked_start: Dictionary = {}
 ## Seconds before unconfirmed display settings are put back (a variable so
 ## tests can shorten it).
 var revert_seconds := REVERT_SECONDS
@@ -59,6 +76,9 @@ func _ready() -> void:
 		style.content_margin_left = 10
 		style.content_margin_right = 10
 
+	for keys: Array in SettingsCatalog.linked_groups(menu).values():
+		for key: String in keys:
+			_linked_start[key] = GameSettings.get(key)
 	_title.text = SettingsCatalog.title(menu)
 	_advanced_toggle.button_pressed = GameSettings.show_advanced_settings
 	_advanced_toggle.toggled.connect(_on_advanced_toggled)
@@ -138,6 +158,8 @@ func _build_rows() -> void:
 		_sections_box.remove_child(child)
 		child.queue_free()
 	_share_labels.clear()
+	_numbers.clear()
+	_linked_totals.clear()
 
 	var tab: Dictionary = SettingsCatalog.tabs(menu)[_tab]
 	for section in SettingsCatalog.visible_sections(tab, GameSettings.show_advanced_settings):
@@ -154,10 +176,41 @@ func _build_rows() -> void:
 		title.text = section["title"].to_upper()
 		rows.add_child(title)
 
-		for item: Dictionary in section["items"]:
-			rows.add_child(_make_row(item))
+		var items: Array = section["items"]
+		for i in items.size():
+			var item: Dictionary = items[i]
+			if SettingsCatalog.is_heading(item):
+				var next: Dictionary = items[i + 1] if i + 1 < items.size() else {}
+				rows.add_child(_make_heading(item["heading"], next.get("linked", "")))
+			else:
+				rows.add_child(_make_row(item))
 	for group: String in _share_labels:
 		_refresh_shares(group)
+	for group: String in _linked_totals:
+		_refresh_total(group)
+
+
+## A subsection's heading - over a linked group, with the group's total.
+func _make_heading(text: String, linked: String) -> Control:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = 34
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(margin)
+	var label := Label.new()
+	label.text = text
+	label.add_theme_color_override("font_color", HEADING_COLOR)
+	margin.add_child(label)
+	if linked != "":
+		var total := Label.new()
+		total.name = "Total"
+		total.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		total.custom_minimum_size.x = 200
+		row.add_child(total)
+		_linked_totals[linked] = total
+	return row
 
 
 func _make_row(item: Dictionary) -> Control:
@@ -193,12 +246,11 @@ func _make_row(item: Dictionary) -> Control:
 		row.add_child(dropdown)
 	elif item.has("step"):
 		var step: float = item["step"]
-		var is_int := step >= 1.0
 		var slider := HSlider.new()
 		slider.min_value = item["min"]
 		slider.max_value = item["max"]
 		slider.step = step
-		slider.value = current
+		slider.value = SettingsCatalog.to_shown(item, float(current))
 		slider.custom_minimum_size.x = 240
 		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		# The wheel over a slider moves the slider - and only the slider: the
@@ -213,24 +265,36 @@ func _make_row(item: Dictionary) -> Control:
 		control = slider
 		row.add_child(slider)
 
-		var value_label := Label.new()
-		value_label.custom_minimum_size.x = 56
-		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		value_label.text = _format_value(slider.value, step)
-		row.add_child(value_label)
+		# The value, typed in (Enter, or moving on, takes it).
+		var field := LineEdit.new()
+		field.custom_minimum_size.x = 72
+		field.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		field.select_all_on_focus = true
+		field.text = SettingsCatalog.field_text(item, SettingsCatalog.to_shown(item, float(current)))
+		field.text_submitted.connect(func(_text: String) -> void: _take_typed(key))
+		field.focus_exited.connect(_take_typed.bind(key))
+		field.set_meta(&"field_of", key)
+		row.add_child(field)
+		_numbers[key] = [item, slider, field]
+		_highlight_row_on_focus(field, panel)
 
 		var share: String = item.get("share", "")
 		if share != "":
+			var value_label := Label.new()
+			value_label.custom_minimum_size.x = 56
+			value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			row.add_child(value_label)
 			if not _share_labels.has(share):
 				_share_labels[share] = {}
 			_share_labels[share][key] = value_label
 
 		slider.value_changed.connect(func(value: float) -> void:
-			GameSettings.set(key, int(value) if is_int else value)
+			GameSettings.set(key, SettingsCatalog.from_shown(item, value))
+			field.text = SettingsCatalog.field_text(item, value)
 			if share != "":
 				_refresh_shares(share)
-			else:
-				value_label.text = _format_value(value, step)
+			if item.has("linked"):
+				_rebalance(item["linked"], key)
 		)
 	else:
 		var toggle := CheckButton.new()
@@ -240,12 +304,82 @@ func _make_row(item: Dictionary) -> Control:
 		row.add_child(toggle)
 
 	control.set_meta(&"setting_key", key)
-	# The whole row lights up while its option has the focus.
+	_highlight_row_on_focus(control, panel)
+	return panel
+
+
+## The whole row lights up while one of its controls has the focus.
+func _highlight_row_on_focus(control: Control, panel: PanelContainer) -> void:
 	control.focus_entered.connect(func() -> void:
 		panel.add_theme_stylebox_override("panel", _row_focus_style)
 		_keep_card_in_view.call_deferred(panel))
 	control.focus_exited.connect(func() -> void: panel.add_theme_stylebox_override("panel", _row_style))
-	return panel
+
+
+## A number typed into a setting's box: taken if it's a number (kept within
+## the slider's range, whole for a whole-number setting) - else the box
+## shows the value again. A linked one leaves the rest of its group alone.
+func _take_typed(key: String) -> void:
+	if not _numbers.has(key):
+		return
+	var item: Dictionary = _numbers[key][0]
+	var slider: HSlider = _numbers[key][1]
+	var field: LineEdit = _numbers[key][2]
+	if not is_instance_valid(field):
+		return
+	var typed: Variant = SettingsCatalog.parse_typed(item, field.text)
+	if typed != null:
+		var shown: float = typed
+		GameSettings.set(key, SettingsCatalog.from_shown(item, shown))
+		slider.set_value_no_signal(shown)
+		if item.has("share"):
+			_refresh_shares(item["share"])
+		if item.has("linked"):
+			_refresh_total(item["linked"])
+	field.text = SettingsCatalog.field_text(item, SettingsCatalog.to_shown(item, float(GameSettings.get(key))))
+
+
+## Linked: `key` was moved - the rest of its group takes what's left of 100,
+## in proportion to what they had (evenly, if they had nothing).
+func _rebalance(group: String, key: String) -> void:
+	var others: Array = SettingsCatalog.linked_groups(menu)[group].filter(func(other: String) -> bool:
+		return other != key)
+	var left := maxi(100 - int(GameSettings.get(key)), 0)
+	var shares := GameSettings.to_percentages(others.map(func(other: String) -> float:
+		return float(GameSettings.get(other))), left)
+	for i in others.size():
+		GameSettings.set(others[i], shares[i])
+		if _numbers.has(others[i]):
+			var item: Dictionary = _numbers[others[i]][0]
+			(_numbers[others[i]][1] as HSlider).set_value_no_signal(shares[i])
+			(_numbers[others[i]][2] as LineEdit).text = SettingsCatalog.field_text(item, shares[i])
+	_refresh_total(group)
+
+
+## A linked group's settings added up.
+func linked_total(group: String) -> int:
+	var total := 0
+	for key: String in SettingsCatalog.linked_groups(menu)[group]:
+		total += int(GameSettings.get(key))
+	return total
+
+
+## The linked groups that don't add up to 100.
+func unbalanced_groups() -> Array[String]:
+	var result: Array[String] = []
+	for group: String in SettingsCatalog.linked_groups(menu):
+		if linked_total(group) != 100:
+			result.append(group)
+	return result
+
+
+func _refresh_total(group: String) -> void:
+	if not _linked_totals.has(group):
+		return
+	var label: Label = _linked_totals[group]
+	var total := linked_total(group)
+	label.text = "Total %d%%" % total if total == 100 else "Total %d%% - must be 100%%" % total
+	label.add_theme_color_override("font_color", TOTAL_OK_COLOR if total == 100 else TOTAL_BAD_COLOR)
 
 
 ## Scrolls so the card (section) holding the focused row shows whole if it
@@ -299,14 +433,6 @@ func _refresh_shares(group: String) -> void:
 	for key: String in labels:
 		var percent := 100.0 * float(GameSettings.get(key)) / total if total > 0.0 else 0.0
 		(labels[key] as Label).text = "%d%%" % roundi(percent)
-
-
-static func _format_value(value: float, step: float) -> String:
-	if step >= 1.0:
-		return str(int(value))
-	if step >= 0.1:
-		return "%.1f" % value
-	return "%.2f" % value
 
 
 # =============================================================================
@@ -383,6 +509,65 @@ func _confirm_graphics(previous: Dictionary) -> void:
 	dialog.get_ok_button().grab_focus()
 
 
+## Saves and goes back - unless a linked group doesn't add up to 100: then
+## asks to fix it, or to put it back as it was (see _confirm_unbalanced).
 func _on_back_pressed() -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused and focused.has_meta(&"field_of"):
+		_take_typed(focused.get_meta(&"field_of"))  # (what's typed there counts)
+	var unbalanced := unbalanced_groups()
+	if not unbalanced.is_empty():
+		_confirm_unbalanced(unbalanced)
+		return
+	_leave()
+
+
+## Linked groups back as they were when the screen opened.
+func put_back(groups: Array[String]) -> void:
+	for group in groups:
+		for key: String in SettingsCatalog.linked_groups(menu)[group]:
+			GameSettings.set(key, _linked_start[key])
+	_build_rows()
+
+
+## Shows the tab with setting `key`, its box focused.
+func _show_setting(key: String) -> void:
+	if not _numbers.has(key):
+		var tabs := SettingsCatalog.tabs(menu)
+		for i in tabs.size():
+			if key in SettingsCatalog.keys_in_tab(tabs[i]):
+				show_tab(i)
+				break
+	if _numbers.has(key):
+		(_numbers[key][2] as LineEdit).grab_focus()
+
+
+func _leave() -> void:
 	GameSettings.save_settings()
 	SceneRouter.return_from_settings(_return_to)
+
+
+## Linked groups that don't add up to 100: "Fix them" (or closing the box)
+## stays, showing the first; "Put them back" restores them as they were
+## when the screen opened, and goes back.
+func _confirm_unbalanced(groups: Array[String]) -> void:
+	var lines: Array[String] = []
+	for group in groups:
+		lines.append("  %s: %d%%" % [SettingsCatalog.linked_group_title(group), linked_total(group)])
+	var dialog := ConfirmationDialog.new()
+	dialog.name = "UnbalancedDialog"
+	dialog.title = "Chances Don't Add Up"
+	dialog.dialog_text = "These chances must add up to 100%%:\n%s\n\nFix them, or they will be put back to what they were." \
+		% "\n".join(lines)
+	dialog.ok_button_text = "Fix them"
+	dialog.cancel_button_text = "Put them back"
+	dialog.get_cancel_button().pressed.connect(func() -> void:
+		put_back(groups)
+		_leave())
+	dialog.confirmed.connect(_show_setting.bind(SettingsCatalog.linked_groups(menu)[groups[0]][0]))
+	dialog.visibility_changed.connect(func() -> void:
+		if not dialog.visible:
+			dialog.queue_free())
+	add_child(dialog)
+	dialog.popup_centered()
+	dialog.get_ok_button().grab_focus()

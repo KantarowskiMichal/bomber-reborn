@@ -114,6 +114,8 @@ var is_lobbed := false
 var _arena: Arena = null
 var _has_exploded := false
 var _move_direction := Vector2i.ZERO
+## Kicked: tiles it may still slide (-1: until something stops it).
+var _slide_tiles_left := -1
 var _fly_direction := Vector2i.ZERO
 var _fly_tiles_remaining := 0
 ## Fuse ran out mid-air: explode as soon as we land.
@@ -400,9 +402,11 @@ func _enter_cell(from: Vector2i, cell: Vector2i) -> void:
 # =============================================================================
 
 ## Starts sliding one tile per bomb_move_delay until blocked.
-func start_moving(direction: Vector2i, arena: Arena) -> void:
+## (`max_tiles`: the most it slides - 0, until something stops it.)
+func start_moving(direction: Vector2i, arena: Arena, max_tiles := 0) -> void:
 	_arena = arena
 	_move_direction = direction
+	_slide_tiles_left = max_tiles if max_tiles > 0 else -1
 	_continue_moving()
 
 
@@ -435,6 +439,11 @@ func _continue_moving() -> void:
 			Audio.play(&"bomb_stop")  # slid into something
 		stop_moving()
 		return
+	if _slide_tiles_left == 0:
+		stop_moving()  # slid as far as a kick sends it
+		return
+	if _slide_tiles_left > 0:
+		_slide_tiles_left -= 1
 
 	is_moving = true
 	var came_from := grid_pos
@@ -451,7 +460,7 @@ func _continue_moving() -> void:
 		_step_to(next_pos, delay, leaving, stopping)
 	if _arena.is_sticky(next_pos):
 		_ripple_goo.call_deferred(next_pos)
-	if _arena.is_warp(next_pos) or _arena.get_teleporter_id(next_pos) >= 0:
+	if _arena.is_warp(next_pos) or _arena.bomb_teleporter_id(next_pos) >= 0:
 		pass_through_later(next_pos, came_from, _move_direction, delay, _arena)
 	else:
 		_after(delay, _continue_moving)
@@ -520,7 +529,9 @@ func teleport_to(cell: Vector2i, arena: Arena, from: Vector2, to: Vector2) -> vo
 # =============================================================================
 
 ## Starts flying bomb_throw_distance tiles. Flies over soft blocks and power-ups,
-## hops over other bombs (without using up distance), stops at hard blocks.
+## hops over other bombs (without using up distance), stops at hard blocks -
+## off the arena's edge, it comes in from the other side with
+## GameSettings.throw_wraps (see _wrap_entry).
 func start_flying(direction: Vector2i, arena: Arena) -> void:
 	_arena = arena
 	_flight_id += 1
@@ -547,11 +558,19 @@ func _continue_flying() -> void:
 		return
 
 	var next_pos := grid_pos + _fly_direction
+	var delay := GameSettings.bomb_fly_delay
+	var wrap_to := _wrap_entry(next_pos)
+	if wrap_to != Arena.NO_EXIT:
+		# Off one edge, in at the other - over the outer walls.
+		var half := Vector2(_fly_direction) * Grid.TILE_SIZE * 0.5
+		teleport_to(wrap_to, _arena, position + half, Grid.grid_to_world(wrap_to) - half)
+		_fly_tiles_remaining -= 1
+		_after(delay, _continue_flying)
+		return
 	if not _arena.is_in_bounds(next_pos):
 		_land()
 		return
 
-	var delay := GameSettings.bomb_fly_delay
 	if _arena.is_warp(next_pos) and not _arena.is_warp(grid_pos) and _fly_through_warp(next_pos):
 		return
 	match _arena.get_cell_type(next_pos):
@@ -575,6 +594,29 @@ func _continue_flying() -> void:
 			_step_to(next_pos, delay)
 			_fly_tiles_remaining -= 1
 			_after(delay, _continue_flying)
+
+
+## Thrown, about to fly to `next_pos`: if that's off the arena - past its
+## edge, or the outer wall there - and GameSettings.throw_wraps, the tile on
+## the other side it comes in on (past the outer wall there); NO_EXIT if it
+## doesn't wrap (or a wall is right inside the other edge).
+func _wrap_entry(next_pos: Vector2i) -> Vector2i:
+	if not GameSettings.throw_wraps:
+		return Arena.NO_EXIT
+	var size := Vector2i(_arena.width, _arena.height)
+	var past := next_pos + _fly_direction
+	var at_edge := not _arena.is_in_bounds(next_pos) \
+		or (not _arena.is_in_bounds(past) and _arena.get_cell_type(next_pos) == Arena.CellType.HARD_BLOCK)
+	if not at_edge:
+		return Arena.NO_EXIT
+	# The other edge, on this row (or column) - past its outer wall.
+	var entry := Vector2i(posmod(next_pos.x + _fly_direction.x, size.x), posmod(next_pos.y + _fly_direction.y, size.y)) \
+		if _arena.is_in_bounds(next_pos) else Vector2i(posmod(next_pos.x, size.x), posmod(next_pos.y, size.y))
+	if _arena.get_cell_type(entry) == Arena.CellType.HARD_BLOCK:
+		entry += _fly_direction
+	if not _arena.is_in_bounds(entry) or _arena.get_cell_type(entry) == Arena.CellType.HARD_BLOCK or entry == grid_pos:
+		return Arena.NO_EXIT
+	return entry
 
 
 ## Flying into a warp field at `entry`: straight through to its far side

@@ -63,4 +63,4 @@ func _draw_bombs(center: Vector2) -> void:
 		_player.get_bomb_reload_progress(), _player.player_color.lightened(0.2), BOMB_RADIUS, BOMB_SPACING)
 	# The item they hold, just right of the bombs.
 	if _player.items and _player.items.held != Player.ItemType.NONE:
-		HudDrawing.item_badge(self, Vector2(pill.end.x + 10.0, center.y), 8.0, _player.items.held, _player.items.is_busy())
+		HudDrawing.item_badges(self, Vector2(pill.end.x + 10.0, center.y), 8.0, _player.items)

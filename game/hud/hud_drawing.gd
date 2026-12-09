@@ -105,12 +105,29 @@ static func blessing_badge(canvas: CanvasItem, center: Vector2, radius: float, b
 
 ## Round steel-blue badge with the held item's icon (Player.ItemType) - a
 ## ring round it while it's being used (aimed, burning, placed...).
-static func item_badge(canvas: CanvasItem, center: Vector2, radius: float, item: int, busy := false) -> void:
+static func item_badge(canvas: CanvasItem, center: Vector2, radius: float, item: int, busy := false, uses := 1) -> void:
 	canvas.draw_circle(center, radius, Color(0.06, 0.12, 0.22, 0.9))
 	var icon: Texture2D = Powerup.INFO[Powerup.type_for_item(item)]["icon"]
 	var size := Vector2.ONE * radius * 1.7
 	canvas.draw_texture_rect(icon, Rect2(center - size * 0.5, size), false)
 	canvas.draw_arc(center, radius, 0.0, TAU, 32, ITEM_COLOR if not busy else Color.WHITE, 2.5 if not busy else 3.5, true)
+	if uses > 1:  # uses left, at its bottom right
+		var font := ThemeDB.fallback_font
+		var font_size := maxi(int(radius * 1.1), 8)
+		var at := center + Vector2(radius * 0.55, radius * 1.15)
+		canvas.draw_string_outline(font, at, str(uses), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, Color(0, 0, 0, 0.9))
+		canvas.draw_string(font, at, str(uses), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ITEM_COLOR)
+
+
+## A player's items: the one held (see item_badge) at `center`, the ones
+## waiting their turn smaller, in a row after it.
+static func item_badges(canvas: CanvasItem, center: Vector2, radius: float, items: ItemUser) -> void:
+	item_badge(canvas, center, radius, items.held, items.is_busy(), items.uses_left)
+	var small := radius * 0.7
+	var x := center.x + radius + small + 3.0
+	for entry: Array in items.waiting:
+		item_badge(canvas, Vector2(x, center.y), small, entry[0])
+		x += small * 2.0 + 3.0
 
 
 ## Rounded progress bar; `fraction` of it is filled from the left.

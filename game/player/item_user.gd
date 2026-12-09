@@ -1,10 +1,14 @@
 class_name ItemUser
 extends Node2D
-## A player's item (see Player.ItemType): the one they hold - picked up
-## from a crate's drop, one at a time - and its use, with the interact
-## button (see interact). Most go off at once; some take more:
+## A player's items (see Player.ItemType): the one they hold - picked up
+## from a crate's drop - and its use, with the interact button (see
+## interact). With GameSettings.item_capacity, they can carry more: the
+## others wait (`waiting`), oldest first, and the next is held once the one
+## in hand is used up (GameSettings.item_uses each). Most go off at once;
+## some take more:
 ## - aiming (orbital strike, teleport): a crosshair the movement keys move
-##   about smoothly, at the player's own speed (the player stands still) -
+##   about smoothly, at the player's own speed or item_aim_speed (the
+##   player stands still) -
 ##   the tile it's on is the one it's for; interact again fires, the bomb
 ##   button cancels (the item's kept), and after GameSettings.item_aim_time
 ##   it fires wherever the crosshair is,
@@ -25,8 +29,17 @@ const BAD_AIM_COLOR := Color(1.0, 0.25, 0.25)
 const GOOD_AIM_COLOR := Color(0.4, 1.0, 0.5)
 
 var player: Player
-## The item they hold (NONE: their hands are free).
+## The item they hold (NONE: their hands are free), and how many more
+## times it can be used.
 var held := Player.ItemType.NONE
+var uses_left := 0
+## The items they carry besides, waiting their turn: [ItemType, uses left]
+## each, oldest first.
+var waiting: Array = []
+## The items they had when they died, but one in use (an item out there -
+## a remote bomb, a portal - stays theirs): see
+## GameSettings.item_drop_on_death.
+var dropped: Array[Player.ItemType] = []
 ## Aiming: where the crosshair is (arena px); INF when not aiming.
 var aim := Vector2.INF
 ## The laser: where its beam strikes (arena px); INF when it's off.
@@ -63,13 +76,34 @@ func _process(delta: float) -> void:
 # HOLDING
 # =============================================================================
 
-## Picks up an item (instead of any they held).
+## Picks up an item: held, if their hands are free; else carried, waiting
+## its turn - or, with no room (is_full), instead of the one held.
 func take(item: Player.ItemType) -> void:
+	var uses := maxi(GameSettings.item_uses, 1)
+	if held != Player.ItemType.NONE and not is_full():
+		waiting.append([item, uses])
+		return
 	held = item
+	uses_left = uses
 	aim = Vector2.INF
 	_stop_laser()
 	_first_portal = Vector2i(-1, -1)
 	_remote_bomb = null
+
+
+## No room for another item: as many as GameSettings.item_capacity.
+func is_full() -> bool:
+	return held != Player.ItemType.NONE and 1 + waiting.size() >= maxi(GameSettings.item_capacity, 1)
+
+
+## Every item they carry: the one held first.
+func all_items() -> Array[Player.ItemType]:
+	var result: Array[Player.ItemType] = []
+	if held != Player.ItemType.NONE:
+		result.append(held)
+	for entry: Array in waiting:
+		result.append(entry[0])
+	return result
 
 
 func is_aiming() -> bool:
@@ -91,8 +125,16 @@ func is_busy() -> bool:
 	return holds_still() or is_instance_valid(_remote_bomb) or _first_portal.x >= 0
 
 
+## Used: one use fewer - with none left it's gone, and the next one waiting
+## is held.
 func _done() -> void:
-	held = Player.ItemType.NONE
+	uses_left -= 1
+	if uses_left <= 0:
+		held = Player.ItemType.NONE
+		if not waiting.is_empty():
+			var next: Array = waiting.pop_front()
+			held = next[0]
+			uses_left = next[1]
 	aim = Vector2.INF
 	_stop_laser()
 	_first_portal = Vector2i(-1, -1)
@@ -111,9 +153,15 @@ func _fail() -> void:
 ## Interact button: uses the item - or carries on with it (fires what's
 ## aimed, stops the laser, sets off the remote bomb, places the second
 ## portal).
+## An EMP can switch items off (GameSettings.curse_emp_blessings_items):
+## nothing new can be used then.
 func interact() -> void:
 	var arena := player.arena
 	if not arena:
+		return
+	if player.is_emp_switched_off() and not is_busy():
+		if held != Player.ItemType.NONE:
+			_fail()
 		return
 	if is_aiming():
 		_fire_aimed(false)
@@ -168,6 +216,8 @@ func interact() -> void:
 					else player.get_bomb_range()
 				_remote_bomb = arena.place_bomb(cell, reach, player.player_color, -1.0,
 					&"bomb_place", player.get_player_id(), false, true)
+				if _remote_bomb and GameSettings.item_remote_bomb_fuse > 0.0:
+					_remote_bomb.light_fuse(GameSettings.item_remote_bomb_fuse)  # (still theirs to set off sooner)
 			else:
 				_fail()
 		Player.ItemType.MINE:
@@ -241,12 +291,13 @@ func update(delta: float) -> void:
 
 
 ## Host: the movement keys move the crosshair - smoothly, at the player's
-## own speed - or push the laser's beam about: it speeds up and slows down
+## own speed (or GameSettings.item_aim_speed) - or push the laser's beam about: it speeds up and slows down
 ## like a player on ice, only slipperier (GameSettings.item_laser_grip).
 func steer(input: Vector2, delta: float) -> void:
 	var area := Rect2(Vector2.ZERO, Grid.grid_size_to_world(player.arena.width, player.arena.height))
 	if is_aiming():
-		aim = (aim + input.limit_length(1.0) * player.get_speed() * Grid.TILE_SIZE * delta) \
+		var speed := GameSettings.item_aim_speed if GameSettings.item_aim_speed > 0.0 else player.get_speed()
+		aim = (aim + input.limit_length(1.0) * speed * Grid.TILE_SIZE * delta) \
 			.clamp(area.position, area.end - Vector2.ONE)
 	elif is_lasering() and _laser_warmup <= 0.0:
 		var wanted := input.limit_length(1.0) * GameSettings.item_laser_speed * Grid.TILE_SIZE
@@ -262,8 +313,13 @@ func steer(input: Vector2, delta: float) -> void:
 ## Host: the player is out - the laser and aiming stop; a remote bomb out
 ## there gets a fuse after all.
 func on_death() -> void:
+	dropped = all_items()
+	if is_instance_valid(_remote_bomb) or _first_portal.x >= 0:
+		dropped.pop_front()  # (in use)
 	if is_instance_valid(_remote_bomb) and not _remote_bomb.has_exploded():
 		_remote_bomb.light_fuse(GameSettings.bomb_fuse_time)
+	waiting.clear()
+	uses_left = 0
 	_done()
 
 
@@ -374,12 +430,14 @@ func _burn() -> void:
 
 ## Host: what clients need to show it.
 func snapshot() -> Array:
-	return [held, aim, laser_pos]
+	return [held, aim, laser_pos, uses_left, waiting.map(func(entry: Array) -> int: return entry[0])]
 
 
 func apply_snapshot(state: Array) -> void:
 	held = state[0]
 	aim = state[1]
+	uses_left = state[3]
+	waiting = (state[4] as Array).map(func(item: int) -> Array: return [item, 1])
 	var beam_at: Vector2 = state[2]
 	if beam_at == Vector2.INF:
 		_stop_laser()

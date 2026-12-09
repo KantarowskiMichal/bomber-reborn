@@ -174,12 +174,9 @@ func show_tab(index: int) -> void:
 		_sections.remove_child(child)
 		child.queue_free()
 	var tab: Dictionary = SettingsCatalog.tabs(SettingsCatalog.MATCH)[index]
-	for section: Dictionary in tab["sections"]:
-		var items: Array = section["items"].filter(func(item: Dictionary) -> bool:
-			return not item.get("advanced", false) or GameSettings.show_advanced_settings \
-				or _level.settings.has(item["key"]))
-		if items.is_empty():
-			continue
+	for section: Dictionary in SettingsCatalog.visible_sections(tab, GameSettings.show_advanced_settings,
+			func(item: Dictionary) -> bool: return _level.settings.has(item["key"])):  # (those always show)
+		var items: Array = section["items"]
 		var card := PanelContainer.new()
 		card.theme_type_variation = &"Card"
 		_sections.add_child(card)
@@ -191,7 +188,7 @@ func show_tab(index: int) -> void:
 		title_label.text = section["title"].to_upper()
 		rows.add_child(title_label)
 		for item: Dictionary in items:
-			rows.add_child(_make_row(item))
+			rows.add_child(_make_heading(item["heading"]) if SettingsCatalog.is_heading(item) else _make_row(item))
 	_scroll.scroll_vertical = 0
 
 
@@ -204,7 +201,7 @@ func show_tab_of(key: String) -> void:
 	var tabs := SettingsCatalog.tabs(SettingsCatalog.MATCH)
 	for i in tabs.size():
 		for section: Dictionary in tabs[i]["sections"]:
-			for item: Dictionary in section["items"]:
+			for item: Dictionary in SettingsCatalog.settings_in(section["items"]):
 				if item["key"] == key:
 					if not _rows.has(key):
 						if item.get("advanced", false) and not GameSettings.show_advanced_settings \
@@ -223,6 +220,17 @@ func is_set(key: String) -> bool:
 func set_rule(key: String, on: bool) -> void:
 	show_tab_of(key)
 	(_rows[key][0] as CheckBox).button_pressed = on
+
+
+## A subsection's heading.
+func _make_heading(text: String) -> Control:
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_top", 8)
+	var label := Label.new()
+	label.text = text
+	label.add_theme_color_override("font_color", Color(1, 0.8, 0.55, 1))
+	margin.add_child(label)
+	return margin
 
 
 func _make_row(item: Dictionary) -> Control:
@@ -248,24 +256,35 @@ func _make_row(item: Dictionary) -> Control:
 		row.add_child(dropdown)
 	elif item.has("step"):
 		var step: float = item["step"]
-		var is_int := step >= 1.0
 		var slider := HSlider.new()
 		slider.min_value = item["min"]
 		slider.max_value = item["max"]
 		slider.step = step
-		slider.value = value
+		slider.value = SettingsCatalog.to_shown(item, float(value))
 		slider.custom_minimum_size.x = 180
 		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var value_label := Label.new()
-		value_label.custom_minimum_size.x = 56
-		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		value_label.text = _format(slider.value, step)
+		# The value, typed in (Enter, or moving on, takes it).
+		var field := LineEdit.new()
+		field.custom_minimum_size.x = 72
+		field.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		field.select_all_on_focus = true
+		field.text = SettingsCatalog.field_text(item, SettingsCatalog.to_shown(item, float(value)))
+		var take_typed := func() -> void:
+			var typed: Variant = SettingsCatalog.parse_typed(item, field.text)
+			if typed != null and is_set(key):
+				slider.set_value_no_signal(typed)
+				_set_value(key, SettingsCatalog.from_shown(item, typed))
+			var now: Variant = _level.settings.get(key, GameSettings.get(key))
+			field.text = SettingsCatalog.field_text(item, SettingsCatalog.to_shown(item, float(now)))
+		field.text_submitted.connect(func(_text: String) -> void: take_typed.call())
+		field.focus_exited.connect(take_typed)
 		slider.value_changed.connect(func(new_value: float) -> void:
-			value_label.text = _format(new_value, step)
-			_set_value(key, int(new_value) if is_int else new_value))
+			field.text = SettingsCatalog.field_text(item, new_value)
+			_set_value(key, SettingsCatalog.from_shown(item, new_value)))
 		control = slider
 		row.add_child(slider)
-		row.add_child(value_label)
+		row.add_child(field)
+		slider.set_meta(&"field", field)
 	else:
 		var toggle := CheckButton.new()
 		toggle.button_pressed = bool(value)
@@ -290,8 +309,7 @@ static func _control_value(item: Dictionary, control: Control) -> Variant:
 	if control is OptionButton:
 		return SettingsCatalog.choices_for(item)[maxi((control as OptionButton).selected, 0)][0]
 	if control is HSlider:
-		var slider := control as HSlider
-		return int(slider.value) if slider.step >= 1.0 else slider.value
+		return SettingsCatalog.from_shown(item, (control as HSlider).value)
 	return (control as CheckButton).button_pressed
 
 
@@ -323,12 +341,7 @@ static func _set_enabled(control: Control, on: bool) -> void:
 		(control as BaseButton).disabled = not on
 	elif control is Range:
 		(control as Range).editable = on
+		if control.has_meta(&"field"):
+			(control.get_meta(&"field") as LineEdit).editable = on
+			(control.get_meta(&"field") as LineEdit).modulate.a = 1.0 if on else 0.4
 	control.modulate.a = 1.0 if on else 0.4
-
-
-static func _format(value: float, step: float) -> String:
-	if step >= 1.0:
-		return str(int(value))
-	if step >= 0.1:
-		return "%.1f" % value
-	return "%.2f" % value

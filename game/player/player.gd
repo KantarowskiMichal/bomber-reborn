@@ -48,25 +48,27 @@ enum CurseType {
 ## Types of blessings (good, for a while - see blessings):
 enum BlessingType {
 	NONE,
-	CHOMP,       ## Walking into other players eats them (see Arena._chomp); no bombs.
+	CHOMP,       ## Walking into other players eats them (see Arena._chomp); no
+	             ## bombs (but see GameSettings.blessing_chomp_bombs,
+	             ## blessing_chomp_eats_bombs, blessing_chomp_can_end).
 	GHOST,       ## Floats through walls, crates and bombs, nothing hurts them;
 	             ## no bombs, no pickups. Must end on a tile they can stand on
 	             ## (see can_become_solid) - the interact button ends it early.
-	MAX_FIRE,    ## Their bombs reach across the arena.
-	FRENZY,      ## No bomb limit.
+	MAX_FIRE,    ## Their bombs reach across the arena (or further:
+	             ## GameSettings.blessing_max_fire_range).
+	FRENZY,      ## No bomb limit (or a higher one: GameSettings.blessing_frenzy_bombs).
 	PIERCE,      ## Their fire goes through crates (breaking every one).
 	LUCKY,       ## Crates their fire breaks always drop a power-up.
 	JUGGERNAUT,  ## Walking into a crate smashes it; walking into a bomb kicks it.
 	TIME_STOP,   ## Everyone else's bombs stop ticking, and everyone else is slower.
 	BLINK,       ## Fire that would kill them teleports them to a safe tile
-	             ## instead (see Arena.blink_target).
+	             ## instead (see Arena.blink_target) - as often as it takes,
+	             ## or GameSettings.blessing_blink_charges times.
 	MAGNET,      ## Power-ups nearby fly to them (see Arena._pull_to_magnets).
 	SAPPER,      ## Walk over other players' bombs, defusing them.
 	SUPERBOMB,   ## Their fire destroys whatever it reaches - floors, mist,
 	             ## pads, even walls - all but the void (see Arena._obliterate).
 }
-## The last seconds of a blessing: the player flickers faster and faster.
-const BLESSING_WARNING_TIME := 2.0
 ## Items (picked up from crates, one at a time, used with the interact
 ## button - see ItemUser):
 enum ItemType {
@@ -190,6 +192,9 @@ var _leak_timer := 0.0
 ## (several only when picking up another stacks it -
 ## GameSettings.blessing_when_blessed).
 var blessings: Dictionary = {}  # BlessingType -> float
+## Blink: escapes left before the blessing ends (with
+## GameSettings.blessing_blink_charges - see Arena._blink_away).
+var blink_charges := 0
 ## The newest blessing (NONE without one).
 var active_blessing: BlessingType:
 	get:
@@ -367,7 +372,7 @@ func _show_state() -> void:
 	_ghost_marker.visible = has_blessing(BlessingType.GHOST)
 	if _ghost_marker.visible:
 		_ghost_marker.show_cell(grid_pos, can_become_solid(),
-			get_blessing_time_left(BlessingType.GHOST) <= BLESSING_WARNING_TIME)
+			get_blessing_time_left(BlessingType.GHOST) <= GameSettings.blessing_warning_time)
 
 
 ## The way the player is actually going (any angle, from how they moved
@@ -632,11 +637,36 @@ func add_blessing(blessing_type: BlessingType, seconds := -1.0) -> void:
 	var left: float = blessings.get(blessing_type, 0.0)
 	blessings.erase(blessing_type)  # (it's the newest now)
 	blessings[blessing_type] = left + seconds
+	if blessing_type == BlessingType.BLINK:
+		blink_charges = GameSettings.blessing_blink_charges
 	Log.info(_tag(), "Blessing: %s" % BlessingType.keys()[blessing_type])
 
 
+## Blessings are catching (GameSettings.blessings_spread): `carrier`'s
+## blessings, on a full timer of our own (all but ghost - see
+## Arena._spread_blessings).
+func catch_blessing(carrier: Player) -> void:
+	for blessing_type: BlessingType in carrier.blessings:
+		if blessing_type != BlessingType.GHOST:
+			add_blessing(blessing_type)
+	if has_active_blessing():
+		Audio.play(Powerup.pickup_sound(Powerup.type_for_blessing(active_blessing)))
+		Log.info(_tag(), "Caught the blessing from Player %d" % carrier.get_player_id())
+
+
+## True while the blessing is on them and working - an EMP switches all but
+## a ghost's off, with GameSettings.curse_emp_blessings_items (their time
+## still runs).
 func has_blessing(blessing_type: BlessingType) -> bool:
+	if blessing_type != BlessingType.GHOST and is_emp_switched_off():
+		return false
 	return blessings.has(blessing_type)
+
+
+## An EMP has switched their blessings and items off
+## (GameSettings.curse_emp_blessings_items).
+func is_emp_switched_off() -> bool:
+	return GameSettings.curse_emp_blessings_items and has_curse(CurseType.EMP)
 
 
 func has_active_blessing() -> bool:
@@ -679,8 +709,9 @@ func can_become_solid() -> bool:
 
 
 ## Interact button, in this order: a ghost on a tile they can stand on
-## becomes solid now; a chomper stops chomping; otherwise their item is
-## used (see ItemUser.interact).
+## becomes solid now; a chomper stops chomping (if the rules let them -
+## GameSettings.blessing_chomp_can_end); otherwise their item is used (see
+## ItemUser.interact).
 func use_interact() -> void:
 	if is_ghost():
 		if can_become_solid():
@@ -688,7 +719,7 @@ func use_interact() -> void:
 		else:
 			Audio.play(&"ui_error")
 		return
-	if has_blessing(BlessingType.CHOMP):
+	if has_blessing(BlessingType.CHOMP) and GameSettings.blessing_chomp_can_end:
 		end_blessing(BlessingType.CHOMP)
 		return
 	items.interact()
@@ -769,8 +800,11 @@ func try_move(direction: Vector2i) -> bool:
 
 	if has_blessing(BlessingType.SAPPER):
 		_defuse_bombs_at(target)
+	if eats_bombs():
+		for bomb in arena.bombs_at(target):
+			arena.defuse_bomb(bomb, &"chomp")
 	if can_kick() and arena.has_bomb_at(target):
-		arena.kick_bomb(target, direction)
+		arena.kick_bomb(target, direction, GameSettings.kick_distance)
 		return true
 	if has_blessing(BlessingType.JUGGERNAUT) and arena.get_cell_type(target) == Arena.CellType.SOFT_BLOCK:
 		arena.smash_block(target)
@@ -804,9 +838,21 @@ func use_bomb_action() -> void:
 	if can_throw() and arena.has_bomb_at(grid_pos):
 		arena.throw_bomb(grid_pos, facing_direction)
 		return
-	if has_curse(CurseType.BOMBS) or has_blessing(BlessingType.CHOMP):
+	if has_curse(CurseType.BOMBS) or _chomps_instead():
 		return  # the curse drops our bombs - we can't (see _handle_curse_effects); chompers bite
 	_try_place_bomb()
+
+
+## A chomper bites rather than bombs - unless the rules let them do both
+## (GameSettings.blessing_chomp_bombs).
+func _chomps_instead() -> bool:
+	return has_blessing(BlessingType.CHOMP) and not GameSettings.blessing_chomp_bombs
+
+
+## A chomper eats the bombs they walk into (GameSettings.blessing_chomp_eats_bombs
+## - see Arena._eat_bombs_for_chompers).
+func eats_bombs() -> bool:
+	return GameSettings.blessing_chomp_eats_bombs and has_blessing(BlessingType.CHOMP)
 
 
 ## Blink: fire would have got us - we teleport to `target` instead (see
@@ -875,7 +921,13 @@ func _defuse_bombs_at(cell: Vector2i) -> void:
 func _try_place_bomb() -> bool:
 	if not arena or not arena.can_place_bomb(grid_pos):
 		return false
-	if current_bombs >= get_max_bombs() and not has_blessing(BlessingType.FRENZY):
+	var limit := get_max_bombs()
+	if has_blessing(BlessingType.FRENZY):
+		if GameSettings.blessing_frenzy_bombs <= 0:
+			limit = current_bombs + 1  # (no limit)
+		else:
+			limit += GameSettings.blessing_frenzy_bombs
+	if current_bombs >= limit:
 		return false
 	bomb_placed.emit(grid_pos)  # (the Game puts it there now)
 	return arena.has_bomb_at(grid_pos)
@@ -1443,13 +1495,13 @@ func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 	var result := new_pos
 	var sapper := has_blessing(BlessingType.SAPPER)
 	for bomb: Bomb in arena.ground_bombs():
-		if bomb in _passable_bombs or (sapper and bomb.owner_id != player_id):
-			continue  # (a sapper walks over others' bombs - see Arena._defuse_for_sappers)
+		if bomb in _passable_bombs or (sapper and bomb.owner_id != player_id) or eats_bombs():
+			continue  # (a sapper walks over others' bombs, a chomper eats them - see Arena)
 		if bomb in _overlapping_bombs:
 			var toward := to_cardinal(bomb.position - position)
 			if Vector2(toward).dot(motion) > 0.0:
 				if _can_kick(bomb, toward):
-					arena.kick_bomb(bomb.grid_pos, toward)
+					arena.kick_bomb(bomb.grid_pos, toward, GameSettings.kick_distance)
 				result = position  # this step along this axis is off
 			continue
 		var rect := bomb.get_hitbox_rect()
@@ -1458,7 +1510,7 @@ func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 
 		var hit_direction := to_cardinal(bomb.position - result)
 		if _can_kick(bomb, hit_direction):
-			arena.kick_bomb(bomb.grid_pos, hit_direction)
+			arena.kick_bomb(bomb.grid_pos, hit_direction, GameSettings.kick_distance)
 			result = _stop_along_axis(result, rect, motion, r)
 		elif bomb.is_moving:
 			# Following a sliding bomb: just stay behind it.
@@ -1634,7 +1686,7 @@ func _tick_blessings(delta: float) -> void:
 ## player can't drop bombs themselves meanwhile - see use_bomb_action.)
 func _handle_curse_effects(delta: float) -> void:
 	_leak_powerups(delta)
-	if not has_curse(CurseType.BOMBS) or is_ghost() or has_blessing(BlessingType.CHOMP):
+	if not has_curse(CurseType.BOMBS) or is_ghost() or _chomps_instead():
 		return
 	_curse_bomb_timer = maxf(_curse_bomb_timer - delta, 0.0)
 	if _curse_bomb_timer > 0.0 or not _try_place_bomb():

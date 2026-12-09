@@ -79,8 +79,7 @@ func _draw() -> void:
 	# The item they hold, by the bombs.
 	if alive and player.items.held != Player.ItemType.NONE:
 		var count_width := HudDrawing.bombs_width(maxi(player.get_max_bombs(), player.current_bombs), BOMB_RADIUS, BOMB_SPACING)
-		HudDrawing.item_badge(self, Vector2(56 + count_width + 16.0, 47), 10.0, player.items.held,
-			player.items.is_busy())
+		HudDrawing.item_badges(self, Vector2(56 + count_width + 16.0, 47), 10.0, player.items)
 
 	# Step cooldown along the bottom edge.
 	if alive and GameSettings.movement_mode == GameSettings.MovementMode.SNAP:

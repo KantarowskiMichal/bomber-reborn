@@ -460,9 +460,9 @@ func test_a_launcher_lands_bombs_only_where_players_can_put_one() -> void:
 	arena.spawn_powerup(Vector2i(7, 2), Powerup.Type.KICK)
 	var targets := arena.launch_targets(Vector2i(1, 1))
 	for allowed in [Vector2i(2, 1), Vector2i(4, 1), Vector2i(5, 1), Vector2i(6, 1), Vector2i(3, 2), Vector2i(4, 2),
-			Vector2i(5, 2), Vector2i(6, 2)]:
+			Vector2i(5, 2), Vector2i(6, 2), Vector2i(7, 2)]:  # (7, 2): on the pickup
 		assert_has(targets, allowed, "%s is fine" % allowed)
-	for not_allowed in [Vector2i(1, 1), Vector2i(3, 1), Vector2i(1, 2), Vector2i(2, 2), Vector2i(7, 2), Vector2i(0, 0)]:
+	for not_allowed in [Vector2i(1, 1), Vector2i(3, 1), Vector2i(1, 2), Vector2i(2, 2), Vector2i(0, 0)]:
 		assert_does_not_have(targets, not_allowed, "never %s" % not_allowed)
 
 

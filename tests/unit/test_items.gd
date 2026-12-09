@@ -439,3 +439,77 @@ func test_big_bombs_boom_bigger() -> void:
 	await _frames(1)
 	Audio.played.disconnect(listen)
 	assert_has(heard, &"mega_explosion")
+
+
+func test_a_mega_bomb_fuse_of_0_is_the_players_bombs() -> void:
+	GameSettings.bomb_fuse_time = 1.7
+	GameSettings.item_mega_bomb_fuse = 0.0
+	_build()
+	_give(Player.ItemType.MEGA_BOMB)
+	player.use_interact()
+	assert_almost_eq(arena.bombs[player.grid_pos].fuse_time, 1.7)
+	GameSettings.item_mega_bomb_fuse = 4.0
+	_give(Player.ItemType.MEGA_BOMB)
+	player.spawn_at(Vector2i(3, 2))
+	player.use_interact()
+	assert_almost_eq(arena.bombs[Vector2i(3, 2)].fuse_time, 4.0, 0.0001, "its own")
+
+
+func test_a_mine_range_of_0_is_its_owners_fire_range() -> void:
+	GameSettings.item_mine_range = 0
+	_build()
+	player.bomb_range = 3
+	_give(Player.ItemType.MINE)
+	player.use_interact()
+	assert_eq(arena.gadgets.mine_at(Vector2i(1, 1)).fire_range, 3, "the owner's, when placed")
+	player.bomb_range = 1
+	arena.gadgets._detonate_mine(Vector2i(1, 1))
+	assert_true(arena.is_burning(Vector2i(4, 1)), "three tiles")
+	assert_false(arena.is_burning(Vector2i(5, 1)))
+	GameSettings.item_mine_range = 2
+	player.spawn_at(Vector2i(1, 3))
+	_give(Player.ItemType.MINE)
+	player.use_interact()
+	assert_eq(arena.gadgets.mine_at(Vector2i(1, 3)).fire_range, 2, "the setting's")
+
+
+func test_a_decoy_speed_of_0_is_its_players() -> void:
+	GameSettings.item_decoy_speed = 0.0
+	_build()
+	player.speed_bonus = 2.0
+	_give(Player.ItemType.DECOY)
+	player.use_interact()
+	var decoy: Decoy = arena.gadgets.decoys()[0]
+	assert_almost_eq(decoy.speed(), player.get_speed())
+	GameSettings.item_decoy_speed = 1.5
+	assert_almost_eq(decoy.speed(), 1.5)
+
+
+## Free movement: it never pushes into a wall, and it isn't always in the
+## middle of its tile (as it would be going tile to tile).
+func test_in_free_movement_a_decoy_moves_freely() -> void:
+	GameSettings.movement_mode = GameSettings.MovementMode.FREE
+	GameSettings.item_decoy_time = 60.0
+	_build(["#########", "#.......#", "#.#.#.#.#", "#.......#", "#.#.#.#.#", "#.......#", "#########"])
+	_give(Player.ItemType.DECOY)
+	player.use_interact()
+	var decoy: Decoy = arena.gadgets.decoys()[0]
+	var r := GameSettings.player_hitbox_size * 0.5
+	var start := decoy.position
+	var off_middle := 0
+	var cells := {}
+	for i in 1200:
+		decoy._process(1.0 / 60.0)
+		cells[decoy.cell] = true
+		for x in arena.width:
+			for y in arena.height:
+				if not arena.is_tile_walkable(Vector2i(x, y)):
+					var rect := Rect2(Vector2(x, y) * Grid.TILE_SIZE, Vector2.ONE * Grid.TILE_SIZE)
+					var nearest := decoy.position.clamp(rect.position, rect.end)
+					assert_true(decoy.position.distance_to(nearest) > r - 0.5, "out of the wall at %s" % Vector2i(x, y))
+		var middle := Grid.grid_to_world(decoy.cell)
+		if minf(absf(decoy.position.x - middle.x), absf(decoy.position.y - middle.y)) > 3.0:
+			off_middle += 1
+	assert_true(decoy.position.distance_to(start) > 0.0 or cells.size() > 1, "it moved")
+	assert_true(cells.size() >= 6, "got about: %d tiles" % cells.size())
+	assert_true(off_middle > 30, "off the middle line now and then: %d frames" % off_middle)

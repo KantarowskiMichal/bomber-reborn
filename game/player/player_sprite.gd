@@ -24,7 +24,7 @@ extends Node2D
 ## - paranoia: it trembles.
 ##
 ## Blessings (set_blessing) shine instead: a soft glow in the blessing's
-## color, and in its last seconds (Player.BLESSING_WARNING_TIME) the whole
+## color, and in its last seconds (GameSettings.blessing_warning_time) the whole
 ## player flickers, faster and faster. Some put on items of their own
 ## (Cosmetics.BLESSING_ITEMS) - over the player's own, in the same slot,
 ## while they last. And each has its own look (effects over the body by
@@ -270,10 +270,10 @@ func _process(delta: float) -> void:
 ## A blessing's last seconds: flickers, faster and faster (4 to 14 times a
 ## second); 1 otherwise.
 func _warning_alpha(delta: float) -> float:
-	if _blessing == Player.BlessingType.NONE or _blessing_left > Player.BLESSING_WARNING_TIME:
+	if _blessing == Player.BlessingType.NONE or _blessing_left > GameSettings.blessing_warning_time:
 		_flicker = 0.0
 		return 1.0
-	var urgency := 1.0 - _blessing_left / Player.BLESSING_WARNING_TIME
+	var urgency := 1.0 - _blessing_left / maxf(GameSettings.blessing_warning_time, 0.01)
 	_flicker = fmod(_flicker + delta * lerpf(4.0, 14.0, urgency), 1.0)
 	return 1.0 if _flicker < 0.5 else 0.35
 

@@ -69,8 +69,8 @@ func test_power_ups_go_with_the_player() -> void:
 	assert_true(arena._flying_powerups.is_empty())
 
 
-func test_all_fly_off_around_where_they_died() -> void:
-	GameSettings.death_drops = GameSettings.DeathDrops.NEARBY
+func test_all_scatter_around_where_they_died() -> void:
+	GameSettings.death_drops = GameSettings.DeathDrops.SCATTER
 	GameSettings.death_drop_percent = 100
 	_build()
 	player.kill()
@@ -81,11 +81,12 @@ func test_all_fly_off_around_where_they_died() -> void:
 	assert_true(await _until_landed())
 	assert_eq(arena.powerups.size(), 7, "lying there now")
 	for cell: Vector2i in arena.powerups:
-		assert_true(Vector2(cell - Vector2i(5, 5)).length() <= Arena.NEARBY_DROP_RADIUS, "near: %s" % cell)
+		assert_true(Vector2(cell - Vector2i(5, 5)).length() <= GameSettings.death_drop_radius, "near: %s" % cell)
 
 
-func test_a_share_flies_off_all_over_the_arena() -> void:
-	GameSettings.death_drops = GameSettings.DeathDrops.SCATTERED
+func test_a_share_scatters_all_over_the_arena_at_radius_0() -> void:
+	GameSettings.death_drops = GameSettings.DeathDrops.SCATTER
+	GameSettings.death_drop_radius = 0.0  # anywhere
 	GameSettings.death_drop_percent = 50
 	_build()
 	player.kill()
@@ -98,7 +99,7 @@ func test_a_share_flies_off_all_over_the_arena() -> void:
 
 
 func test_nothing_flies_off_at_zero_percent() -> void:
-	GameSettings.death_drops = GameSettings.DeathDrops.SCATTERED
+	GameSettings.death_drops = GameSettings.DeathDrops.SCATTER
 	GameSettings.death_drop_percent = 0
 	_build()
 	player.kill()
@@ -106,7 +107,7 @@ func test_nothing_flies_off_at_zero_percent() -> void:
 
 
 func test_leaving_the_round_isnt_dying() -> void:
-	GameSettings.death_drops = GameSettings.DeathDrops.NEARBY
+	GameSettings.death_drops = GameSettings.DeathDrops.SCATTER
 	GameSettings.death_drop_percent = 100
 	_build()
 	player.leave_round()
@@ -114,7 +115,7 @@ func test_leaving_the_round_isnt_dying() -> void:
 
 
 func test_only_the_host_drops_them() -> void:
-	GameSettings.death_drops = GameSettings.DeathDrops.NEARBY
+	GameSettings.death_drops = GameSettings.DeathDrops.SCATTER
 	GameSettings.death_drop_percent = 100
 	_build()
 	arena.authority = false  # a client: the host sends the drops
@@ -131,3 +132,38 @@ func test_nearby_drops_go_farther_when_theres_no_room_close() -> void:
 	var spot := arena._pick_landing_spot_near(Vector2i(5, 5))
 	assert_ne(spot, Arena.NO_EXIT)
 	assert_almost_eq(Vector2(spot - Vector2i(5, 5)).length(), sqrt(8.0), 0.001, "the nearest free ones (2, 2) away")
+
+
+func test_they_scatter_within_the_radius_set() -> void:
+	GameSettings.death_drops = GameSettings.DeathDrops.SCATTER
+	GameSettings.death_drop_percent = 100
+	GameSettings.death_drop_radius = 1.0
+	_build()
+	player.kill()
+	assert_true(await _until_landed())
+	for cell: Vector2i in arena.powerups:
+		assert_true(Vector2(cell - Vector2i(5, 5)).length() <= 1.5, "next to them, or the nearest room: %s" % cell)
+
+
+func test_the_old_all_over_the_arena_choice_is_scatter_anywhere() -> void:
+	var path := "user://test_old_death_drops.cfg"
+	var cfg := ConfigFile.new()
+	cfg.set_value(GameSettings.SECTION, "death_drops", 2)
+	cfg.save(path)
+	GameSettings.load_settings(path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	assert_eq(GameSettings.death_drops, GameSettings.DeathDrops.SCATTER)
+	assert_eq(GameSettings.death_drop_radius, 0.0)
+
+
+func test_items_they_carried_scatter_with_the_setting() -> void:
+	GameSettings.item_capacity = 2
+	_build()
+	player.items.take(Player.ItemType.SMOKE)
+	player.items.take(Player.ItemType.DECOY)
+	GameSettings.item_drop_on_death = true
+	player.kill()
+	assert_true(await _until_landed())
+	var types := arena.powerups.values().map(func(p: Powerup) -> Powerup.Type: return p.type)
+	assert_has(types, Powerup.Type.ITEM_SMOKE)
+	assert_has(types, Powerup.Type.ITEM_DECOY)

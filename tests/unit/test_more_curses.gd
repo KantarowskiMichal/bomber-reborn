@@ -56,7 +56,10 @@ func test_crates_drop_curses_by_their_weights() -> void:
 		GameSettings.set(Powerup.curse_setting(entry["type"], "weight"), 0)
 	GameSettings.curse_blind_weight = 30
 	GameSettings.curse_emp_weight = 10
+	GameSettings.powerup_share = 0
 	GameSettings.curse_drop_chance = 100
+	GameSettings.blessing_drop_chance = 0
+	GameSettings.item_drop_chance = 0
 	var blind := 0
 	for i in 1000:
 		var type := Powerup.roll_drop((i + 0.5) / 1000.0)
@@ -199,7 +202,7 @@ func test_leaky_pockets_pop_power_ups_out_nearby() -> void:
 	assert_eq(arena._flying_powerups.size(), 1)
 	var target: Vector2i = arena._flying_powerups.keys()[0]
 	assert_ne(target, player.grid_pos, "not back onto them")
-	assert_true(Vector2(target - player.grid_pos).length() <= Arena.NEARBY_DROP_RADIUS, "nearby")
+	assert_true(Vector2(target - player.grid_pos).length() <= GameSettings.curse_leaky_radius, "nearby")
 	assert_eq((arena._flying_powerups[target] as Powerup).type, Powerup.Type.EXTRA_BOMB)
 	player._leak_powerups(1.0)
 	player._leak_powerups(1.0)

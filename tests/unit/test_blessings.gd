@@ -85,8 +85,10 @@ func test_each_blessing_drops_by_its_weight() -> void:
 		GameSettings.set(Powerup.blessing_setting(entry["type"], "weight"), 0)
 	GameSettings.blessing_ghost_weight = 30
 	GameSettings.blessing_magnet_weight = 10
+	GameSettings.powerup_share = 0
 	GameSettings.curse_drop_chance = 0
 	GameSettings.blessing_drop_chance = 100
+	GameSettings.item_drop_chance = 0
 	var ghosts := 0
 	for i in 1000:
 		var type := Powerup.roll_drop((i + 0.5) / 1000.0)

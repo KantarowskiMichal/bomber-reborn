@@ -64,7 +64,10 @@ func test_each_group_keeps_its_proportions() -> void:
 
 
 func test_crates_drop_by_the_setting() -> void:
+	GameSettings.powerup_share = 0
 	GameSettings.curse_drop_chance = 100
+	GameSettings.blessing_drop_chance = 0
+	GameSettings.item_drop_chance = 0
 	GameSettings.powerup_drop_chance = 1.0
 	var arena: Arena = add_temp(preload("res://game/arena/arena.tscn").instantiate())
 	arena.build(TestCase.level_from_rows(["#####", "#sss#", "#####"]))
@@ -160,6 +163,19 @@ func test_destroy_works_after_immunity() -> void:
 	var powerup := _powerup(Powerup.Type.KICK)
 	var destroyed := [false]
 	powerup.destroyed.connect(func() -> void: destroyed[0] = true)
-	await wait_seconds(Powerup.IMMUNITY_TIME + 0.1)
+	await wait_seconds(GameSettings.powerup_immunity_time + 0.1)
 	powerup.destroy()
 	assert_true(destroyed[0])
+
+
+func test_crates_drop_power_ups_by_their_chances() -> void:
+	GameSettings.powerup_share = 100
+	GameSettings.curse_drop_chance = 0
+	GameSettings.blessing_drop_chance = 0
+	GameSettings.item_drop_chance = 0
+	for entry: Dictionary in Powerup.power_weights():
+		GameSettings.set("powerup_%s_weight" % (Powerup.Type.keys()[entry["type"]] as String).to_lower(), 0)
+	GameSettings.powerup_kick_weight = 100
+	for i in 20:
+		assert_eq(Powerup.roll_drop((i + 0.5) / 20.0), Powerup.Type.KICK)
+		assert_eq(Powerup.roll_power((i + 0.5) / 20.0), Powerup.Type.KICK, "a lucky crate too")

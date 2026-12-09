@@ -8,8 +8,10 @@ extends Area2D
 ## touches it, or an explosion hits it, is up to the match rules (see the
 ## Arena) - it can be knocked away: it flies in a high arc to another tile
 ## (fly_to). A magnet blessing pulls power-ups to its player (fly_to_player).
-## Power-ups are immune to explosions for a moment after spawning, so the
-## explosion that revealed them doesn't burn them immediately.
+## Power-ups are immune to explosions for a moment after spawning
+## (GameSettings.powerup_immunity_time), so the explosion that revealed them
+## doesn't burn them immediately. Left lying too long (each kind's lifetime
+## - see lifetime()), one blinks and vanishes.
 
 ## Emitted when a player picks this up.
 signal collected
@@ -22,6 +24,9 @@ signal blasted
 signal landed(cell: Vector2i)
 ## Pulled by a magnet: it reached the player (see fly_to_player).
 signal reached(player: Player)
+## It lay on the floor its lifetime - the Arena takes it away (the host
+## decides).
+signal expired
 
 enum Type {
 	EXTRA_BOMB,   ## +1 max bombs
@@ -73,8 +78,8 @@ enum Type {
 }
 
 const LOG_TAG := "Powerup"
-## Seconds after spawning during which explosions can't destroy it.
-const IMMUNITY_TIME := 0.6
+## Its last seconds on the floor (see lifetime()): it blinks.
+const EXPIRY_WARNING := 2.0
 ## Knocked away: seconds in the air (plus a little per pixel), and how high
 ## its arc goes (plus a little per pixel).
 const FLY_TIME := 0.45
@@ -86,8 +91,8 @@ const FLY_HEIGHT_PER_PX := 0.15
 ## default share of curses (GameSettings.curse_drop_chance, 25%: the curses'
 ## weights add up to that). Changing the share scales the power-ups' and the
 ## curses' weights; within each group they keep these proportions. Order
-## matters for roll_type(); the weights add up to 1.0. (Crates pick their
-## curses by the match rules' weights instead - see roll_drop.)
+## matters for roll_type(); the weights add up to 1.0. (Crates pick by the
+## match rules' chances instead - see roll_drop.)
 const DROP_WEIGHTS: Array[Dictionary] = [
 	{ "type": Type.EXTRA_BOMB, "weight": 0.20 },
 	{ "type": Type.FIRE_RANGE, "weight": 0.20 },
@@ -203,6 +208,9 @@ var _is_immune := true
 var _is_collected := false
 var _is_destroyed := false
 var _is_flying := false
+## Seconds it's lain on the floor since it last came down (see lifetime()).
+var _floor_time := 0.0
+var _expired := false
 ## Pulled by a magnet: the player it's flying to (see fly_to_player).
 var _pulled_by: Player = null
 var _bob: Tween
@@ -213,9 +221,46 @@ var _bob: Tween
 
 
 func _ready() -> void:
-	get_tree().create_timer(IMMUNITY_TIME, false).timeout.connect(func() -> void: _is_immune = false)
+	_start_immunity()
 	_update_visuals()
 	_start_bob()
+
+
+## Lying on the floor, its lifetime runs out (it blinks at the end) - then
+## `expired`.
+func _process(delta: float) -> void:
+	var life := lifetime()
+	if life <= 0.0 or _is_flying or _is_collected or _is_destroyed:
+		_visual.visible = true
+		return
+	_floor_time += delta
+	var left := life - _floor_time
+	_visual.visible = left > EXPIRY_WARNING or fmod(left, 0.25) > 0.1
+	if left <= 0.0 and not _expired:
+		_expired = true
+		expired.emit()
+
+
+## Seconds this kind of pickup lies on the floor before it vanishes
+## (GameSettings.powerup_lifetime, curse_, blessing_, item_lifetime; 0 = it
+## stays).
+func lifetime() -> float:
+	if is_curse(type):
+		return GameSettings.curse_lifetime
+	if is_blessing(type):
+		return GameSettings.blessing_lifetime
+	if is_item(type):
+		return GameSettings.item_lifetime
+	return GameSettings.powerup_lifetime
+
+
+## Lay there too long: gone, quietly (the Arena says so - see expired).
+func vanish() -> void:
+	if _is_destroyed or _is_collected:
+		return
+	_is_destroyed = true
+	destroyed.emit()
+	queue_free()
 
 
 # =============================================================================
@@ -230,14 +275,19 @@ func _ready() -> void:
 ## DROP_WEIGHTS). The defaults reproduce the table as it is.
 ## item_chance and `items` likewise (at most what curses and blessings leave).
 ## `curse_list`: the curses to pick from, by their weights (like `blessings`)
-## - none if there are none; null: the table's.
+## - none if there are none; null: the table's. `power_list` likewise for
+## the plain power-ups (the table's if it's null or they're all at 0).
 static func roll_type(roll: float, curse_chance := 0.25, blessing_chance := 0.0,
-		blessings: Array = [], item_chance := 0.0, items: Array = [], curse_list: Variant = null) -> Type:
+		blessings: Array = [], item_chance := 0.0, items: Array = [], curse_list: Variant = null,
+		power_list: Variant = null) -> Type:
 	var curses: Array = DROP_WEIGHTS.filter(func(entry: Dictionary) -> bool: return is_curse(entry["type"])) \
 		if curse_list == null else (curse_list as Array).filter(func(entry: Dictionary) -> bool: return entry["weight"] > 0.0)
 	if curses.is_empty():
 		curse_chance = 0.0
-	var powers := DROP_WEIGHTS.filter(func(entry: Dictionary) -> bool: return not is_curse(entry["type"]))
+	var powers: Array = [] if power_list == null \
+		else (power_list as Array).filter(func(entry: Dictionary) -> bool: return entry["weight"] > 0.0)
+	if powers.is_empty():
+		powers = DROP_WEIGHTS.filter(func(entry: Dictionary) -> bool: return not is_curse(entry["type"]))
 	var blessed := blessings.filter(func(entry: Dictionary) -> bool: return entry["weight"] > 0.0)
 	var held := items.filter(func(entry: Dictionary) -> bool: return entry["weight"] > 0.0)
 	curse_chance = clampf(curse_chance, 0.0, 1.0)
@@ -256,12 +306,29 @@ static func roll_type(roll: float, curse_chance := 0.25, blessing_chance := 0.0,
 	return _pick(curses, clampf(roll / maxf(curse_chance, 0.0001), 0.0, 0.9999))
 
 
-## The drop the match rules give a crate: roll_type with
-## GameSettings.curse_drop_chance, blessing_drop_chance and each curse's and
-## blessing's weight.
+## The drop the match rules give a crate: roll_type with the shares of
+## power-ups, curses, blessings and items (GameSettings.powerup_share,
+## curse_drop_chance... - as parts of their total, should a level's rules
+## leave them not adding up to 100) and each one's chance.
 static func roll_drop(roll: float) -> Type:
-	return roll_type(roll, GameSettings.curse_drop_chance / 100.0, GameSettings.blessing_drop_chance / 100.0,
-		blessing_weights(), GameSettings.item_drop_chance / 100.0, item_weights(), curse_weights())
+	var shares := [GameSettings.powerup_share, GameSettings.curse_drop_chance,
+		GameSettings.blessing_drop_chance, GameSettings.item_drop_chance].map(func(share: int) -> float:
+			return maxf(share, 0.0))
+	var total: float = shares.reduce(func(sum: float, share: float) -> float: return sum + share, 0.0)
+	if total <= 0.0:
+		shares = [1.0, 0.0, 0.0, 0.0]
+		total = 1.0
+	return roll_type(roll, shares[1] / total, shares[2] / total, blessing_weights(), shares[3] / total,
+		item_weights(), curse_weights(), power_weights())
+
+
+## The plain power-ups with their chances (GameSettings.powerup_<name>_weight).
+static func power_weights() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for type: Type in [Type.EXTRA_BOMB, Type.FIRE_RANGE, Type.SPEED, Type.KICK, Type.THROW]:
+		var setting := "powerup_%s_weight" % (Type.keys()[type] as String).to_lower()
+		result.append({ "type": type, "weight": float(GameSettings.get(setting)) })
+	return result
 
 
 ## Every curse power-up with its weight (GameSettings.curse_<name>_weight).
@@ -284,6 +351,15 @@ static func roll_curse(roll: float) -> Type:
 	if curses.is_empty():
 		curses = _CURSES.keys().map(func(type: Type) -> Dictionary: return { "type": type, "weight": 1.0 })
 	return _pick(curses, clampf(roll, 0.0, 0.9999))
+
+
+## One of `entries` ({ "type", "weight" }) by their weights (roll in
+## [0, 1)) - any of them, equally likely, if they're all at 0.
+static func roll_from(entries: Array, roll: float) -> Type:
+	var weighted := entries.filter(func(entry: Dictionary) -> bool: return entry["weight"] > 0.0)
+	if weighted.is_empty():
+		weighted = entries.map(func(entry: Dictionary) -> Dictionary: return { "type": entry["type"], "weight": 1.0 })
+	return _pick(weighted, clampf(roll, 0.0, 0.9999))
 
 
 ## Every item power-up with its weight (GameSettings.item_<name>_weight).
@@ -322,9 +398,27 @@ static func blessing_setting(type: Type, what: String) -> String:
 	return "blessing_%s_%s" % [(Type.keys()[type] as String).trim_prefix("BLESS_").to_lower(), what]
 
 
-## A power-up from DROP_WEIGHTS that isn't a curse (a lucky crate's drop).
+## A plain power-up, by the match rules' chances.
 static func roll_power(roll: float) -> Type:
-	return roll_type(roll, 0.0)
+	return roll_type(roll, 0.0, 0.0, [], 0.0, [], null, power_weights())
+
+
+## A lucky crate's drop: what crates drop, by their chances, among the
+## kinds the lucky blessing allows (GameSettings.blessing_lucky_powerups,
+## _curses, _blessings, _items) - a plain power-up if it allows none (or
+## the crates drop none of those).
+static func roll_lucky(roll: float) -> Type:
+	var allowed := [GameSettings.blessing_lucky_powerups, GameSettings.blessing_lucky_curses,
+		GameSettings.blessing_lucky_blessings, GameSettings.blessing_lucky_items]
+	var shares := [GameSettings.powerup_share, GameSettings.curse_drop_chance,
+		GameSettings.blessing_drop_chance, GameSettings.item_drop_chance]
+	for i in shares.size():
+		shares[i] = maxf(shares[i], 0.0) if allowed[i] else 0.0
+	var total: float = shares.reduce(func(sum: float, share: float) -> float: return sum + share, 0.0)
+	if total <= 0.0:
+		return roll_power(roll)
+	return roll_type(roll, shares[1] / total, shares[2] / total, blessing_weights(), shares[3] / total,
+		item_weights(), curse_weights(), power_weights())
 
 
 ## A type from `entries` (DROP_WEIGHTS entries), by their weights relative
@@ -409,8 +503,7 @@ func force_destroy(by_blast := true) -> void:
 	queue_free()
 
 
-## What the rules say an explosion does to this lying on the floor: always
-## DESTROY for a plain power-up.
+## What the rules say an explosion does to this lying on the floor.
 func when_blasted() -> GameSettings.CurseWhenBlasted:
 	if is_curse(type):
 		return GameSettings.curse_when_blasted
@@ -418,7 +511,7 @@ func when_blasted() -> GameSettings.CurseWhenBlasted:
 		return GameSettings.blessing_when_blasted
 	if is_item(type):
 		return GameSettings.item_when_blasted
-	return GameSettings.CurseWhenBlasted.DESTROY
+	return GameSettings.powerup_when_blasted
 
 
 ## Gives the power-up to player. Called by the Arena when a player is in
@@ -431,7 +524,7 @@ func try_collect(player: Player) -> bool:
 		return false
 	if is_blessing(type) and player.has_active_blessing():
 		return false
-	if is_item(type) and player.items.held != Player.ItemType.NONE:
+	if is_item(type) and player.items.is_full():
 		return false
 	_is_collected = true
 	apply_effect(player)
@@ -531,22 +624,29 @@ func fly_to(cell: Vector2i) -> void:
 		z_index = ground_z
 		_is_flying = false
 		grid_pos = cell
-		_is_immune = true
-		get_tree().create_timer(IMMUNITY_TIME, false).timeout.connect(func() -> void: _is_immune = false)
+		_floor_time = 0.0
+		_start_immunity()
 		_start_bob()
 		landed.emit(cell))
 
 
+## What it does for `player` - a plain power-up no more than the match
+## rules' most (GameSettings.max_bombs_cap, bomb_range_cap,
+## speed_powerups_cap): beyond that, it's picked up for nothing.
 func apply_effect(player: Player) -> void:
 	match type:
 		Type.EXTRA_BOMB:
-			player.max_bombs += 1
+			if GameSettings.max_bombs_cap <= 0 or player.max_bombs < GameSettings.max_bombs_cap:
+				player.max_bombs += 1
 		Type.KICK:
 			player.has_kick = true
 		Type.FIRE_RANGE:
-			player.bomb_range += 1
+			if GameSettings.bomb_range_cap <= 0 or player.bomb_range < GameSettings.bomb_range_cap:
+				player.bomb_range += 1
 		Type.SPEED:
-			player.speed_bonus += GameSettings.speed_powerup_bonus
+			if GameSettings.speed_powerups_cap <= 0 \
+					or player.speed_bonus < (GameSettings.speed_powerups_cap - 0.5) * GameSettings.speed_powerup_bonus:
+				player.speed_bonus += GameSettings.speed_powerup_bonus
 		Type.THROW:
 			player.has_throw = true
 		_:
@@ -576,6 +676,14 @@ func _update_visuals() -> void:
 		_badge.texture = BADGE
 		_badge.modulate = INFO[type]["color"]
 	_icon.texture = INFO[type]["icon"]
+
+
+## Explosions can't burn it for GameSettings.powerup_immunity_time.
+func _start_immunity() -> void:
+	_is_immune = GameSettings.powerup_immunity_time > 0.0
+	if _is_immune:
+		get_tree().create_timer(GameSettings.powerup_immunity_time, false).timeout.connect(func() -> void:
+			_is_immune = false)
 
 
 ## Floats gently up and down so power-ups stand out from the floor.

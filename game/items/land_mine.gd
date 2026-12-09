@@ -8,6 +8,8 @@ extends Node2D
 
 var cell := Vector2i.ZERO
 var owner_id := 0
+## Host: how far its fire reaches (see Gadgets.place_mine).
+var fire_range := 0
 ## The owner has stepped off it (with item_mine_hurts_owner, it's set off
 ## by them too from now on).
 var armed_for_owner := false

@@ -177,8 +177,10 @@ func _process(delta: float) -> void:
 	_process_special_floors()
 	_apply_cells_to_players()
 	_spread_curses()
+	_spread_blessings()
 	_chomp()
 	_defuse_for_sappers()
+	_eat_bombs_for_chompers()
 	_pull_to_magnets()
 
 
@@ -412,6 +414,14 @@ func get_teleporter_id(pos: Vector2i) -> int:
 	return pad.pad_id if pad else -1
 
 
+## The teleporter pad at `pos` a bomb goes through (-1: none) - a player's
+## portal only with GameSettings.item_portals_carry_bombs.
+func bomb_teleporter_id(pos: Vector2i) -> int:
+	if _teleporters.get(pos) is PortalPad and not GameSettings.item_portals_carry_bombs:
+		return -1
+	return get_teleporter_id(pos)
+
+
 const NO_EXIT := Vector2i(-1, -1)
 
 
@@ -431,7 +441,7 @@ func passage_exit(cell: Vector2i, came_from: Vector2i, direction: Vector2i, for_
 		while is_warp(exit):
 			exit += direction
 		return exit if exit != cell and _has_room(exit, for_bomb) else NO_EXIT
-	if get_teleporter_id(cell) >= 0:
+	if (bomb_teleporter_id(cell) if for_bomb else get_teleporter_id(cell)) >= 0:
 		var exits := teleporter_exits(cell).filter(func(pad: Vector2i) -> bool:
 			return _is_open_pad(pad) if for_bomb else _has_room(pad, false))
 		if not exits.is_empty():
@@ -582,16 +592,18 @@ func has_bomb_at(pos: Vector2i) -> bool:
 	return bombs.has(pos)
 
 
-## True if pos is empty, ice or conveyor and has no bomb.
+## True if pos is empty, ice or conveyor - or has a pickup lying on it
+## (the bomb lies on top) - and has no bomb.
 func can_place_bomb(pos: Vector2i) -> bool:
 	if not is_in_bounds(pos) or bombs.has(pos):
 		return false
 	var cell: int = grid[pos.x][pos.y]
-	return cell == CellType.EMPTY or cell == CellType.ICE or _is_conveyor(cell)
+	return cell == CellType.EMPTY or cell == CellType.POWERUP or cell == CellType.ICE or _is_conveyor(cell)
 
 
 ## True if a kicked bomb can slide into pos. Bombs pass over empty tiles,
-## power-ups, ice, holes and conveyors, but not blocks, bombs or players.
+## power-ups, ice, holes and conveyors, but not blocks, bombs or players
+## (players too, with GameSettings.kick_through_players).
 func can_bomb_move_to(pos: Vector2i) -> bool:
 	if not is_in_bounds(pos):
 		return false
@@ -602,19 +614,22 @@ func can_bomb_move_to(pos: Vector2i) -> bool:
 			and not _is_conveyor(cell):
 		return false
 
-	return not _has_player_at(pos)
+	return GameSettings.kick_through_players or not _has_player_at(pos)
 
 
 # =============================================================================
 # PUBLIC API - BOMBS & POWERUPS
 # =============================================================================
 
-## A player's new bomb on `pos`, with their fire range (the whole arena's
-## with max fire) and their blessings' fire (piercing, lucky, super). Returns it,
-## or null if the cell is blocked.
+## A player's new bomb on `pos`, with their fire range (with max fire: the
+## whole arena's, or GameSettings.blessing_max_fire_range more) and their
+## blessings' fire (piercing, lucky, super). Returns it, or null if the
+## cell is blocked.
 func place_player_bomb(player: Player, pos: Vector2i) -> Bomb:
-	var explosion_range := maxi(width, height) if player.has_blessing(Player.BlessingType.MAX_FIRE) \
-		else player.get_bomb_range()
+	var explosion_range := player.get_bomb_range()
+	if player.has_blessing(Player.BlessingType.MAX_FIRE):
+		explosion_range = maxi(width, height) if GameSettings.blessing_max_fire_range <= 0 \
+			else explosion_range + GameSettings.blessing_max_fire_range
 	var bomb := place_bomb(pos, explosion_range, player.player_color, -1.0, &"bomb_place", player.get_player_id(),
 		player.has_blessing(Player.BlessingType.SUPERBOMB))
 	if bomb:
@@ -661,8 +676,8 @@ func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB
 # PUBLIC API - SUDDEN DEATH (see SuddenDeath)
 # =============================================================================
 
-## Somewhere a bomb or missile can fall: open floor (ice and belts too, and
-## where a player stands) - not blocks, holes, power-ups, bombs or tiles
+## Somewhere a bomb or missile can fall: open floor (ice and belts too,
+## pickups, and where a player stands) - not blocks, holes, bombs or tiles
 ## nothing is aimed at (TileFlag.NO_DROP_TARGET: warp fields).
 func is_sky_target(pos: Vector2i) -> bool:
 	return can_place_bomb(pos) and not cell_has_flag(pos, LevelData.TileFlag.NO_DROP_TARGET)
@@ -785,8 +800,9 @@ func _remove_tile_nodes(pos: Vector2i, keep_crate := false) -> void:
 	grid[pos.x][pos.y] = CellType.EMPTY
 
 
-## Sends the bomb at pos sliding in direction (kick power-up).
-func kick_bomb(pos: Vector2i, direction: Vector2i) -> void:
+## Sends the bomb at pos sliding in direction (kick power-up) - at most
+## `max_tiles` (0: until something stops it).
+func kick_bomb(pos: Vector2i, direction: Vector2i, max_tiles := 0) -> void:
 	if not bombs.has(pos):
 		Log.warn(LOG_TAG, "No bomb to kick at %s" % pos)
 		return
@@ -794,7 +810,7 @@ func kick_bomb(pos: Vector2i, direction: Vector2i) -> void:
 	var bomb: Bomb = bombs[pos]
 	_track_bomb_movement(bomb)
 	Audio.play(&"bomb_kick")
-	bomb.start_moving(direction, self)
+	bomb.start_moving(direction, self, max_tiles)
 	Log.info(LOG_TAG, "Bomb at %s kicked in direction %s" % [pos, direction])
 
 
@@ -841,8 +857,8 @@ func get_flying_bomb_at(pos: Vector2i) -> Bomb:
 
 ## Where a launcher may shoot a bomb: any tile players walk on and can put
 ## a bomb on - floor, ice, goo, belts, arrows, teleporter pads, other
-## launchers - but not holes, blocks, power-ups, bombs or tiles nothing is
-## aimed at (TileFlag.NO_DROP_TARGET: warp fields).
+## launchers, pickups (it lands on top) - but not holes, blocks, bombs or
+## tiles nothing is aimed at (TileFlag.NO_DROP_TARGET: warp fields).
 func launch_targets(from: Vector2i) -> Array[Vector2i]:
 	var targets: Array[Vector2i] = []
 	for x in width:
@@ -853,16 +869,19 @@ func launch_targets(from: Vector2i) -> Array[Vector2i]:
 	return targets
 
 
-## Somewhere a lob can come down (a bomb shot from a launcher, a curse
-## knocked away): a tile players walk on and can put a bomb on - floor,
-## ice, goo, belts, arrows, teleporter pads, launchers - with nothing on it,
-## and not one nothing is aimed at (TileFlag.NO_DROP_TARGET: warp fields).
+## Somewhere a bomb shot from a launcher can come down: a tile players walk
+## on and can put a bomb on - floor, ice, goo, belts, arrows, teleporter
+## pads, launchers, a pickup lying there - with no bomb on it, and not one
+## nothing is aimed at (TileFlag.NO_DROP_TARGET: warp fields). Pickups
+## land by can_pickup_land.
 func is_lob_target(cell: Vector2i) -> bool:
 	return can_place_bomb(cell) and not cell_has_flag(cell, LevelData.TileFlag.NO_DROP_TARGET)
 
 
 ## Host: a bomb dropped into the launcher at `pos` - off the grid, and shot
-## up in a high lob onto a random tile (its fuse keeps ticking).
+## up in a high lob onto a random tile (its fuse keeps ticking). With
+## nowhere to shoot it, it stays in the launcher (lying on it - tried again
+## while it's there, see _process_special_floors).
 func launch_bomb(bomb: Bomb, pos: Vector2i) -> void:
 	var targets := launch_targets(pos)
 	if targets.is_empty():
@@ -886,21 +905,23 @@ func show_launch(pos: Vector2i) -> void:
 ## Host: a launched bomb comes down on `cell` (up there nothing sets it
 ## off - see Bomb.trigger_explosion). First come the tiles that take it on,
 ## even if fire is burning on them:
-## - another launcher: in it goes, and up again,
+## - another launcher: in it goes, and up again (with nowhere to shoot it,
+##   it lies in it, as on any tile),
 ## - a teleporter pad: it's sent on to its twin at once (whatever lies
 ##   there) - and can go off over there.
-## Otherwise it lies there - under a bomb that got there meanwhile, if one
-## did (both keep ticking, see _put_bomb). In fire, or with its fuse run out
-## in the air, it goes off on impact.
+## Otherwise it lies there - on a pickup lying there, under a bomb that got
+## there meanwhile, if one did (both keep ticking, see _put_bomb). In fire,
+## or with its fuse run out in the air, it goes off on impact (its fire
+## catches the pickup under it, as fire does - see Powerup.when_blasted).
 func on_bomb_lob_landed(bomb: Bomb, cell: Vector2i) -> void:
 	Audio.play(&"bomb_land")
 	if is_hole(cell):
 		_drop_bomb_into_hole(bomb, cell)
 		return
-	if is_launcher(cell):
+	if is_launcher(cell) and not launch_targets(cell).is_empty():
 		launch_bomb(bomb, cell)
 		return
-	if get_teleporter_id(cell) >= 0:
+	if bomb_teleporter_id(cell) >= 0:
 		var exit := passage_exit(cell, cell, Vector2i.ZERO, true)
 		if exit != NO_EXIT:
 			# (moved: _on_bomb_moved puts it on the grid over there)
@@ -911,8 +932,6 @@ func on_bomb_lob_landed(bomb: Bomb, cell: Vector2i) -> void:
 	if not is_tile_walkable(cell) and not has_bomb_at(cell):
 		bomb.trigger_explosion()  # (never expected: nothing walls a tile in meanwhile)
 		return
-	if powerups.has(cell):
-		powerups[cell].force_destroy(false)  # it came down on a power-up
 	_put_bomb(cell, bomb)
 	# Came down in fire: the blast was already touching it in the air (when
 	# it couldn't go off), so it goes off now.
@@ -956,11 +975,17 @@ func _watch_powerup(powerup: Powerup) -> void:
 	powerup.collected.connect(func() -> void: _on_powerup_removed(powerup.grid_pos))
 	powerup.destroyed.connect(func() -> void: _on_powerup_removed(powerup.grid_pos))
 	powerup.blasted.connect(_on_powerup_blasted.bind(powerup))
+	powerup.expired.connect(func() -> void:
+		if authority and powerups.get(powerup.grid_pos) == powerup:
+			powerup.vanish())  # (clients hear it's gone)
 
 
+## A pickup lies at `pos` - under the bomb there, if there's one (the cell
+## stays a bomb's until it's gone - see _take_bomb).
 func _put_powerup(pos: Vector2i, powerup: Powerup) -> void:
 	powerups[pos] = powerup
-	grid[pos.x][pos.y] = CellType.POWERUP
+	if not bombs.has(pos):
+		grid[pos.x][pos.y] = CellType.POWERUP
 
 
 ## Takes a power-up off the floor (it's being knocked away) - quietly: the
@@ -979,12 +1004,13 @@ func _lift_powerup(pos: Vector2i) -> void:
 ## a blessing and a blessed one: the rules decide
 ## (GameSettings.curse_when_cursed, blessing_when_blessed) - leave it, knock
 ## it away, stack it, or replace theirs (knocking the old one away, maybe).
-## A ghost picks up nothing. A curse a blessed player can't take (or a
+## A ghost picks up nothing (but with GameSettings.blessing_ghost_pickups).
+## A curse a blessed player can't take (or a
 ## blessing a cursed one can't - GameSettings.blessed_ignore_curses,
 ## cursed_ignore_blessings): GameSettings.impervious_touch says what
 ## happens to it.
 func _offer_powerup(player: Player, powerup: Powerup) -> void:
-	if player.is_ghost():
+	if player.is_ghost() and not GameSettings.blessing_ghost_pickups:
 		return
 	if Powerup.is_item(powerup.type):
 		_offer_item(player, powerup)
@@ -1018,12 +1044,13 @@ func _offer_powerup(player: Player, powerup: Powerup) -> void:
 					player.position)
 
 
-## An item: taken if their hands are free; if they hold one, the rules
-## decide (GameSettings.item_when_holding) - leave it, knock it away, or
-## take it (the old one gone, or knocked away). Not while they're using the
+## An item: taken if they have room for it (GameSettings.item_capacity);
+## if their hands are full, the rules decide (GameSettings.item_when_holding)
+## - leave it, knock it away, or take it instead of the one in use (that one
+## gone, or knocked away). Not while they're using the
 ## one they hold (aiming it, its remote bomb is out...).
 func _offer_item(player: Player, powerup: Powerup) -> void:
-	if player.items.held == Player.ItemType.NONE:
+	if not player.items.is_full():
 		powerup.try_collect(player)
 		return
 	if player.items.is_busy():
@@ -1041,12 +1068,13 @@ func _offer_item(player: Player, powerup: Powerup) -> void:
 
 ## An explosion hit a curse or blessing that isn't simply destroyed
 ## (GameSettings.curse_when_blasted, blessing_when_blasted): unharmed, or
-## knocked away (the host decides - clients hear about it).
+## knocked away - and with nowhere to go, it burns after all (the host
+## decides - clients hear about it).
 func _on_powerup_blasted(powerup: Powerup) -> void:
 	if not authority or not is_instance_valid(powerup):
 		return
-	if powerup.when_blasted() == GameSettings.CurseWhenBlasted.KNOCK_AWAY:
-		knock_powerup(powerup)
+	if powerup.when_blasted() == GameSettings.CurseWhenBlasted.KNOCK_AWAY and not knock_powerup(powerup):
+		powerup.force_destroy(false)
 
 
 ## Host: the power-up lying on the floor flies off in a high arc to a random
@@ -1071,9 +1099,12 @@ func throw_curse(type: Powerup.Type, from: Vector2) -> void:
 
 
 ## Host: a new power-up flies off from `from` (arena pixels) in a high arc
-## onto `target` (nothing if it's NO_EXIT) - and lies there.
+## onto `target` - and lies there. NO_EXIT (nowhere for it to land): it's
+## lost, burning up as it comes out.
 func throw_powerup(type: Powerup.Type, from: Vector2, target: Vector2i) -> void:
 	if target == NO_EXIT:
+		Audio.play(&"powerup_burn")
+		Log.info(LOG_TAG, "Nowhere for %s to land: lost" % Powerup.INFO[type]["name"])
 		return
 	report("powerup_knock", { "cell": NO_EXIT, "from": from, "to": target, "type": type })
 	_fly_powerup(_new_flying_powerup(type, from), target)
@@ -1081,33 +1112,42 @@ func throw_powerup(type: Powerup.Type, from: Vector2, target: Vector2i) -> void:
 
 ## How far from where a player died their power-ups land (tiles), with
 ## GameSettings.DeathDrops.NEARBY - farther only if there's no room closer.
+## How far from where they're let go pickups land (tiles) when nothing
+## says otherwise: a magnet's that couldn't be taken, a dead player's items,
+## a crate's extra ones (see _on_soft_block_destroyed).
 const NEARBY_DROP_RADIUS := 2.5
+const CRATE_DROP_RADIUS := 1.5
 
 
-## Host: a player died (not left the round). Their power-ups, per
-## GameSettings.death_drops: go with them, or a share
+## Host: a player died (not left the round). The items they held fly off
+## onto tiles nearby, with GameSettings.item_drop_on_death. Their
+## power-ups, per GameSettings.death_drops: disappear with them, or a share
 ## (death_drop_percent, picked at random) flies off from where they died -
-## onto tiles around there, or anywhere in the arena.
+## onto tiles within death_drop_radius (0: anywhere in the arena).
 func _drop_powerups_of(player: Player) -> void:
-	if not authority or player.has_left or GameSettings.death_drops == GameSettings.DeathDrops.NONE:
+	if not authority or player.has_left:
+		return
+	var from := player.position
+	if GameSettings.item_drop_on_death and player.items:
+		for item: Player.ItemType in player.items.dropped:
+			throw_powerup(Powerup.type_for_item(item), from, _pick_landing_spot_near(Grid.world_to_grid(from)))
+	if GameSettings.death_drops == GameSettings.DeathDrops.NONE:
 		return
 	var collected := player.collected_powerups()
 	var count := roundi(collected.size() * GameSettings.death_drop_percent / 100.0)
 	for i in count:
 		var type: Powerup.Type = collected.pop_at(rng.randi_range(0, collected.size() - 1))
-		var from := player.position
-		var target := _pick_landing_spot_near(Grid.world_to_grid(from)) \
-			if GameSettings.death_drops == GameSettings.DeathDrops.NEARBY \
-			else _pick_landing_spot(NO_EXIT)
-		if target == NO_EXIT:
-			return  # nowhere left to land
+		var target := _pick_landing_spot_near(Grid.world_to_grid(from), NO_EXIT, GameSettings.death_drop_radius)
 		throw_powerup(type, from, target)
+		if target == NO_EXIT:
+			return  # nowhere left to land (the rest are lost too)
 
 
 ## Host: the leaky curse - power-up `type` pops out of `player` onto a free
-## tile near them (not their own). False if there's nowhere for it to go.
+## tile near them (not their own - within GameSettings.curse_leaky_radius).
+## False if there's nowhere for it to go.
 func leak_powerup(player: Player, type: Powerup.Type) -> bool:
-	var target := _pick_landing_spot_near(player.grid_pos, player.grid_pos)
+	var target := _pick_landing_spot_near(player.grid_pos, player.grid_pos, GameSettings.curse_leaky_radius)
 	if target == NO_EXIT:
 		return false
 	Audio.play(&"curse_leak")
@@ -1115,14 +1155,17 @@ func leak_powerup(player: Player, type: Powerup.Type) -> bool:
 	return true
 
 
-## A random free tile near `cell` (within NEARBY_DROP_RADIUS - or the
-## nearest ones, if none is) but `except`, NO_EXIT if there's none at all.
-func _pick_landing_spot_near(cell: Vector2i, except := NO_EXIT) -> Vector2i:
+## A random free tile near `cell` (within `radius` tiles - or the nearest
+## ones, if none is; radius 0: anywhere) but `except`, NO_EXIT if there's
+## none at all.
+func _pick_landing_spot_near(cell: Vector2i, except := NO_EXIT, radius := NEARBY_DROP_RADIUS) -> Vector2i:
+	if radius <= 0.0:
+		return _pick_landing_spot(except)
 	var spots := powerup_landing_spots(except)
 	if spots.is_empty():
 		return NO_EXIT
 	var near := spots.filter(func(spot: Vector2i) -> bool:
-		return Vector2(spot - cell).length() <= NEARBY_DROP_RADIUS)
+		return Vector2(spot - cell).length() <= radius)
 	if near.is_empty():
 		var nearest: float = spots.map(func(spot: Vector2i) -> float: return Vector2(spot - cell).length()).min()
 		near = spots.filter(func(spot: Vector2i) -> bool:
@@ -1146,9 +1189,10 @@ func _fly_powerup(powerup: Powerup, target: Vector2i) -> void:
 
 
 ## A knocked-away power-up came down. On the host, if the tile can't take
-## it any more (a bomb, a block or another power-up got there - or it fell
-## away into the void), it's knocked on again (or lost); in fire, the
-## blast rules apply.
+## it any more (another pickup or a block got there - see can_pickup_land;
+## a bomb that did, it lies under), it's knocked on again - or, with
+## nowhere left to go, lost (burning up); fallen away into the void, it's
+## gone. In fire, the blast rules apply.
 func _on_powerup_landed(cell: Vector2i, powerup: Powerup) -> void:
 	if _flying_powerups.get(cell) == powerup:
 		_flying_powerups.erase(cell)
@@ -1162,30 +1206,53 @@ func _on_powerup_landed(cell: Vector2i, powerup: Powerup) -> void:
 		powerup.queue_free()
 		report("powerup_gone", { "cell": cell })
 		return
-	if powerups.has(cell) or not is_lob_target(cell):
-		if not knock_powerup(powerup):
-			powerup.queue_free()  # nowhere left to go
-			report("powerup_gone", { "cell": cell })
+	if not can_pickup_land(cell, true):
+		# A client left its copy lying there - unless another pickup lies there.
+		var shown_at := NO_EXIT if powerups.has(cell) else cell
+		var target := _pick_landing_spot(cell)
+		if target == NO_EXIT:
+			Audio.play(&"powerup_burn")
+			powerup.queue_free()
+			if shown_at != NO_EXIT:
+				report("powerup_gone", { "cell": shown_at })
+			return
+		report("powerup_knock", { "cell": shown_at, "from": powerup.position, "to": target, "type": powerup.type })
+		_fly_powerup(powerup, target)
 		return
 	_put_powerup(cell, powerup)
 	if is_burning(cell):
 		powerup.force_destroy()
 
 
-## Every tile a knocked-away power-up can come down on (but `except`): where
-## a launcher's bomb could (is_lob_target), not already aimed at by another
-## curse in the air - and not in fire (it was just knocked out of one,
-## maybe). On a teleporter pad or launcher it just lies there: those only
-## send bombs and players on.
+## A tile a pickup can come down on: one a launcher's bomb could
+## (is_lob_target) - but never one with a pickup on it already. With
+## `under_bombs`, a bomb's tile too: it lies under the bomb (and the bomb's
+## fire catches it - see Powerup.when_blasted).
+func can_pickup_land(cell: Vector2i, under_bombs := false) -> bool:
+	if not is_in_bounds(cell) or powerups.has(cell):
+		return false
+	if bombs.has(cell):
+		return under_bombs and not is_hole(cell) and not cell_has_flag(cell, LevelData.TileFlag.NO_DROP_TARGET)
+	return is_lob_target(cell)
+
+
+## Every tile a knocked-away power-up can come down on (but `except`): a
+## free one (can_pickup_land), not already aimed at by another pickup in
+## the air - and not in fire (it was just knocked out of one, maybe). Only
+## if there's none: under a bomb. On a teleporter pad or launcher it just
+## lies there: those only send bombs and players on.
 func powerup_landing_spots(except: Vector2i) -> Array[Vector2i]:
-	var spots: Array[Vector2i] = []
-	for x in width:
-		for y in height:
-			var cell := Vector2i(x, y)
-			if cell != except and is_lob_target(cell) and not _flying_powerups.has(cell) \
-					and not is_burning(cell):
-				spots.append(cell)
-	return spots
+	for under_bombs in [false, true]:
+		var spots: Array[Vector2i] = []
+		for x in width:
+			for y in height:
+				var cell := Vector2i(x, y)
+				if cell != except and can_pickup_land(cell, under_bombs) and not _flying_powerups.has(cell) \
+						and not is_burning(cell):
+					spots.append(cell)
+		if not spots.is_empty():
+			return spots
+	return []
 
 
 
@@ -1283,13 +1350,33 @@ func _defuse_for_sappers() -> void:
 				defuse_bomb(bomb)
 
 
-## Host: the bomb goes out and is gone, without going off.
-func defuse_bomb(bomb: Bomb) -> void:
+## Host: a chomper that eats bombs (GameSettings.blessing_chomp_eats_bombs)
+## touching one - any, theirs too - eats it: their bodies overlapping
+## (moving freely) or on its tile (on the grid). It's gone, without going
+## off.
+func _eat_bombs_for_chompers() -> void:
+	if not GameSettings.blessing_chomp_eats_bombs:
+		return
+	var free := GameSettings.movement_mode == GameSettings.MovementMode.FREE
+	for chomper in players:
+		if not _is_active_chomper(chomper):
+			continue
+		for bomb in ground_bombs():
+			if bomb.is_defused():
+				continue
+			if chomper.overlaps_rect(bomb.get_hitbox_rect()) if free else bomb.grid_pos == chomper.grid_pos:
+				Log.info(LOG_TAG, "Player %d ate the bomb at %s" % [chomper.get_player_id(), bomb.grid_pos])
+				defuse_bomb(bomb, &"chomp")
+
+
+## Host: the bomb goes out and is gone, without going off (`sound`: how it
+## sounds - a sapper's defusing, a chomper's bite).
+func defuse_bomb(bomb: Bomb, sound := &"bomb_defuse") -> void:
 	if bomb.is_defused():
 		return
 	Log.info(LOG_TAG, "Bomb at %s defused" % bomb.grid_pos)
 	_take_bomb(bomb.grid_pos, bomb)
-	Audio.play(&"bomb_defuse")
+	Audio.play(sound)
 	report("bomb_defused", { "id": bomb.net_id })
 	bomb.defuse()
 
@@ -1372,7 +1459,7 @@ func _pull_to_magnets() -> void:
 			if not is_instance_valid(powerup) or powerup.is_flying() or cell == player.grid_pos \
 					or Powerup.is_curse(powerup.type) or Vector2(cell - player.grid_pos).length() > GameSettings.blessing_magnet_radius:
 				continue
-			if Powerup.is_item(powerup.type) and player.items.held != Player.ItemType.NONE:
+			if Powerup.is_item(powerup.type) and player.items.is_full():
 				continue  # (hands full)
 			if Powerup.is_blessing(powerup.type) and (not player.can_take_blessing() \
 					or GameSettings.blessing_when_blessed in [
@@ -1411,6 +1498,8 @@ func _on_powerup_reached(player: Player, powerup: Powerup) -> void:
 
 ## Host: fire caught a player blessed with blink - they teleport away
 ## instead (see blink_target). False if there's nowhere to go: they burn.
+## With GameSettings.blessing_blink_charges, the blessing ends once they're
+## used up.
 func _blink_away(player: Player) -> bool:
 	if not player.has_blessing(Player.BlessingType.BLINK):
 		return false
@@ -1419,19 +1508,26 @@ func _blink_away(player: Player) -> bool:
 		return false
 	Log.info(LOG_TAG, "Player %d blinked out of the fire to %s" % [player.get_player_id(), target])
 	player.blink_to(target)
+	if GameSettings.blessing_blink_charges > 0:
+		player.blink_charges -= 1
+		if player.blink_charges <= 0:
+			player.end_blessing(Player.BlessingType.BLINK)
 	return true
 
 
-## Host: where a player blessed with blink escapes to - a random tile they
-## can stand on with nothing on it (no bomb, power-up, player, fire or
-## poison mist; not a hole, warp field, teleporter pad or launcher), out of
-## any bomb's reach, from which they can get away from a bomb of their own:
-## a free tile next to it and one round the corner from that
-## (has_escape_route). Failing that, any such tile out of reach; NO_EXIT if
-## there's none.
+## Host: where a player blessed with blink (or pressing the panic button)
+## escapes to - a random tile they can stand on with nothing on it (no
+## bomb, power-up, player, fire or poison mist; not a hole, warp field,
+## teleporter pad or launcher), out of any bomb's reach, from which they
+## can get away from a bomb of their own: a free tile next to it and one
+## round the corner from that (has_escape_route). Failing that, any such
+## tile out of reach; failing that, the same on a pickup that isn't a curse
+## (they land on it - and pick it up, if they can). NO_EXIT if there's none.
 func blink_target(player: Player) -> Vector2i:
 	var best: Array[Vector2i] = []
 	var safe: Array[Vector2i] = []
+	var best_on_pickups: Array[Vector2i] = []
+	var safe_on_pickups: Array[Vector2i] = []
 	for x in width:
 		for y in height:
 			var cell := Vector2i(x, y)
@@ -1439,11 +1535,22 @@ func blink_target(player: Player) -> Vector2i:
 					or get_mist(cell) == LevelData.Tile.POISON_MIST or get_teleporter_id(cell) >= 0 \
 					or is_launcher(cell) or is_in_bomb_reach(cell):
 				continue
-			safe.append(cell)
-			if has_escape_route(cell):
-				best.append(cell)
-	var choices := best if not best.is_empty() else safe
-	return choices[rng.randi_range(0, choices.size() - 1)] if not choices.is_empty() else NO_EXIT
+			var pickup: Powerup = powerups.get(cell)
+			if pickup and Powerup.is_curse(pickup.type):
+				continue
+			var escape := has_escape_route(cell)
+			if pickup:
+				safe_on_pickups.append(cell)
+				if escape:
+					best_on_pickups.append(cell)
+			else:
+				safe.append(cell)
+				if escape:
+					best.append(cell)
+	for choices: Array[Vector2i] in [best, safe, best_on_pickups, safe_on_pickups]:
+		if not choices.is_empty():
+			return choices[rng.randi_range(0, choices.size() - 1)]
+	return NO_EXIT
 
 
 ## True if someone on `cell` could drop a bomb and get out of its way: a
@@ -1677,8 +1784,11 @@ func _is_conveyor(cell: int) -> bool:
 # PRIVATE - SIGNAL HANDLERS
 # =============================================================================
 
-## A soft block was destroyed: clear the cell and maybe drop a power-up -
-## always one (never a curse or blessing) if a lucky player's fire hit it.
+## A soft block was destroyed: clear the cell and maybe drop a pickup -
+## always one if a lucky player's fire hit it (of the kinds the lucky
+## blessing allows - see Powerup.roll_lucky). Past the first, each one more
+## (up to GameSettings.crate_max_pickups) is in it with
+## crate_extra_pickup_chance: they fly out onto tiles nearby.
 func _on_soft_block_destroyed(pos: Vector2i) -> void:
 	grid[pos.x][pos.y] = floor_cell_type(pos)  # whatever floor it stood on
 	_soft_blocks.erase(pos)
@@ -1689,10 +1799,15 @@ func _on_soft_block_destroyed(pos: Vector2i) -> void:
 	_lucky_blocks.erase(pos)
 	if not authority or is_hole(pos):
 		return
-	if lucky:
-		spawn_powerup(pos, Powerup.roll_power(rng.randf()))
-	elif rng.randf() < GameSettings.powerup_drop_chance:
-		spawn_powerup(pos, Powerup.roll_drop(rng.randf()))
+	if not lucky and rng.randf() >= GameSettings.powerup_drop_chance:
+		return
+	var roll := func() -> Powerup.Type:
+		return Powerup.roll_lucky(rng.randf()) if lucky else Powerup.roll_drop(rng.randf())
+	spawn_powerup(pos, roll.call())
+	for i in GameSettings.crate_max_pickups - 1:
+		if rng.randf() * 100.0 >= GameSettings.crate_extra_pickup_chance:
+			break
+		throw_powerup(roll.call(), Grid.grid_to_world(pos), _pick_landing_spot_near(pos, pos, CRATE_DROP_RADIUS))
 
 
 ## A power-up was collected or destroyed: clean up tracking.
@@ -1871,10 +1986,15 @@ func is_burning(pos: Vector2i) -> bool:
 
 ## What happens to a player is decided by the cell they're in (grid_pos):
 ## a burning cell kills them, a power-up in the cell is picked up. A ghost
-## floats over all of it.
+## floats over all of it (but picks things up, with
+## GameSettings.blessing_ghost_pickups).
 func _apply_cells_to_players() -> void:
 	for player in players:
-		if not is_instance_valid(player) or not player.is_alive or player.is_ghost():
+		if not is_instance_valid(player) or not player.is_alive:
+			continue
+		if player.is_ghost():
+			if GameSettings.blessing_ghost_pickups and powerups.has(player.grid_pos):
+				_offer_powerup(player, powerups[player.grid_pos])
 			continue
 		if is_burning(player.grid_pos) and not GameSettings.debug_invincible and not player.is_invulnerable():
 			if _blink_away(player):
@@ -1917,6 +2037,26 @@ func _spread_curses() -> void:
 				continue
 			if carrier.position.distance_to(other.position) < touching:
 				other.catch_curse(carrier)
+
+
+## Blessings are catching too (GameSettings.blessings_spread), like curses
+## (see _spread_curses): a blessed player touching one without a blessing
+## passes theirs on, on a full timer of their own (Player.catch_blessing).
+## Ghosts neither pass one on nor catch one.
+func _spread_blessings() -> void:
+	if not GameSettings.blessings_spread:
+		return
+	var touching := GameSettings.player_hitbox_size
+	for carrier in players:
+		if not is_instance_valid(carrier) or not carrier.is_alive or not carrier.has_active_blessing() \
+				or carrier.is_ghost():
+			continue
+		for other in players:
+			if other == carrier or not is_instance_valid(other) or not other.is_alive \
+					or other.has_active_blessing() or other.is_ghost() or not other.can_take_blessing():
+				continue
+			if carrier.position.distance_to(other.position) < touching:
+				other.catch_blessing(carrier)
 
 
 ## Host: a player breathed in poison mist too long (see Player).
@@ -2017,7 +2157,7 @@ func _take_bomb(pos: Vector2i, bomb: Bomb) -> void:
 	if stack.is_empty():
 		_stacked_bombs.erase(pos)
 	if not bombs.has(pos) and is_in_bounds(pos) and grid[pos.x][pos.y] == CellType.BOMB:
-		grid[pos.x][pos.y] = floor_cell_type(pos)
+		grid[pos.x][pos.y] = CellType.POWERUP if powerups.has(pos) else floor_cell_type(pos)
 
 
 func _drop_bomb_into_hole(bomb: Bomb, hole: Vector2i) -> void:
@@ -2078,7 +2218,7 @@ func _process_special_floors() -> void:
 		elif arrow != Vector2i.ZERO:
 			if can_bomb_move_to(pos + arrow):
 				kick_bomb(pos, arrow)
-		elif get_teleporter_id(pos) >= 0 and bomb.arrived_at != pos:
+		elif bomb_teleporter_id(pos) >= 0 and bomb.arrived_at != pos:
 			var exit := passage_exit(pos, pos, Vector2i.ZERO, true)
 			if exit != NO_EXIT:
 				_track_bomb_movement(bomb)

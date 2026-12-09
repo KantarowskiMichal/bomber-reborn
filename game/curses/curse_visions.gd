@@ -3,17 +3,22 @@ extends Node2D
 ## Curses that only change what a screen shows: blind and paranoia (see
 ## Player.CurseType). A child of the Arena, on every machine.
 ##
-## A screen belongs to the machine's own players (Player.is_local): when
-## one of them is cursed, this screen shows it - other machines' screens
-## don't. Playing alone on a machine, only you are affected; sharing a
-## screen, everyone on it is:
+## A screen belongs to the machine's own players (Player.is_local). When
+## every player has a screen of their own (each on their own machine), a
+## cursed player's screen shows the curse and the others' don't - or, with
+## GameSettings.curse_visions_everyone, everyone's does. When players share
+## a screen, it shows on every screen: anyone's curse is everyone's (see
+## shows_everyones). On a screen it shows on:
 ## - blind: the screen goes pitch dark, fog rolling about in it, but for a
 ##   little round each of this machine's players
 ##   (GameSettings.curse_blind_radius) - nothing further shows through:
-##   not the floor, fire, bombs or anyone,
-## - paranoia: fake bombs appear on tiles round the cursed players (about
-##   every GameSettings.curse_paranoia_interval) - they tick like real ones
-##   and go off in harmless fire. Only this machine hears them.
+##   not the floor, fire, bombs or anyone. Nobody of its own left in the
+##   round, it stays clear (watching),
+## - paranoia: fake bombs appear on tiles round the cursed player - only
+##   them, whoever's screen it is (about every
+##   GameSettings.curse_paranoia_interval, up to curse_paranoia_reach tiles
+##   away) - they tick like real ones and go off in harmless fire. Only the
+##   machines that see them hear them.
 ##
 ## Nothing here touches the game: random numbers come from a stream of
 ## its own (never Arena.rng, which decides what happens in the round).
@@ -23,19 +28,14 @@ const Z_INDEX := 60
 ## How far the darkness reaches past the arena (px) - however the camera
 ## frames it, the edges stay dark.
 const DARK_MARGIN := 2000.0
-## Blind: the darkness' color - nothing shows through it - the fog rolling
-## about in it and creeping in at the edge of the light, how soft that edge
-## is (tiles), and how fast the darkness comes and goes (per second).
+## Blind: the darkness' color - nothing shows through it - and the fog
+## rolling about in it and creeping in at the edge of the light (how soft
+## that edge is, and how fast the darkness comes and goes:
+## GameSettings.curse_blind_softness, curse_blind_fade).
 const DARK_COLOR := Color(0.01, 0.01, 0.03, 1.0)
 const FOG_COLOR := Color(0.16, 0.17, 0.24, 1.0)
-const LIGHT_SOFTNESS := 1.0
-const FADE_RATE := 3.0
 ## Most lights the darkness has (players on one screen).
 const MAX_LIGHTS := 8
-## Paranoia: fake bombs appear this many tiles from the player (at most),
-## and their fire reaches this far.
-const FAKE_REACH := 3
-const FAKE_FIRE_RANGE := Vector2i(1, 3)
 
 const _SHADER := """
 shader_type canvas_item;
@@ -133,8 +133,9 @@ func _process(delta: float) -> void:
 	if not arena:
 		return
 	var viewers := screen_players()
-	_update_darkness(viewers, delta)
-	_update_paranoia(viewers, delta)
+	var cursed := cursed_players()
+	_update_darkness(viewers, cursed, delta)
+	_update_paranoia(cursed, delta)
 
 
 ## This screen's players: the machine's own, still in the round.
@@ -146,20 +147,53 @@ func screen_players() -> Array[Player]:
 	return result
 
 
-## True if `curse` is on this screen: one of its players has it.
+## Every player's curses show on this screen: always when players share a
+## screen (not each on a machine of their own) - else with
+## GameSettings.curse_visions_everyone.
+func shows_everyones() -> bool:
+	return GameSettings.curse_visions_everyone or not _each_on_own_machine()
+
+
+func _each_on_own_machine() -> bool:
+	var peers := {}
+	for player in arena.players:
+		if not is_instance_valid(player):
+			continue
+		if peers.has(player.peer):
+			return false
+		peers[player.peer] = true
+	return true
+
+
+## The players whose curses this screen shows: its own - or everyone still
+## in the round (see shows_everyones).
+func cursed_players() -> Array[Player]:
+	if not shows_everyones():
+		return screen_players()
+	var result: Array[Player] = []
+	for player in arena.players:
+		if is_instance_valid(player) and player.is_alive:
+			result.append(player)
+	return result
+
+
+## True if `curse` is on this screen: one of the players whose curses it
+## shows has it.
 func is_on_screen(curse: Player.CurseType) -> bool:
-	return screen_players().any(func(player: Player) -> bool: return player.has_curse(curse))
+	return cursed_players().any(func(player: Player) -> bool: return player.has_curse(curse))
 
 
 # =============================================================================
 # BLIND
 # =============================================================================
 
-## Dark but for a light round each of this screen's players, while one of
-## them is blind - fading in and out.
-func _update_darkness(viewers: Array[Player], delta: float) -> void:
-	var blind := viewers.any(func(player: Player) -> bool: return player.has_curse(Player.CurseType.BLIND))
-	darkness = move_toward(darkness, 1.0 if blind else 0.0, FADE_RATE * delta)
+## Dark but for a light round each of this screen's players (`viewers`),
+## while one of `cursed` is blind - fading in and out. With nobody of its
+## own left to light it, the screen stays clear.
+func _update_darkness(viewers: Array[Player], cursed: Array[Player], delta: float) -> void:
+	var blind := not viewers.is_empty() \
+		and cursed.any(func(player: Player) -> bool: return player.has_curse(Player.CurseType.BLIND))
+	darkness = move_toward(darkness, 1.0 if blind else 0.0, maxf(GameSettings.curse_blind_fade, 0.1) * delta)
 	_dark.visible = darkness > 0.0
 	if not _dark.visible:
 		return
@@ -174,7 +208,7 @@ func _update_darkness(viewers: Array[Player], delta: float) -> void:
 	_material.set_shader_parameter("lights", lights)
 	_material.set_shader_parameter("light_count", mini(viewers.size(), MAX_LIGHTS))
 	_material.set_shader_parameter("radius", GameSettings.curse_blind_radius * tile)
-	_material.set_shader_parameter("softness", LIGHT_SOFTNESS * tile)
+	_material.set_shader_parameter("softness", maxf(GameSettings.curse_blind_softness, 0.05) * tile)
 	_material.set_shader_parameter("strength", darkness)
 
 
@@ -182,11 +216,11 @@ func _update_darkness(viewers: Array[Player], delta: float) -> void:
 # PARANOIA
 # =============================================================================
 
-## Fake bombs round each of this screen's paranoid players, now and then;
-## the ones ticking go off when their time's up. When nobody here is
-## paranoid any more, the ones left fade away.
-func _update_paranoia(viewers: Array[Player], delta: float) -> void:
-	var paranoid := viewers.filter(func(player: Player) -> bool:
+## Fake bombs round each paranoid one of `cursed`, now and then; the ones
+## ticking go off when their time's up. When nobody here is paranoid any
+## more, the ones left fade away.
+func _update_paranoia(cursed: Array[Player], delta: float) -> void:
+	var paranoid := cursed.filter(func(player: Player) -> bool:
 		return player.has_curse(Player.CurseType.PARANOIA))
 	for player: Player in _paranoia_timers.keys():
 		if player not in paranoid:
@@ -218,12 +252,15 @@ func _next_wait() -> float:
 	return maxf(GameSettings.curse_paranoia_interval, 0.1) * rng.randf_range(0.6, 1.4)
 
 
-## A fake bomb on a free tile near `player` (not theirs), in a random
-## player's color - like the real thing, but nothing else knows it's there.
+## A fake bomb on a free tile near `player` (not theirs - at most
+## GameSettings.curse_paranoia_reach away), in a random player's color -
+## like the real thing, but nothing else knows it's there. Its fire
+## reaches 1 to curse_paranoia_fire tiles.
 func _place_fake_bomb(player: Player) -> void:
 	var spots: Array[Vector2i] = []
-	for x in range(-FAKE_REACH, FAKE_REACH + 1):
-		for y in range(-FAKE_REACH, FAKE_REACH + 1):
+	var reach := maxi(GameSettings.curse_paranoia_reach, 1)
+	for x in range(-reach, reach + 1):
+		for y in range(-reach, reach + 1):
 			var cell := player.grid_pos + Vector2i(x, y)
 			if cell != player.grid_pos and arena.can_place_bomb(cell) and not _has_fake_at(cell):
 				spots.append(cell)
@@ -232,7 +269,7 @@ func _place_fake_bomb(player: Player) -> void:
 	var cell := spots[rng.randi_range(0, spots.size() - 1)]
 	var bomb: Bomb = Arena.BombScene.instantiate()
 	bomb.authority = false  # its fuse decides nothing (see Bomb._on_fuse_expired)
-	bomb.setup(cell, rng.randi_range(FAKE_FIRE_RANGE.x, FAKE_FIRE_RANGE.y))
+	bomb.setup(cell, rng.randi_range(1, maxi(GameSettings.curse_paranoia_fire, 1)))
 	bomb.replica_target = bomb.position
 	bomb.collision_layer = 0  # no fire sets it off
 	bomb.monitorable = false

@@ -29,11 +29,15 @@ func _process(_delta: float) -> void:
 # LAND MINES
 # =============================================================================
 
-## Host: a mine on `cell`, `owner`'s. False if there's one there already.
+## Host: a mine on `cell`, `owner`'s - its fire reaching
+## GameSettings.item_mine_range, or (0) as far as the owner's own fire does
+## now. False if there's one there already.
 func place_mine(cell: Vector2i, owner: Player) -> bool:
 	if _mines.has(cell) or not arena.is_tile_walkable(cell) or arena.is_hole(cell):
 		return false
 	_add_mine(cell, owner.get_player_id(), owner.player_color)
+	_mines[cell].fire_range = GameSettings.item_mine_range if GameSettings.item_mine_range > 0 \
+		else owner.get_bomb_range()
 	Audio.play(&"mine_place")
 	arena.report("mine", { "cell": cell, "owner": owner.get_player_id(), "color": owner.player_color })
 	return true
@@ -74,10 +78,11 @@ func _check_mines() -> void:
 
 
 func _detonate_mine(cell: Vector2i) -> void:
+	var reach: int = _mines[cell].fire_range
 	Audio.play(&"mine_click")
 	_remove_mine(cell)
 	arena.report("mine_gone", { "cell": cell })
-	arena.explode_at(cell, GameSettings.item_mine_range)
+	arena.explode_at(cell, reach)
 
 
 func _remove_mine(cell: Vector2i) -> void:
@@ -251,13 +256,9 @@ func _throw_curse(data: Dictionary) -> void:
 # ORBITAL STRIKES
 # =============================================================================
 
-## How long each missile's crosshair shows, and the time between missiles.
-const ORBITAL_WARNING := 0.35
-const ORBITAL_STAGGER := 0.12
-
-
 ## Host: after GameSettings.item_orbital_delay (the area marked meanwhile),
-## item_orbital_missiles missiles rain down round `cell`.
+## item_orbital_missiles missiles rain down round `cell` - each one's
+## crosshair shows item_orbital_warning first, item_orbital_stagger apart.
 func orbital(cell: Vector2i) -> void:
 	var data := { "cell": cell, "radius": GameSettings.item_orbital_radius, "delay": GameSettings.item_orbital_delay }
 	_show_orbital(data)
@@ -268,7 +269,7 @@ func orbital(cell: Vector2i) -> void:
 			if spots.is_empty():
 				return
 			var spot: Vector2i = spots[arena.rng.randi_range(0, spots.size() - 1)]
-			_drop_missile(spot, ORBITAL_WARNING + i * ORBITAL_STAGGER))
+			_drop_missile(spot, GameSettings.item_orbital_warning + i * GameSettings.item_orbital_stagger))
 
 
 ## The tiles round `cell` the missiles can hit (not walls).

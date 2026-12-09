@@ -497,11 +497,48 @@ func _start_round() -> void:
 	round_started = true
 	for player in players:
 		player.controls_enabled = true
+	if not is_client():
+		_give_starting_pickups()
 	if _sudden_death:
 		_sudden_death.start_clock()
 	Audio.play_battle_music()
 	if _sync:
 		_sync.send("go")
+
+
+## Host, at GO: every player gets what the match rules say they start the
+## round with (GameSettings.start_curse, start_blessing, start_item) - that
+## one, or a random one by the crates' chances - and its time starts now.
+func _give_starting_pickups() -> void:
+	for player in players:
+		if not is_instance_valid(player) or not player.is_alive:
+			continue
+		for setting: String in ["start_curse", "start_blessing", "start_item"]:
+			var type := _starting_pickup(setting)
+			if type < 0:
+				continue
+			if Powerup.is_curse(type):
+				player.apply_curse(Powerup.curse_of(type))
+			elif Powerup.is_blessing(type):
+				player.apply_blessing(Powerup.blessing_of(type))
+			elif Powerup.is_item(type):
+				player.items.take(Powerup.item_of(type))
+
+
+## The pickup a start_* setting gives: its Powerup.Type, a random one of
+## its kind (START_RANDOM), or -1 (START_NONE).
+func _starting_pickup(setting: String) -> int:
+	var value: int = GameSettings.get(setting)
+	if value != GameSettings.START_RANDOM:
+		return value if value >= 0 else -1
+	var roll := _arena.rng.randf()
+	match setting:
+		"start_curse":
+			return Powerup.roll_curse(roll)
+		"start_blessing":
+			return Powerup.roll_from(Powerup.blessing_weights(), roll)
+		_:
+			return Powerup.roll_from(Powerup.item_weights(), roll)
 
 
 # =============================================================================
