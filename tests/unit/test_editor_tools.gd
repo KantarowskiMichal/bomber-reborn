@@ -356,13 +356,35 @@ func test_export_then_import() -> void:
 
 # --- Palette --------------------------------------------------------------------------
 
-func test_the_palette_has_a_tab_per_layer_and_spawns() -> void:
+func test_the_sidebar_has_tiles_paint_and_level_pages() -> void:
 	await _open()
 	var tabs: TabContainer = editor._palette
 	var names: Array[String] = []
 	for i in tabs.get_tab_count():
-		names.append(tabs.get_tab_title(i))
-	assert_eq(names, ["Floor", "Blocks", "Mists", "Spawns"] as Array[String])
+		names.append(String(tabs.get_child(i).name))
+	assert_eq(names, ["Tiles", "Paint", "Level"] as Array[String])
+	_key(KEY_F2)
+	assert_eq(tabs.current_tab, 1)
+	assert_eq(editor._brush_tile, editor.PAINT_BRUSH, "the Paint page takes the paint brush up")
+	_key(KEY_F1)
+	assert_eq(editor._brush_tile, LevelData.Tile.HARD_BLOCK, "and the Tiles page the tile brush again")
+
+
+func test_searching_the_tiles() -> void:
+	await _open()
+	editor._tile_search.text = "ice"
+	editor._tile_search.text_changed.emit("ice")
+	var shown: Array = editor._palette_buttons.filter(func(slot: Array) -> bool:
+		return (slot[0] as Control).visible)
+	assert_eq(shown.size(), 1)
+	assert_eq(shown[0][1], LevelData.Tile.ICE)
+	editor._tile_search.text_changed.emit("curse")
+	for slot: Array in editor._palette_buttons:
+		if slot[1] == LevelData.Tile.POWERUP and int(slot[2]["type"]) in editor.CURSES:
+			assert_true((slot[0] as Control).visible, "a whole section by its name")
+	assert_false(editor._palette_buttons[0][0].visible, "not the rest")
+	editor._tile_search.text_changed.emit("")
+	assert_true(editor._palette_buttons.all(func(slot: Array) -> bool: return (slot[0] as Control).visible))
 
 
 func test_every_power_up_and_curse_has_a_button() -> void:
@@ -379,7 +401,7 @@ func test_palette_buttons_show_the_game_tiles() -> void:
 	for slot: Array in editor._palette_buttons:
 		var tile: int = slot[1]
 		if not LevelData.is_spawn(tile):
-			assert_not_null((slot[0] as Button).icon, "%s has its picture" % (slot[0] as Button).text)
+			assert_true((slot[0] as PaletteSwatch).painter.is_valid(), "%s has its picture" % slot[0].tooltip_text)
 
 
 func test_turning_the_brush_turns_its_button() -> void:

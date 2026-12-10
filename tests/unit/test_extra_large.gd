@@ -269,9 +269,12 @@ func test_the_camera_follows_a_crosshair_and_a_laser() -> void:
 	assert_eq(game._follow_point(mine)[0], "laser")
 
 
-func test_the_camera_watches_an_orbital_strike_rain_down() -> void:
+func test_the_camera_goes_back_once_an_orbital_strike_is_called() -> void:
 	var game := _start_on(EXPANSE, true)
 	var mine := game.players[0]
-	game._arena.gadgets.orbital(Vector2i(20, 15), mine.get_player_id())
-	assert_eq(game._follow_point(mine), ["strike", Grid.grid_to_world(Vector2i(20, 15))])
-	assert_eq(game._follow_point(game.players[1])[0], "player", "only the one who called it")
+	mine.items.take(Player.ItemType.ORBITAL)
+	mine.items.interact()
+	mine.items.aim = mine.position + Vector2(900, 0)
+	assert_eq(game._follow_point(mine)[0], "aim")
+	mine.items.interact()  # fires
+	assert_eq(game._follow_point(mine), ["player", mine.position], "straight back to the player")

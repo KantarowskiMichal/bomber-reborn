@@ -8,7 +8,9 @@ extends Node2D
 ##   then go off after their own fuse (sky_bomb_fuse, sky_bomb_range). One
 ##   landing on a bomb goes off at once and sets that one off too.
 ## - MISSILES: the same, but missiles go off as they land (sky_missile_range).
-##   Drops come more often (sky_drop_speedup) and bigger (sky_drop_more_every).
+##   Drops come more often (sky_bomb_speedup, sky_missile_speedup) and bigger
+##   (sky_bomb_more_every, sky_missile_more_every) - bombs and missiles
+##   each have their own settings (see _sky).
 ## - VOID: a bomb with a face (VoidBouncer) hops round the arena; every tile
 ##   it lands on falls into the void, faster and faster (void_interval,
 ##   void_speedup).
@@ -170,10 +172,10 @@ func begin(chosen: int) -> void:
 	scenario = chosen
 	time_left = 0.0
 	Audio.play(&"sudden_death")
-	_drop_interval = GameSettings.sky_drop_interval
+	_drop_interval = _sky("interval")
 	_drop_wait = 0.6  # a moment to read the banner
-	_per_drop = GameSettings.sky_drop_count
-	_more_wait = GameSettings.sky_drop_more_every
+	_per_drop = _sky("count")
+	_more_wait = _sky("more_every")
 	_hop_time = GameSettings.void_interval
 	if scenario == Scenario.VOID:
 		_bouncer = VoidBouncer.new()
@@ -278,17 +280,24 @@ func _catch(player: Player, from: Vector2) -> void:
 # BOMBS AND MISSILES FROM THE SKY
 # =============================================================================
 
+## This scenario's own sky drop setting: the bombs' (sky_bomb_<what>) or
+## the missiles' (sky_missile_<what>).
+func _sky(what: String) -> Variant:
+	return GameSettings.get("sky_%s_%s" % ["bomb" if scenario == Scenario.BOMBS else "missile", what])
+
+
 func _update_drops(delta: float) -> void:
-	if GameSettings.sky_drop_more_every > 0.0:
+	var more_every: float = _sky("more_every")
+	if more_every > 0.0:
 		_more_wait -= delta
 		if _more_wait <= 0.0:
-			_more_wait += GameSettings.sky_drop_more_every
+			_more_wait += more_every
 			_per_drop += 1
 	_drop_wait -= delta
 	if _drop_wait > 0.0:
 		return
 	_drop(_per_drop)
-	_drop_interval = maxf(_drop_interval * (1.0 - GameSettings.sky_drop_speedup / 100.0), MIN_DROP_INTERVAL)
+	_drop_interval = maxf(_drop_interval * (1.0 - float(_sky("speedup")) / 100.0), MIN_DROP_INTERVAL)
 	_drop_wait += _drop_interval
 
 
@@ -304,9 +313,10 @@ func _drop(count: int) -> void:
 	var kind := SkyDrop.Kind.BOMB if scenario == Scenario.BOMBS else SkyDrop.Kind.MISSILE
 	for i in mini(count, open.size()):
 		var cell: Vector2i = open.pop_at(arena.rng.randi_range(0, open.size() - 1))
-		var data := { "kind": kind, "cell": cell, "warning": GameSettings.sky_warning_time }
+		var warning: float = _sky("warning_time")
+		var data := { "kind": kind, "cell": cell, "warning": warning }
 		arena.report("sky_drop", data)
-		var drop := _show_drop(kind, cell, GameSettings.sky_warning_time)
+		var drop := _show_drop(kind, cell, warning)
 		drop.landed.connect(_on_drop_landed)
 
 

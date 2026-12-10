@@ -207,61 +207,71 @@ func _cell_rect(cell: Vector2i) -> Rect2:
 ## Draws a cell's layers (LevelData.get_cell) into `rect`, bottom up: the
 ## arena floor, the floor tile, what stands on it (a little smaller if
 ## there's a floor tile to show round it), then the mist over both.
-## Teleporter pads also show their id, spawns their number.
-func draw_cell(rect: Rect2, cell: Array, glyphs := true, alpha := 1.0, alt_floor := false) -> void:
+## Teleporter pads also show their id, spawns their number. `on`: drawn on
+## another control instead (the editor's palette swatches).
+func draw_cell(rect: Rect2, cell: Array, glyphs := true, alpha := 1.0, alt_floor := false,
+		on: CanvasItem = null) -> void:
+	var t: CanvasItem = on if on else self
 	var floor_tint := ArenaFloor.ALT_TILE_TINT if alt_floor else Color.WHITE
-	draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false, Color(floor_tint, alpha))
+	t.draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false, Color(floor_tint, alpha))
+	if cell.size() > LevelData.PAINT_INDEX:
+		FloorPaint.draw(t, rect, cell[LevelData.PAINT_INDEX], alpha)
 	var floor_tile: int = cell[LevelData.Layer.FLOOR][0]
 	var solid: int = cell[LevelData.Layer.SOLID][0]
 	var mist: int = cell[LevelData.Layer.EFFECT][0]
-	_draw_tile(rect, floor_tile, cell[LevelData.Layer.FLOOR][1], alpha)
+	_draw_tile(rect, floor_tile, cell[LevelData.Layer.FLOOR][1], alpha, t)
 	if solid != LevelData.Tile.EMPTY:
 		var inset := rect.size.x * SOLID_ON_FLOOR_INSET if floor_tile != LevelData.Tile.EMPTY else 0.0
-		_draw_tile(rect.grow(-inset), solid, cell[LevelData.Layer.SOLID][1], alpha)
+		_draw_tile(rect.grow(-inset), solid, cell[LevelData.Layer.SOLID][1], alpha, t)
 	if mist != LevelData.Tile.EMPTY:
-		_draw_tile(rect, mist, {}, alpha)
+		_draw_tile(rect, mist, {}, alpha, t)
 		# Hatched over too, so the mist reads as over the tiles, not a tile.
 		var color: Color = info(mist)["color"]
 		var size := rect.size.x
 		for offset in range(-int(size), int(size), MIST_HATCH * 2):
 			var from := Vector2(maxf(offset, 0.0), maxf(-offset, 0.0))
 			var to := Vector2(minf(offset + size, size), minf(size - offset, size))
-			draw_line(rect.position + from, rect.position + to, Color(color, MIST_ALPHA * 0.6 * alpha), 1.0)
+			t.draw_line(rect.position + from, rect.position + to, Color(color, MIST_ALPHA * 0.6 * alpha), 1.0)
 	if not glyphs:
 		return
 	if floor_tile == LevelData.Tile.TELEPORTER:
 		# Its id on a badge in the corner, readable over the swirl.
 		var config: Dictionary = cell[LevelData.Layer.FLOOR][1]
 		var badge := Rect2(rect.position + rect.size * 0.52, rect.size * 0.46)
-		draw_circle(badge.get_center(), badge.size.x * 0.5, Color(0.05, 0.06, 0.1, 0.9 * alpha))
-		draw_arc(badge.get_center(), badge.size.x * 0.5, 0.0, TAU, 16, Color(Color(config.get("color", "ffffff")), alpha), 1.5, true)
-		_draw_glyph(badge, str(config.get("id", 1)), Color(1, 1, 1, alpha), 0.62)
+		t.draw_circle(badge.get_center(), badge.size.x * 0.5, Color(0.05, 0.06, 0.1, 0.9 * alpha))
+		t.draw_arc(badge.get_center(), badge.size.x * 0.5, 0.0, TAU, 16, Color(Color(config.get("color", "ffffff")), alpha), 1.5, true)
+		_draw_glyph(badge, str(config.get("id", 1)), Color(1, 1, 1, alpha), 0.62, false, t)
 	elif LevelData.is_spawn(floor_tile):
 		var color: Color = info(floor_tile)["color"]
-		draw_circle(rect.get_center(), rect.size.x * 0.34, Color(color, 0.85 * alpha))
-		_draw_glyph(rect, info(floor_tile)["glyph"], Color(contrast_color(color), alpha), 0.5)
+		t.draw_circle(rect.get_center(), rect.size.x * 0.34, Color(color, 0.85 * alpha))
+		_draw_glyph(rect, info(floor_tile)["glyph"], Color(contrast_color(color), alpha), 0.5, false, t)
 
 
 ## One tile: its game picture, or (with no picture) its editor color.
-func _draw_tile(rect: Rect2, tile: int, config: Dictionary, alpha: float) -> void:
+func _draw_tile(rect: Rect2, tile: int, config: Dictionary, alpha: float, t: CanvasItem = null) -> void:
+	if t == null:
+		t = self
 	if tile == LevelData.Tile.EMPTY or LevelData.is_spawn(tile):
 		return
 	var texture := looks.texture_for(tile, config) if looks else null
 	if texture:
-		draw_texture_rect(texture, rect, false, Color(1, 1, 1, alpha))
+		t.draw_texture_rect(texture, rect, false, Color(1, 1, 1, alpha))
 	else:
-		draw_rect(rect, Color(info(tile)["color"], alpha))
+		t.draw_rect(rect, Color(info(tile)["color"], alpha))
 
 
 ## Text centered in the cell (outlined: readable on any tile).
-func _draw_glyph(rect: Rect2, text: String, color: Color, scale: float, outlined := false) -> void:
+func _draw_glyph(rect: Rect2, text: String, color: Color, scale: float, outlined := false,
+		t: CanvasItem = null) -> void:
+	if t == null:
+		t = self
 	var font := ThemeDB.fallback_font
 	var font_size := maxi(roundi(rect.size.x * scale), 6)
 	var at := rect.position + Vector2(0, rect.size.y * 0.5 + font_size * 0.35)
 	if outlined:
-		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size,
+		t.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size,
 			maxi(font_size / 5, 2), Color(0, 0, 0, color.a * 0.85))
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
+	t.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
 
 
 ## A tile's editor color and label.

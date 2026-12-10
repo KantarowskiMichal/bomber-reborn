@@ -329,11 +329,16 @@ const DEFAULTS := {
 	"laser_acceleration": 0.1,
 	"laser_spawn_interval": 15.0,
 	# Sudden death: bombs and missiles from the sky
-	"sky_warning_time": 1.2,
-	"sky_drop_interval": 2.0,
-	"sky_drop_speedup": 6.0,
-	"sky_drop_count": 1,
-	"sky_drop_more_every": 12.0,
+	"sky_bomb_warning_time": 1.2,
+	"sky_bomb_interval": 2.0,
+	"sky_bomb_speedup": 6.0,
+	"sky_bomb_count": 1,
+	"sky_bomb_more_every": 12.0,
+	"sky_missile_warning_time": 1.2,
+	"sky_missile_interval": 2.0,
+	"sky_missile_speedup": 6.0,
+	"sky_missile_count": 1,
+	"sky_missile_more_every": 12.0,
 	"sky_bomb_fuse": 2.0,
 	"sky_bomb_range": 2,
 	"sky_missile_range": 1,
@@ -794,15 +799,20 @@ var sudden_death_time: float = DEFAULTS.sudden_death_time
 var sudden_death_weight_bombs: int = DEFAULTS.sudden_death_weight_bombs
 var sudden_death_weight_missiles: int = DEFAULTS.sudden_death_weight_missiles
 var sudden_death_weight_void: int = DEFAULTS.sudden_death_weight_void
-## Bombs and missiles from the sky: how long the crosshair shows before one
-## lands; seconds between drops at first, getting this many percent
-## shorter with every drop; how many land per drop at first, and one more
-## every sky_drop_more_every seconds (0 = never).
-var sky_warning_time: float = DEFAULTS.sky_warning_time
-var sky_drop_interval: float = DEFAULTS.sky_drop_interval
-var sky_drop_speedup: float = DEFAULTS.sky_drop_speedup
-var sky_drop_count: int = DEFAULTS.sky_drop_count
-var sky_drop_more_every: float = DEFAULTS.sky_drop_more_every
+## Bombs from the sky, and missiles - each their own: how long the
+## crosshair shows before one lands; seconds between drops at first,
+## getting this many percent shorter with every drop; how many land per
+## drop at first, and one more every sky_*_more_every seconds (0 = never).
+var sky_bomb_warning_time: float = DEFAULTS.sky_bomb_warning_time
+var sky_bomb_interval: float = DEFAULTS.sky_bomb_interval
+var sky_bomb_speedup: float = DEFAULTS.sky_bomb_speedup
+var sky_bomb_count: int = DEFAULTS.sky_bomb_count
+var sky_bomb_more_every: float = DEFAULTS.sky_bomb_more_every
+var sky_missile_warning_time: float = DEFAULTS.sky_missile_warning_time
+var sky_missile_interval: float = DEFAULTS.sky_missile_interval
+var sky_missile_speedup: float = DEFAULTS.sky_missile_speedup
+var sky_missile_count: int = DEFAULTS.sky_missile_count
+var sky_missile_more_every: float = DEFAULTS.sky_missile_more_every
 ## Falling bombs: fuse once landed and fire range (not the players' bombs').
 var sky_bomb_fuse: float = DEFAULTS.sky_bomb_fuse
 var sky_bomb_range: int = DEFAULTS.sky_bomb_range
@@ -962,6 +972,7 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 	_migrate_step_time(cfg)
 	_migrate_shares(cfg)
 	_migrate_death_drops(cfg)
+	_migrate_sky_drops(cfg)
 
 
 ## Restores gameplay settings. The selected level and the volumes are kept
@@ -1015,6 +1026,44 @@ func _migrate_death_drops(cfg: ConfigFile) -> void:
 	if cfg.get_value(SECTION, "death_drops", 0) == 2 and not cfg.has_section_key(SECTION, "death_drop_radius"):
 		death_drops = DeathDrops.SCATTER
 		death_drop_radius = 0.0
+
+
+## Older versions had one set of settings for bombs and missiles from the
+## sky (old key -> the bombs' and the missiles' own now).
+const SPLIT_SKY_KEYS := {
+	"sky_warning_time": ["sky_bomb_warning_time", "sky_missile_warning_time"],
+	"sky_drop_interval": ["sky_bomb_interval", "sky_missile_interval"],
+	"sky_drop_speedup": ["sky_bomb_speedup", "sky_missile_speedup"],
+	"sky_drop_count": ["sky_bomb_count", "sky_missile_count"],
+	"sky_drop_more_every": ["sky_bomb_more_every", "sky_missile_more_every"],
+}
+
+
+## A saved setting from before bombs and missiles from the sky had their
+## own: both take it (unless they're saved already).
+func _migrate_sky_drops(cfg: ConfigFile) -> void:
+	for old: String in SPLIT_SKY_KEYS:
+		if not cfg.has_section_key(SECTION, old):
+			continue
+		for key: String in SPLIT_SKY_KEYS[old]:
+			if not cfg.has_section_key(SECTION, key):
+				var value: Variant = typed_value(key, cfg.get_value(SECTION, old))
+				if value != null:
+					set(key, value)
+
+
+## `rules` (a level's, see LevelData.settings) with any of the old shared
+## sky drop settings given to both bombs and missiles (see SPLIT_SKY_KEYS).
+static func upgrade_rules(rules: Dictionary) -> Dictionary:
+	if not SPLIT_SKY_KEYS.keys().any(func(old: String) -> bool: return rules.has(old)):
+		return rules
+	var result := rules.duplicate()
+	for old: String in SPLIT_SKY_KEYS:
+		if result.has(old):
+			for key: String in SPLIT_SKY_KEYS[old]:
+				result.get_or_add(key, result[old])
+			result.erase(old)
+	return result
 
 
 ## Older versions had the chances in each group of what crates drop

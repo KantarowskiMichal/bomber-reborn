@@ -338,7 +338,7 @@ func _fire_aimed(timed_out: bool) -> void:
 	var cell := Grid.world_to_grid(aim)
 	match held:
 		Player.ItemType.ORBITAL:
-			player.arena.gadgets.orbital(cell, player.get_player_id())
+			player.arena.gadgets.orbital(cell)
 			_done()
 		Player.ItemType.TELEPORT:
 			if can_teleport_to(cell):

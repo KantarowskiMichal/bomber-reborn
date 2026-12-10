@@ -80,26 +80,26 @@ const MENUS := {
 				{ "key": "draw_awards_points", "label": "Draws give every drawn player a point" },
 				{ "key": "draw_window", "label": "Draw window (s, 0 = random winner on ties)", "min": 0.0, "max": 3.0, "step": 0.1, "advanced": true },
 			]},
-			{ "title": "Starting stats", "items": [
-				{ "key": "starting_max_bombs", "label": "Bombs", "min": 1, "max": 10, "step": 1 },
-				{ "key": "starting_bomb_range", "label": "Fire range", "min": 1, "max": 10, "step": 1 },
-				{ "key": "starting_has_kick", "label": "Start with kick" },
-				{ "key": "starting_has_throw", "label": "Start with throw" },
+		]},
+		{ "tab": "Tiles", "sections": [
+			{ "title": "Sticky goo", "titled": true, "items": [
+				{ "key": "sticky_slowdown", "label": "Slows players by (%)", "min": 0.0, "max": 90.0, "step": 5.0 },
+				{ "key": "sticky_bomb_slowdown", "label": "Slows kicked bombs by (%, 100 = stops them)", "min": 0.0, "max": 100.0, "step": 5.0 },
 			]},
-			{ "title": "Floor tiles", "items": [
-				{ "key": "sticky_slowdown", "label": "Sticky goo slows players by (%)", "min": 0.0, "max": 90.0, "step": 5.0 },
-				{ "key": "sticky_bomb_slowdown", "label": "Sticky goo slows kicked bombs by (%, 100 = stops them)", "min": 0.0, "max": 100.0, "step": 5.0 },
-				{ "key": "teleporter_resend_time", "label": "Standing on a teleporter sends you again after (s, 0 = never)", "min": 0.0, "max": 10.0, "step": 0.5 },
+			{ "title": "Teleporters", "titled": true, "items": [
+				{ "key": "teleporter_resend_time", "label": "Standing on one sends you again after (s, 0 = never)", "min": 0.0, "max": 10.0, "step": 0.5 },
 			]},
-			{ "title": "Mists", "items": [
-				{ "key": "speed_mist_boost", "label": "Speed mist makes players faster by (%)", "min": 0.0, "max": 200.0, "step": 5.0 },
-				{ "key": "speed_mist_linger", "label": "Speed boost lasts after leaving the mist (s)", "min": 0.0, "max": 10.0, "step": 0.25 },
-				{ "key": "poison_mist_time", "label": "Poison mist kills after (s inside)", "min": 0.5, "max": 15.0, "step": 0.25 },
-				{ "key": "poison_recovery_time", "label": "Full recovery from poison takes (s outside)", "min": 0.25, "max": 15.0, "step": 0.25 },
+			{ "title": "Conveyors", "titled": true, "items": [
+				{ "key": "conveyor_move_interval", "label": "Step time for bombs (s)", "min": 0.05, "max": 1.0, "step": 0.05, "advanced": true },
+				{ "key": "conveyor_player_push", "label": "Push on players and bodies (tiles/s)", "min": 0.0, "max": 5.0, "step": 0.25, "advanced": true },
 			]},
-			{ "title": "Conveyors", "items": [
-				{ "key": "conveyor_move_interval", "label": "Conveyor step time for bombs (s)", "min": 0.05, "max": 1.0, "step": 0.05, "advanced": true },
-				{ "key": "conveyor_player_push", "label": "Conveyor push on players and bodies (tiles/s)", "min": 0.0, "max": 5.0, "step": 0.25, "advanced": true },
+			{ "title": "Speed mist", "titled": true, "items": [
+				{ "key": "speed_mist_boost", "label": "Makes players faster by (%)", "min": 0.0, "max": 200.0, "step": 5.0 },
+				{ "key": "speed_mist_linger", "label": "The boost lasts after leaving the mist (s)", "min": 0.0, "max": 10.0, "step": 0.25 },
+			]},
+			{ "title": "Poison mist", "titled": true, "items": [
+				{ "key": "poison_mist_time", "label": "Kills after (s inside)", "min": 0.5, "max": 15.0, "step": 0.25 },
+				{ "key": "poison_recovery_time", "label": "Full recovery takes (s outside)", "min": 0.25, "max": 15.0, "step": 0.25 },
 			]},
 		]},
 		{ "tab": "Players", "sections": [
@@ -197,6 +197,10 @@ const MENUS := {
 				{ "key": "item_drop_on_death", "label": "The items they carried scatter too" },
 			]},
 			{ "title": "At the start of each round", "items": [
+				{ "key": "starting_max_bombs", "label": "Bombs everyone starts with", "min": 1, "max": 10, "step": 1 },
+				{ "key": "starting_bomb_range", "label": "Fire range everyone starts with", "min": 1, "max": 10, "step": 1 },
+				{ "key": "starting_has_kick", "label": "Everyone starts with kick" },
+				{ "key": "starting_has_throw", "label": "Everyone starts with throw" },
 				{ "key": "start_curse", "label": "Everyone starts cursed with", "options_from": "start_curses" },
 				{ "key": "start_blessing", "label": "Everyone starts blessed with", "options_from": "start_blessings" },
 				{ "key": "start_item", "label": "Everyone starts holding", "options_from": "start_items" },
@@ -392,15 +396,22 @@ const MENUS := {
 				{ "key": "sudden_death_weight_fog", "label": "Deadly fog closes in", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
 				{ "key": "sudden_death_weight_laser", "label": "Laser beams from the sky", "min": 0, "max": 100, "step": 5, "share": "sudden_death" },
 			]},
-			{ "title": "Bombs and missiles from the sky", "items": [
-				{ "key": "sky_warning_time", "label": "Crosshair warning before each lands (s)", "min": 0.3, "max": 4.0, "step": 0.1 },
-				{ "key": "sky_drop_interval", "label": "Time between drops at first (s)", "min": 0.2, "max": 6.0, "step": 0.1, "advanced": true },
-				{ "key": "sky_drop_speedup", "label": "Drops come faster by (% each drop)", "min": 0.0, "max": 30.0, "step": 1.0, "advanced": true },
-				{ "key": "sky_drop_count", "label": "Bombs per drop at first", "min": 1, "max": 8, "step": 1, "advanced": true },
-				{ "key": "sky_drop_more_every", "label": "One more per drop every (s, 0 = never)", "min": 0.0, "max": 60.0, "step": 1.0, "advanced": true },
-				{ "key": "sky_bomb_fuse", "label": "Falling bomb fuse once landed (s)", "min": 0.3, "max": 6.0, "step": 0.1 },
-				{ "key": "sky_bomb_range", "label": "Falling bomb fire range", "min": 1, "max": 10, "step": 1 },
-				{ "key": "sky_missile_range", "label": "Missile fire range", "min": 1, "max": 10, "step": 1 },
+			{ "title": "Bombs from the sky", "items": [
+				{ "key": "sky_bomb_warning_time", "label": "Crosshair warning before each lands (s)", "min": 0.3, "max": 4.0, "step": 0.1 },
+				{ "key": "sky_bomb_fuse", "label": "Fuse once landed (s)", "min": 0.3, "max": 6.0, "step": 0.1 },
+				{ "key": "sky_bomb_range", "label": "Fire range", "min": 1, "max": 10, "step": 1 },
+				{ "key": "sky_bomb_interval", "label": "Time between drops at first (s)", "min": 0.2, "max": 6.0, "step": 0.1, "advanced": true },
+				{ "key": "sky_bomb_speedup", "label": "Drops come faster by (% each drop)", "min": 0.0, "max": 30.0, "step": 1.0, "advanced": true },
+				{ "key": "sky_bomb_count", "label": "Bombs per drop at first", "min": 1, "max": 8, "step": 1, "advanced": true },
+				{ "key": "sky_bomb_more_every", "label": "One more per drop every (s, 0 = never)", "min": 0.0, "max": 60.0, "step": 1.0, "advanced": true },
+			]},
+			{ "title": "Missiles from the sky", "items": [
+				{ "key": "sky_missile_warning_time", "label": "Crosshair warning before each lands (s)", "min": 0.3, "max": 4.0, "step": 0.1 },
+				{ "key": "sky_missile_range", "label": "Fire range", "min": 1, "max": 10, "step": 1 },
+				{ "key": "sky_missile_interval", "label": "Time between drops at first (s)", "min": 0.2, "max": 6.0, "step": 0.1, "advanced": true },
+				{ "key": "sky_missile_speedup", "label": "Drops come faster by (% each drop)", "min": 0.0, "max": 30.0, "step": 1.0, "advanced": true },
+				{ "key": "sky_missile_count", "label": "Missiles per drop at first", "min": 1, "max": 8, "step": 1, "advanced": true },
+				{ "key": "sky_missile_more_every", "label": "One more per drop every (s, 0 = never)", "min": 0.0, "max": 60.0, "step": 1.0, "advanced": true },
 			]},
 			{ "title": "The void", "items": [
 				{ "key": "void_interval", "label": "Time between tiles falling away at first (s)", "min": 0.1, "max": 5.0, "step": 0.1 },
@@ -473,7 +484,8 @@ static func describe(key: String, value: Variant) -> String:
 	for menu: String in MENUS:
 		for tab: Dictionary in MENUS[menu]:
 			for section: Dictionary in tab["sections"]:
-				var heading := ""
+				# (a "titled" section's labels need its title: "Poison mist - Kills after")
+				var heading: String = section["title"] if section.get("titled", false) else ""
 				for item: Dictionary in section["items"]:
 					if is_heading(item):
 						heading = item["heading"]

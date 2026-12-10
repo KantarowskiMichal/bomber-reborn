@@ -45,13 +45,6 @@ theme_type_variation = &"TitleLabel"
 text = "BOMBER REBORN"
 horizontal_alignment = 1
 
-[node name="Subtitle" type="Label" parent="Center/Layout/TitleBlock"]
-layout_mode = 2
-theme_type_variation = &"MutedLabel"
-theme_override_font_sizes/font_size = 18
-text = "Arena mayhem for up to 8 players  ·  local or online"
-horizontal_alignment = 1
-
 [node name="Card" type="PanelContainer" parent="Center/Layout"]
 custom_minimum_size = Vector2(400, 0)
 layout_mode = 2
@@ -105,18 +98,3 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"DangerButton"
 text = "Quit"
-
-[node name="ControlsHint" type="Label" parent="."]
-layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = -76.0
-offset_bottom = -20.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_type_variation = &"MutedLabel"
-text = "Move + bomb, interact      Keyboard:  WASD + Space, E   ·   IJKL + O, P   ·   Arrows + Enter, Right Shift
-Controller:  stick / d-pad + A, B      Esc / Start:  pause"
-horizontal_alignment = 1

@@ -13,6 +13,10 @@ extends Control
 ## The level's own match rules (LevelData.settings) are set under Level
 ## Rules (LevelRulesScreen, which covers the editor while it's open).
 ##
+## Painted floor (LevelData.paints, FloorPaint): the Paint page's brush
+## colors plain floor - a floor color, a pattern in its own color and an
+## icon in its own, all at once. Only a look: it plays like any floor.
+##
 ## Mouse:   left paints (Shift+drag selects), middle deletes the top tile
 ##          (Shift: the whole cell), right sets up a tile (teleporter,
 ##          power-up). Pasting: left pastes, right cancels.
@@ -31,7 +35,7 @@ const SHORTCUTS := [
 	["Shift + drag", "Select an area"],
 	["Middle mouse", "Delete the top tile in a cell (drag to delete more)"],
 	["Shift + middle", "Clear whole cells"],
-	["Right mouse", "Tile settings: a teleporter's ID and color, a power-up's type"],
+	["Right mouse", "Tile settings: a teleporter's ID and color, a power-up's type (painting: pick up a tile's paint)"],
 	["R / Shift + R", "Rotate clockwise / anticlockwise: what you're pasting, the selection, belts and arrows under the mouse, or the selected tile"],
 	["Ctrl + C / Ctrl + X", "Copy / cut the selection (or the cell under the mouse) - then left-click to paste"],
 	["Ctrl + V", "Paste again"],
@@ -40,10 +44,11 @@ const SHORTCUTS := [
 	["Esc", "Stop pasting / clear the selection"],
 	["Ctrl + Z / Ctrl + Y", "Undo / redo"],
 	["Ctrl + S", "Save"],
+	["Ctrl + F", "Search the tiles (or, painting, the icons)"],
+	["F1 / F2 / F3", "Sidebar: Tiles / Paint / Level"],
 ]
 
-## The palette: tabs (by layer), sections in them, tiles in those. A tile is
-## [tile] or [tile, its settings] (each power-up type is its own button).
+## Power-up types by kind, for the Tiles page's sections.
 const POWERUPS: Array[int] = [Powerup.Type.EXTRA_BOMB, Powerup.Type.FIRE_RANGE, Powerup.Type.SPEED,
 	Powerup.Type.KICK, Powerup.Type.THROW, Powerup.Type.RADAR]
 const CURSES: Array[int] = [Powerup.Type.CURSE_SPEED, Powerup.Type.CURSE_INVERT, Powerup.Type.CURSE_BOMBS,
@@ -57,32 +62,31 @@ const ITEMS: Array[int] = [Powerup.Type.ITEM_MEGA_BOMB, Powerup.Type.ITEM_LASER,
 	Powerup.Type.ITEM_PANIC, Powerup.Type.ITEM_TELEPORT, Powerup.Type.ITEM_REMOTE_BOMB, Powerup.Type.ITEM_MINE,
 	Powerup.Type.ITEM_SWAP, Powerup.Type.ITEM_SHOCKWAVE, Powerup.Type.ITEM_CURSE_GRENADE, Powerup.Type.ITEM_DECOY,
 	Powerup.Type.ITEM_PORTAL, Powerup.Type.ITEM_SMOKE, Powerup.Type.ITEM_VOID_BOMB]
+## The Tiles page, top to bottom: a section of tile buttons each
+## ([tile] or [tile, config]).
 static var PALETTE: Array = [
-	{ "tab": "Floor", "sections": [
-		{ "title": "Surfaces", "tiles": [[LevelData.Tile.ICE], [LevelData.Tile.STICKY], [LevelData.Tile.HOLE]] },
-		{ "title": "Movers · R turns them", "tiles": [[LevelData.Tile.CONVEYOR_RIGHT], [LevelData.Tile.ARROW_RIGHT]] },
-		{ "title": "Devices · right-click a pad to set it up",
-			"tiles": [[LevelData.Tile.TELEPORTER], [LevelData.Tile.LAUNCHER]] },
-	]},
-	{ "tab": "Blocks", "sections": [
-		{ "title": "Blocks", "tiles": [[LevelData.Tile.HARD_BLOCK], [LevelData.Tile.SOFT_BLOCK], [LevelData.Tile.WARP]] },
-		{ "title": "Power-ups", "tiles": POWERUPS.map(func(type: int) -> Array:
-			return [LevelData.Tile.POWERUP, { "type": type }]) },
-		{ "title": "Curses", "tiles": CURSES.map(func(type: int) -> Array:
-			return [LevelData.Tile.POWERUP, { "type": type }]) },
-		{ "title": "Blessings", "tiles": BLESSINGS.map(func(type: int) -> Array:
-			return [LevelData.Tile.POWERUP, { "type": type }]) },
-		{ "title": "Items", "tiles": ITEMS.map(func(type: int) -> Array:
-			return [LevelData.Tile.POWERUP, { "type": type }]) },
-	]},
-	{ "tab": "Mists", "sections": [
-		{ "title": "Hanging over the cell", "tiles": [[LevelData.Tile.SPEED_MIST], [LevelData.Tile.POISON_MIST]] },
-	]},
-	{ "tab": "Spawns", "sections": [
-		{ "title": "Where each player starts", "tiles": range(LevelData.Tile.SPAWN_1, LevelData.Tile.SPAWN_8 + 1).map(
-			func(tile: int) -> Array: return [tile]) },
-	]},
+	{ "title": "Blocks", "tiles": [[LevelData.Tile.HARD_BLOCK], [LevelData.Tile.SOFT_BLOCK], [LevelData.Tile.WARP]] },
+	{ "title": "Floor", "tiles": [[LevelData.Tile.ICE], [LevelData.Tile.STICKY], [LevelData.Tile.HOLE]] },
+	{ "title": "Movers · R turns them", "tiles": [[LevelData.Tile.CONVEYOR_RIGHT], [LevelData.Tile.ARROW_RIGHT]] },
+	{ "title": "Devices · right-click a pad to set it up", "tiles": [[LevelData.Tile.TELEPORTER], [LevelData.Tile.LAUNCHER]] },
+	{ "title": "Mists · over the cell", "tiles": [[LevelData.Tile.SPEED_MIST], [LevelData.Tile.POISON_MIST]] },
+	{ "title": "Spawns", "tiles": range(LevelData.Tile.SPAWN_1, LevelData.Tile.SPAWN_8 + 1).map(
+		func(tile: int) -> Array: return [tile]) },
+	{ "title": "Power-ups", "tiles": POWERUPS.map(func(type: int) -> Array:
+		return [LevelData.Tile.POWERUP, { "type": type }]) },
+	{ "title": "Curses", "tiles": CURSES.map(func(type: int) -> Array:
+		return [LevelData.Tile.POWERUP, { "type": type }]) },
+	{ "title": "Blessings", "tiles": BLESSINGS.map(func(type: int) -> Array:
+		return [LevelData.Tile.POWERUP, { "type": type }]) },
+	{ "title": "Items", "tiles": ITEMS.map(func(type: int) -> Array:
+		return [LevelData.Tile.POWERUP, { "type": type }]) },
 ]
+## The sidebar's pages (the Palette's children in this order).
+const PAGES: Array[String] = ["Tiles", "Paint", "Level"]
+
+## Brushes that aren't tiles: painting the floor, and taking paint off.
+const PAINT_BRUSH := -100
+const PAINT_ERASER := -101
 
 var _level := LevelData.new()
 ## The brush: the tile painted, and its settings.
@@ -106,13 +110,31 @@ var _pasting := false
 var _history: Array[Dictionary] = []
 var _future: Array[Dictionary] = []
 
+## What the paint brush paints (see FloorPaint) - and the Paint tab's controls.
+var _paint_brush := { "color": "f2c12e", "pattern": "stripes", "pattern_color": "141414" }
+var _paint_controls := {}
+## The Custom... color picker, and which brush color it's setting.
+var _color_popup: PopupPanel
+var _color_popup_key := ""
+## The tile brush to go back to when leaving the Paint page.
+var _last_tile_brush: Array = [DEFAULT_TILE, {}]
+## Sidebar page buttons; the tile search; tile sections: [title, grid, swatches].
+var _page_buttons: Array[Button] = []
+var _tile_search := LineEdit.new()
+var _tile_sections: Array[Array] = []
+var _eraser := Button.new()
+## The brush strip: its picture and its words.
+var _brush_swatch := PaletteSwatch.new(56)
+var _brush_label := Label.new()
+
 var _looks := TileLooks.new()
 var _config_popup := TileConfigPopup.new()
 var _rules_screen := LevelRulesScreen.new()
 
 @onready var _canvas: LevelCanvas = %Canvas
 @onready var _palette: TabContainer = %Palette
-@onready var _eraser: Button = %EraserButton
+@onready var _pages: HBoxContainer = %Pages
+@onready var _brush: HBoxContainer = %Brush
 @onready var _width_spin: SpinBox = %WidthSpin
 @onready var _height_spin: SpinBox = %HeightSpin
 @onready var _name_edit: LineEdit = %NameEdit
@@ -328,6 +350,13 @@ func _on_hovered(cell: Vector2i) -> void:
 func _paint(cell: Vector2i) -> void:
 	if not _level.is_in_bounds(cell):
 		return
+	if _brush_tile == PAINT_BRUSH or _brush_tile == PAINT_ERASER:
+		if not _level.set_paint(cell, _paint_brush if _brush_tile == PAINT_BRUSH else {}):
+			_set_status("Only plain floor can be painted - not ice, goo, belts, pads, ...")
+			return
+		_changed()
+		Audio.play(&"editor_paint")
+		return
 	if _brush_tile == LevelData.Tile.EMPTY:
 		_level.set_tile(cell, LevelData.Tile.EMPTY)
 	else:
@@ -344,16 +373,26 @@ func _erase(cell: Vector2i, whole_cell := false) -> void:
 	if whole_cell:
 		_level.set_tile(cell, LevelData.Tile.EMPTY)
 	else:
+		var erased := false
 		for layer: int in [LevelData.Layer.EFFECT, LevelData.Layer.SOLID, LevelData.Layer.FLOOR]:
 			if _level.get_tile(cell, layer) != LevelData.Tile.EMPTY:
 				_level.clear_layer(cell, layer)
+				erased = true
 				break
+		if not erased:
+			_level.set_paint(cell, {})  # (the paint's last, under everything)
 	_changed()
 	Audio.play(&"editor_paint")
 
 
-## Opens the settings of the cell's configurable tiles (if it has any).
+## Opens the settings of the cell's configurable tiles (if it has any) -
+## or, painting, picks up the cell's paint for the brush.
 func configure(cell: Vector2i) -> void:
+	if _brush_tile == PAINT_BRUSH and not _level.get_paint(cell).is_empty():
+		_paint_brush = _level.get_paint(cell)
+		_show_paint_brush()
+		_set_status("Picked up that tile's paint")
+		return
 	if not _level.is_in_bounds(cell) or not TileConfigPopup.has_settings(_level, cell):
 		_set_status("Nothing to set up here - right-click a teleporter pad or a power-up")
 		return
@@ -424,7 +463,7 @@ func _clear_area(rect: Rect2i) -> void:
 
 
 ## A block turned `turns` quarter turns clockwise - its cells moved round,
-## and the belts and arrows in them turned too.
+## and the belts, arrows and painted arrows in them turned too.
 static func rotated_block(block: Dictionary, turns: int) -> Dictionary:
 	var result := block
 	for i in posmod(turns, 4):
@@ -435,8 +474,10 @@ static func rotated_block(block: Dictionary, turns: int) -> Dictionary:
 			for x in size.x:
 				# (x, y) goes to (size.y - 1 - y, x) in the turned block, size.y wide.
 				var cell: Array = (result["cells"][y * size.x + x] as Array).duplicate(true)
-				for layer in cell.size():
+				for layer in LevelData.Layer.size():
 					cell[layer][0] = LevelData.rotated(cell[layer][0], 1)
+				if cell.size() > LevelData.PAINT_INDEX:
+					cell[LevelData.PAINT_INDEX] = FloorPaint.rotated(cell[LevelData.PAINT_INDEX], 1)
 				cells[x * size.y + (size.y - 1 - y)] = cell
 		result = { "size": Vector2i(size.y, size.x), "cells": cells }
 	return result
@@ -599,6 +640,10 @@ func handle_key(event: InputEvent) -> bool:
 			redo()
 		KEY_S when ctrl:
 			_save()
+		KEY_F when ctrl:
+			focus_search()
+		KEY_F1, KEY_F2, KEY_F3:
+			show_page(key.keycode - KEY_F1)
 		KEY_DELETE, KEY_BACKSPACE:
 			delete_selection()
 		KEY_ESCAPE:
@@ -763,71 +808,150 @@ func _show_shortcuts() -> void:
 # PALETTE
 # =============================================================================
 
-## A tab per layer (see PALETTE), sections in each, a button per tile with
-## its game picture. The eraser sits above them all.
+## The sidebar: its pages (Tiles, Paint, Level - see PAGES) with a button
+## each on top, and the brush strip under them: what left-click paints now.
 func _build_palette() -> void:
-	# Its own row of tab buttons, all the same width (the theme's tabs are
-	# too wide for four in the sidebar).
-	_palette.tabs_visible = false
-	var tab_row := HBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 4)
-	_palette.get_parent().add_child(tab_row)
-	_palette.get_parent().move_child(tab_row, _palette.get_index())
-	var tab_group := ButtonGroup.new()
-	for i in PALETTE.size():
-		var tab_button := Button.new()
-		tab_button.text = PALETTE[i]["tab"]
-		tab_button.toggle_mode = true
-		tab_button.button_group = tab_group
-		tab_button.button_pressed = i == 0
-		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tab_button.add_theme_font_size_override("font_size", 14)
-		tab_button.pressed.connect(func() -> void: _palette.current_tab = i)
-		tab_row.add_child(tab_button)
-	_eraser.button_group = _brush_group
-	_eraser.pressed.connect(_select_brush.bind(LevelData.Tile.EMPTY, {}))
-	for tab: Dictionary in PALETTE:
-		var scroll := ScrollContainer.new()
-		scroll.name = tab["tab"]
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		var box := VBoxContainer.new()
-		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.add_theme_constant_override("separation", 6)
-		scroll.add_child(box)
-		for section: Dictionary in tab["sections"]:
-			var title := Label.new()
-			title.theme_type_variation = &"SectionLabel"
-			title.text = (section["title"] as String).to_upper()
-			title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			title.custom_minimum_size = Vector2(1, 0)  # wraps instead of widening the sidebar
-			box.add_child(title)
-			var grid := GridContainer.new()
-			grid.columns = 1
-			grid.add_theme_constant_override("h_separation", 6)
-			grid.add_theme_constant_override("v_separation", 4)
-			box.add_child(grid)
-			for entry: Array in section["tiles"]:
-				var tile: int = entry[0]
-				var config: Dictionary = entry[1] if entry.size() > 1 else {}
-				var button := Button.new()
-				button.toggle_mode = true
-				button.button_group = _brush_group
-				button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-				button.custom_minimum_size = Vector2(0, 38)
-				button.add_theme_font_size_override("font_size", 15)
-				button.add_theme_constant_override("icon_max_width", 28)
-				button.clip_text = true
-				var slot := [button, tile, config]
-				button.pressed.connect(func() -> void: _select_brush(slot[1], slot[2]))
-				grid.add_child(button)
-				_palette_buttons.append(slot)
-		_palette.add_child(scroll)
+	var page_group := ButtonGroup.new()
+	for i in PAGES.size():
+		var page_button := Button.new()
+		page_button.text = PAGES[i]
+		page_button.toggle_mode = true
+		page_button.button_group = page_group
+		page_button.button_pressed = i == 0
+		page_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		page_button.pressed.connect(show_page.bind(i))
+		_pages.add_child(page_button)
+		_page_buttons.append(page_button)
+	_palette.add_child(_build_tiles_page())
+	_palette.move_child(_palette.get_child(_palette.get_child_count() - 1), 0)
+	_palette.add_child(_build_paint_panel())
+	_palette.move_child(_palette.get_child(_palette.get_child_count() - 1), 1)
+	_palette.current_tab = 0
+	_brush_swatch.disabled = true
+	_brush_swatch.toggle_mode = false
+	_brush_swatch.painter = _draw_brush
+	_brush_swatch.focus_mode = Control.FOCUS_NONE
+	_brush.add_child(_brush_swatch)
+	_brush_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_brush_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_brush_label.custom_minimum_size = Vector2(1, 0)
+	_brush_label.add_theme_font_size_override("font_size", 14)
+	_brush.add_child(_brush_label)
 	_select_brush(_brush_tile, {})
 	_looks.updated.connect(_refresh_palette)
 
 
-## Paint with `tile` (EMPTY: the eraser) and those settings.
+## Shows sidebar page `index` (see PAGES). The Paint page takes the paint
+## brush up, the Tiles page the tile brush from before.
+func show_page(index: int) -> void:
+	_palette.current_tab = index
+	_page_buttons[index].button_pressed = true
+	if PAGES[index] == "Paint" and _brush_tile != PAINT_BRUSH and _brush_tile != PAINT_ERASER:
+		_last_tile_brush = [_brush_tile, _brush_config]
+		_select_brush(PAINT_BRUSH, {})
+	elif PAGES[index] == "Tiles" and (_brush_tile == PAINT_BRUSH or _brush_tile == PAINT_ERASER):
+		_select_brush(_last_tile_brush[0], _last_tile_brush[1])
+
+
+## Ctrl+F: the search box of the page shown (the Paint page's searches its
+## icons).
+func focus_search() -> void:
+	var page: String = PAGES[_palette.current_tab]
+	if page == "Level":
+		show_page(0)
+		page = "Tiles"
+	var box: LineEdit = _tile_search if page == "Tiles" else _paint_controls["icon_search"]
+	box.grab_focus()
+	box.select_all()
+
+
+## The Tiles page: a search box, the eraser, then every section (PALETTE)
+## as a grid of tile buttons.
+func _build_tiles_page() -> Control:
+	var page := VBoxContainer.new()
+	page.name = "Tiles"
+	page.add_theme_constant_override("separation", 6)
+	_tile_search.placeholder_text = "Search tiles...  (Ctrl+F)"
+	_tile_search.clear_button_enabled = true
+	_tile_search.text_changed.connect(_filter_tiles)
+	page.add_child(_tile_search)
+	_eraser.text = "Eraser - clears whole cells"
+	_eraser.toggle_mode = true
+	_eraser.button_group = _brush_group
+	_eraser.pressed.connect(_select_brush.bind(LevelData.Tile.EMPTY, {}))
+	page.add_child(_eraser)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 4)
+	scroll.add_child(box)
+	page.add_child(scroll)
+	for section: Dictionary in PALETTE:
+		var title := Label.new()
+		title.theme_type_variation = &"SectionLabel"
+		title.text = (section["title"] as String).to_upper()
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title.custom_minimum_size = Vector2(1, 0)  # wraps instead of widening the sidebar
+		box.add_child(title)
+		var grid := HFlowContainer.new()
+		grid.add_theme_constant_override("h_separation", 4)
+		grid.add_theme_constant_override("v_separation", 4)
+		box.add_child(grid)
+		var swatches: Array[PaletteSwatch] = []
+		for entry: Array in section["tiles"]:
+			var tile: int = entry[0]
+			var config: Dictionary = entry[1] if entry.size() > 1 else {}
+			var button := PaletteSwatch.new()
+			button.button_group = _brush_group
+			var slot := [button, tile, config]
+			button.painter = func(on: Control, rect: Rect2) -> void: _draw_tile_swatch(on, rect, slot[1], slot[2])
+			button.pressed.connect(func() -> void: _select_brush(slot[1], slot[2]))
+			button.search_text = ("%s %s %s" % [_full_name(tile, config), _label(tile, config), section["title"]]).to_lower()
+			grid.add_child(button)
+			_palette_buttons.append(slot)
+			swatches.append(button)
+		_tile_sections.append([title, grid, swatches])
+	return page
+
+
+## Hides the tile buttons (and whole sections) the search doesn't match.
+func _filter_tiles(query: String) -> void:
+	for section: Array in _tile_sections:
+		var shown := 0
+		for swatch: PaletteSwatch in section[2]:
+			swatch.visible = swatch.matches(query)
+			shown += 1 if swatch.visible else 0
+		(section[0] as Control).visible = shown > 0
+		(section[1] as Control).visible = shown > 0
+
+
+## A tile as it'll look on the canvas (on a plain floor tile).
+func _draw_tile_swatch(on: Control, rect: Rect2, tile: int, config: Dictionary) -> void:
+	var cell: Array = [[LevelData.Tile.EMPTY, {}], [LevelData.Tile.EMPTY, {}], [LevelData.Tile.EMPTY, {}], {}]
+	if tile != LevelData.Tile.EMPTY:
+		cell[LevelData.layer_of(tile)] = [tile, config]
+	_canvas.draw_cell(rect, cell, true, 1.0, false, on)
+
+
+## The brush strip's picture: the tile, the paint - or the eraser's cross.
+func _draw_brush(on: Control, rect: Rect2) -> void:
+	if _brush_tile == PAINT_BRUSH:
+		on.draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false)
+		FloorPaint.draw(on, rect, FloorPaint.normalized(_paint_brush))
+	elif _brush_tile == PAINT_ERASER or _brush_tile == LevelData.Tile.EMPTY:
+		on.draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false)
+		var red := Color(1.0, 0.35, 0.3)
+		on.draw_line(rect.position + rect.size * 0.2, rect.end - rect.size * 0.2, red, 4.0)
+		on.draw_line(Vector2(rect.end.x, rect.position.y) + Vector2(-1, 1) * rect.size * 0.2,
+			Vector2(rect.position.x, rect.end.y) + Vector2(1, -1) * rect.size * 0.2, red, 4.0)
+	else:
+		_draw_tile_swatch(on, rect, _brush_tile, _brush_config)
+
+
+## Paint with `tile` (EMPTY: the eraser; PAINT_BRUSH / PAINT_ERASER) and
+## those settings.
 func _select_brush(tile: int, config: Dictionary) -> void:
 	_brush_tile = tile
 	_brush_config = config.duplicate()
@@ -836,12 +960,16 @@ func _select_brush(tile: int, config: Dictionary) -> void:
 	_refresh_palette()
 
 
-## Keeps the palette showing the brush: which button is down, belt and
-## arrow buttons pointing the brush's way, the teleporter in its settings.
+## Keeps the sidebar showing the brush: which button is down, belt and
+## arrow buttons pointing the brush's way, the teleporter in its settings -
+## and the brush strip.
 func _refresh_palette() -> void:
 	_eraser.set_pressed_no_signal(_brush_tile == LevelData.Tile.EMPTY)
+	if _paint_controls.has("paint"):
+		(_paint_controls["paint"] as Button).set_pressed_no_signal(_brush_tile == PAINT_BRUSH)
+		(_paint_controls["unpaint"] as Button).set_pressed_no_signal(_brush_tile == PAINT_ERASER)
 	for slot: Array in _palette_buttons:
-		var button: Button = slot[0]
+		var button: PaletteSwatch = slot[0]
 		var tile: int = slot[1]
 		if LevelData.is_directional(tile) and _same_kind(tile, _brush_tile):
 			tile = _brush_tile
@@ -850,12 +978,292 @@ func _refresh_palette() -> void:
 		if tile == LevelData.Tile.TELEPORTER and _brush_tile == LevelData.Tile.TELEPORTER:
 			config = _brush_config
 			slot[2] = config
-		button.text = _label(tile, config)
-		button.icon = _looks.texture_for(tile, config)
-		var full_name: String = Powerup.INFO[int(config.get("type", 0))]["name"] if tile == LevelData.Tile.POWERUP \
-			else button.text
-		button.tooltip_text = "%s\n%s" % [full_name, _layer_hint(tile)]
+		button.tooltip_text = "%s\n%s" % [_full_name(tile, config), _layer_hint(tile)]
 		button.set_pressed_no_signal(tile == _brush_tile and (config == _brush_config or tile != LevelData.Tile.POWERUP))
+		button.queue_redraw()
+	_brush_label.text = brush_description()
+	_brush_swatch.queue_redraw()
+
+
+## What the brush strip says: the brush, and where it goes.
+func brush_description() -> String:
+	match _brush_tile:
+		PAINT_BRUSH:
+			return "Paint: %s\nPlain floor only - plays like any floor" % _paint_summary()
+		PAINT_ERASER:
+			return "Remove paint\nTakes the paint off plain floor"
+		LevelData.Tile.EMPTY:
+			return "Eraser\nClears whole cells"
+	return "%s\n%s" % [_full_name(_brush_tile, _brush_config), _layer_hint(_brush_tile)]
+
+
+static func _full_name(tile: int, config: Dictionary) -> String:
+	if tile == LevelData.Tile.POWERUP:
+		return Powerup.INFO[int(config.get("type", 0))]["name"]
+	return _label(tile, config)
+
+
+# =============================================================================
+# PAINT
+# =============================================================================
+
+## Colors offered for the floor, patterns and icons (and Custom... for any).
+const PAINT_COLORS: Array[String] = ["f2c12e", "141414", "ffffff", "8d99ae", "e63946", "f4a261", "ffd166",
+	"06d6a0", "2a9d8f", "3a86ff", "1d3557", "8338ec", "ff70a6", "6b4f3a"]
+const PAINT_SWATCH := 44
+const COLOR_CHIP := 26
+
+
+## The Paint page: the paint brush and its eraser, then the floor's color,
+## the pattern (a grid) and its color, the icon (a grid, with a search) and
+## its color.
+func _build_paint_panel() -> Control:
+	var page := VBoxContainer.new()
+	page.name = "Paint"
+	page.add_theme_constant_override("separation", 6)
+	var brushes := HBoxContainer.new()
+	brushes.add_theme_constant_override("separation", 6)
+	for entry: Array in [["paint", "Paint", PAINT_BRUSH], ["unpaint", "Remove paint", PAINT_ERASER]]:
+		var button := Button.new()
+		button.text = entry[1]
+		button.toggle_mode = true
+		button.button_group = _brush_group
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var brush: int = entry[2]
+		button.pressed.connect(func() -> void: _select_brush(brush, {}))
+		brushes.add_child(button)
+		_paint_controls[entry[0]] = button
+	page.add_child(brushes)
+
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 6)
+	scroll.add_child(box)
+	page.add_child(scroll)
+
+	_paint_title(box, "Floor color")
+	box.add_child(_color_chips("color", true))
+
+	_paint_title(box, "Pattern")
+	var patterns := HFlowContainer.new()
+	patterns.add_theme_constant_override("h_separation", 4)
+	patterns.add_theme_constant_override("v_separation", 4)
+	var pattern_ids: Array = [""] + FloorPaint.PATTERNS.keys()
+	for id: String in pattern_ids:
+		var name_text: String = "None" if id == "" else FloorPaint.PATTERNS[id]
+		var swatch := _paint_swatch("pattern", id, name_text)
+		swatch.painter = func(on: Control, rect: Rect2) -> void:
+			var paint := _paint_brush.duplicate()
+			paint.erase("icon")
+			if id == "":
+				paint.erase("pattern")
+			else:
+				paint["pattern"] = id
+			on.draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false)
+			FloorPaint.draw(on, rect, FloorPaint.normalized(paint))
+			if id == "":
+				_draw_none(on, rect)
+		patterns.add_child(swatch)
+	box.add_child(patterns)
+	_paint_caption(box, "Pattern color")
+	box.add_child(_color_chips("pattern_color", false))
+
+	_paint_title(box, "Icon on top")
+	var search := LineEdit.new()
+	search.placeholder_text = "Search icons...  (Ctrl+F)"
+	search.clear_button_enabled = true
+	box.add_child(search)
+	_paint_controls["icon_search"] = search
+	var icons := HFlowContainer.new()
+	icons.add_theme_constant_override("h_separation", 4)
+	icons.add_theme_constant_override("v_separation", 4)
+	var icon_swatches: Array[PaletteSwatch] = []
+	for entry: Array in [["", "None"]] + FloorPaint.icons():
+		var id: String = entry[0]
+		var swatch := _paint_swatch("icon", id, entry[1])
+		swatch.painter = func(on: Control, rect: Rect2) -> void:
+			on.draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false)
+			if id == "":
+				_draw_none(on, rect)
+			else:
+				FloorPaint.draw(on, rect, { "icon": id, "icon_color": _paint_brush.get("icon_color",
+					FloorPaint.DEFAULT_ICON_COLOR) })
+		icons.add_child(swatch)
+		icon_swatches.append(swatch)
+	search.text_changed.connect(func(query: String) -> void:
+		for swatch in icon_swatches:
+			swatch.visible = swatch.matches(query))
+	box.add_child(icons)
+	_paint_caption(box, "Icon color")
+	box.add_child(_color_chips("icon_color", false))
+
+	var hint := Label.new()
+	hint.theme_type_variation = &"MutedLabel"
+	hint.text = "Paints plain floor only - it plays like any floor. Right-click a painted tile to pick up its paint."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(1, 0)
+	box.add_child(hint)
+	_build_color_popup()
+	_show_paint_brush()
+	return page
+
+
+func _paint_title(box: VBoxContainer, title: String) -> void:
+	var label := Label.new()
+	label.theme_type_variation = &"SectionLabel"
+	label.text = title.to_upper()
+	box.add_child(label)
+
+
+func _paint_caption(box: VBoxContainer, text: String) -> void:
+	var label := Label.new()
+	label.theme_type_variation = &"MutedLabel"
+	label.text = text
+	label.add_theme_font_size_override("font_size", 14)
+	box.add_child(label)
+
+
+## A button in the pattern or icon grid: picks `id` for the brush's `key`.
+func _paint_swatch(key: String, id: String, name_text: String) -> PaletteSwatch:
+	var swatch := PaletteSwatch.new(PAINT_SWATCH)
+	swatch.tooltip_text = name_text
+	swatch.search_text = ("%s %s" % [name_text, id.replace(":", " ").replace("_", " ")]).to_lower()
+	swatch.set_meta(&"paint_value", id)
+	swatch.pressed.connect(func() -> void: set_paint_part(key, id))
+	(_paint_controls.get_or_add(key + "_swatches", []) as Array).append(swatch)
+	return swatch
+
+
+## A row of color chips for the brush's `key` - "None" first if `optional`
+## (the usual floor), "Custom..." last (any color).
+func _color_chips(key: String, optional: bool) -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 3)
+	row.add_theme_constant_override("v_separation", 3)
+	var values: Array = ([""] if optional else []) + PAINT_COLORS
+	for value: String in values:
+		var chip := PaletteSwatch.new(COLOR_CHIP)
+		chip.tooltip_text = "None - the usual floor" if value == "" else "#" + value
+		chip.set_meta(&"paint_value", value)
+		chip.painter = func(on: Control, rect: Rect2) -> void:
+			if value == "":
+				on.draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false)
+				_draw_none(on, rect)
+			else:
+				on.draw_rect(rect, Color(value))
+		chip.pressed.connect(func() -> void: set_paint_part(key, value))
+		row.add_child(chip)
+		(_paint_controls.get_or_add(key + "_chips", []) as Array).append(chip)
+	var custom := PaletteSwatch.new(COLOR_CHIP)
+	custom.tooltip_text = "Custom color..."
+	custom.painter = func(on: Control, rect: Rect2) -> void:
+		var current: String = _paint_brush.get(key, "")
+		if current != "" and current not in PAINT_COLORS:
+			on.draw_rect(rect, Color(current))
+		else:
+			for i in 6:
+				on.draw_rect(Rect2(rect.position + Vector2(rect.size.x * i / 6.0, 0), Vector2(rect.size.x / 6.0 + 0.5,
+					rect.size.y)), Color.from_hsv(i / 6.0, 0.7, 0.95))
+		on.draw_string(ThemeDB.fallback_font, rect.position + Vector2(0, rect.size.y * 0.75), "+",
+			HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, int(rect.size.y * 0.8), Color.WHITE)
+	custom.pressed.connect(func() -> void: _open_color_popup(key, custom))
+	row.add_child(custom)
+	_paint_controls[key + "_custom"] = custom
+	return row
+
+
+## A slashed circle: "nothing here".
+func _draw_none(on: Control, rect: Rect2) -> void:
+	var color := Color(1, 1, 1, 0.55)
+	var radius := rect.size.x * 0.3
+	on.draw_arc(rect.get_center(), radius, 0.0, TAU, 24, color, 2.0, true)
+	on.draw_line(rect.get_center() + Vector2(-1, 1) * radius * 0.7, rect.get_center() + Vector2(1, -1) * radius * 0.7,
+		color, 2.0)
+
+
+## The Custom... color picker: a popup kept on the screen.
+func _build_color_popup() -> void:
+	_color_popup = PopupPanel.new()
+	var picker := ColorPicker.new()
+	picker.edit_alpha = false
+	picker.presets_visible = false
+	picker.can_add_swatches = false
+	picker.color_changed.connect(func(color: Color) -> void:
+		if _color_popup_key != "":
+			set_paint_part(_color_popup_key, color.to_html(false)))
+	_color_popup.add_child(picker)
+	_paint_controls["picker"] = picker
+	add_child(_color_popup)
+	move_child(_rules_screen, -1)  # still over everything
+
+
+## Opens the color picker for the brush's `key`, next to `anchor` - moved
+## in so all of it is on the screen.
+func _open_color_popup(key: String, anchor: Control) -> void:
+	_color_popup_key = key
+	var picker: ColorPicker = _paint_controls["picker"]
+	picker.color = Color(_paint_brush.get(key, PAINT_COLORS[0]))
+	_color_popup.reset_size()
+	var size := _color_popup.get_contents_minimum_size() + Vector2(16, 16)
+	var screen := get_viewport().get_visible_rect()
+	var anchor_rect := anchor.get_global_rect()
+	var at := Vector2(anchor_rect.end.x + 8.0, anchor_rect.position.y - size.y * 0.3)
+	at = at.clamp(screen.position, screen.end - size)
+	_color_popup.popup(Rect2i(Vector2i(at), Vector2i(size)))
+	_show_paint_brush()
+
+
+## Sets one part of the paint brush (a color, the pattern, the icon - "":
+## none) and takes the paint brush up.
+func set_paint_part(key: String, value: String) -> void:
+	if value == "":
+		_paint_brush.erase(key)
+	else:
+		_paint_brush[key] = value
+	if _brush_tile != PAINT_BRUSH:
+		_select_brush(PAINT_BRUSH, {})
+	_show_paint_brush()
+
+
+## The Paint page showing the brush: which pattern, icon and colors are
+## picked (everything redrawn in the new colors), and the brush strip.
+func _show_paint_brush() -> void:
+	if _paint_controls.is_empty():
+		return
+	for key: String in ["color", "pattern_color", "icon_color", "pattern", "icon"]:
+		var fallback := "" if key in ["color", "pattern", "icon"] else \
+			(FloorPaint.DEFAULT_PATTERN_COLOR if key == "pattern_color" else FloorPaint.DEFAULT_ICON_COLOR)
+		var current: String = _paint_brush.get(key, fallback)
+		var group: Array = _paint_controls.get(key + "_swatches", _paint_controls.get(key + "_chips", []))
+		for swatch: PaletteSwatch in group:
+			swatch.set_pressed_no_signal(swatch.get_meta(&"paint_value") == current)
+			swatch.queue_redraw()
+		if _paint_controls.has(key + "_custom"):
+			var custom: PaletteSwatch = _paint_controls[key + "_custom"]
+			custom.set_pressed_no_signal(current != "" and current not in PAINT_COLORS)
+			custom.queue_redraw()
+	_brush_label.text = brush_description()
+	_brush_swatch.queue_redraw()
+
+
+## The paint brush in words: "Hazard stripes on yellow, with a star".
+func _paint_summary() -> String:
+	var paint := FloorPaint.normalized(_paint_brush)
+	if paint.is_empty():
+		return "nothing picked yet"
+	var parts: Array[String] = []
+	if paint.has("pattern"):
+		parts.append(FloorPaint.PATTERNS[paint["pattern"]])
+	if paint.has("color"):
+		parts.append(("on #%s" if paint.has("pattern") else "#%s floor") % paint["color"])
+	if paint.has("icon"):
+		for entry: Array in FloorPaint.icons():
+			if entry[0] == paint["icon"]:
+				parts.append(("with " if not parts.is_empty() else "") + (entry[1] as String).to_lower())
+	return " ".join(parts)
 
 
 static func _same_kind(a: int, b: int) -> bool:

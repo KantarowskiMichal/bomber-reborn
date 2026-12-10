@@ -152,6 +152,10 @@ var settings: Dictionary = {}
 ## own (a shared screen can't follow everyone): the match setup lists it
 ## only then, and anywhere else it's zoomed out to fit like any level.
 var extra_large := false
+## Painted floor (see FloorPaint): cell -> its paint. Only plain floor (no
+## special floor tile - a spawn's fine) can be painted; a floor tile put on
+## a cell takes its paint away. Just a look: it plays like any floor.
+var paints: Dictionary = {}
 
 
 func _init(w: int = DEFAULT_WIDTH, h: int = DEFAULT_HEIGHT) -> void:
@@ -202,6 +206,7 @@ func set_tile(pos: Vector2i, tile: int, config: Dictionary = {}) -> void:
 	if tile == Tile.EMPTY:
 		for layer in Layer.size():
 			clear_layer(pos, layer)
+		paints.erase(pos)
 		return
 	if tile >= Tile.TELEPORTER_2 and tile <= Tile.TELEPORTER_4:
 		var index := tile - Tile.TELEPORTER
@@ -213,6 +218,32 @@ func set_tile(pos: Vector2i, tile: int, config: Dictionary = {}) -> void:
 	layers[own][pos.x][pos.y] = tile
 	if is_configurable(tile):
 		configs[Vector3i(pos.x, pos.y, own)] = default_config(tile).merged(normalized_config(tile, config), true)
+	if not can_paint(pos):
+		paints.erase(pos)
+
+
+## The cell can be painted: its floor is plain (nothing, or a spawn).
+func can_paint(pos: Vector2i) -> bool:
+	var floor_tile := get_tile(pos, Layer.FLOOR)
+	return is_in_bounds(pos) and (floor_tile == Tile.EMPTY or is_spawn(floor_tile))
+
+
+## The cell's paint (a copy; empty: none).
+func get_paint(pos: Vector2i) -> Dictionary:
+	return (paints.get(pos, {}) as Dictionary).duplicate()
+
+
+## Paints the cell (see FloorPaint.normalized; empty: takes its paint off).
+## Returns false if it can't be painted (a special floor tile on it).
+func set_paint(pos: Vector2i, paint: Dictionary) -> bool:
+	var clean := FloorPaint.normalized(paint)
+	if clean.is_empty():
+		paints.erase(pos)
+		return true
+	if not can_paint(pos):
+		return false
+	paints[pos] = clean
+	return true
 
 
 ## Empties one layer of a cell: the tile in it, or a tile from another layer
@@ -239,13 +270,18 @@ func set_config(pos: Vector2i, layer: int, changes: Dictionary) -> void:
 		configs[key] = (configs[key] as Dictionary).merged(normalized_config(tile, changes), true)
 
 
-## Everything in a cell, all layers: [[tile, config], ...] by Layer - to copy
-## it somewhere else with set_cell.
+## Everything in a cell, all layers: [[tile, config], ...] by Layer, then
+## its paint (at PAINT_INDEX) - to copy it somewhere else with set_cell.
 func get_cell(pos: Vector2i) -> Array:
 	var cell := []
 	for layer in Layer.size():
 		cell.append([get_tile(pos, layer), get_config(pos, layer)])
+	cell.append(get_paint(pos))
 	return cell
+
+
+## Where a cell's paint is in get_cell's array.
+const PAINT_INDEX := 3
 
 
 ## Makes the cell at pos what get_cell gave (everything in it replaced). A
@@ -258,6 +294,8 @@ func set_cell(pos: Vector2i, cell: Array) -> void:
 		var entry: Array = cell[layer]
 		if entry[0] != Tile.EMPTY:
 			paint(pos, entry[0], entry[1])
+	if cell.size() > PAINT_INDEX:
+		set_paint(pos, cell[PAINT_INDEX])
 
 ## Editor-style write: like set_tile, but spawn tiles are unique, so placing
 ## SPAWN_n removes any other SPAWN_n already on the map.
@@ -285,6 +323,9 @@ func resized(new_w: int, new_h: int) -> LevelData:
 			result.configs[key] = (configs[key] as Dictionary).duplicate()
 	result.settings = settings.duplicate()
 	result.extra_large = extra_large
+	for pos: Vector2i in paints:
+		if pos.x < new_w and pos.y < new_h:
+			result.paints[pos] = (paints[pos] as Dictionary).duplicate()
 	return result
 
 
@@ -428,6 +469,13 @@ func to_dict() -> Dictionary:
 		out["settings"] = settings.duplicate()
 	if extra_large:
 		out["extra_large"] = true
+	if not paints.is_empty():
+		var painted: Array = []
+		var cells := paints.keys()
+		cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return [a.y, a.x] < [b.y, b.x])
+		for pos: Vector2i in cells:
+			painted.append({ "x": pos.x, "y": pos.y }.merged(paints[pos]))
+		out["paint"] = painted
 	return out
 
 
@@ -457,6 +505,9 @@ static func from_dict(data: Dictionary) -> LevelData:
 	if rules is Dictionary:
 		level.settings = level_settings(rules)
 	level.extra_large = data.get("extra_large", false) == true
+	for entry: Variant in data.get("paint", []):
+		if entry is Dictionary:
+			level.set_paint(Vector2i(int(entry.get("x", -1)), int(entry.get("y", -1))), entry)
 	return level
 
 
@@ -466,6 +517,7 @@ static func from_dict(data: Dictionary) -> LevelData:
 static func level_settings(rules: Dictionary) -> Dictionary:
 	var allowed := SettingsCatalog.keys(SettingsCatalog.MATCH)
 	var result := {}
+	rules = GameSettings.upgrade_rules(rules)
 	for key: Variant in rules:
 		if key is String and key in allowed:
 			var value: Variant = GameSettings.typed_value(key, rules[key])

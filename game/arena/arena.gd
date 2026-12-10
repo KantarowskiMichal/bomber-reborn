@@ -216,7 +216,7 @@ func build(level: LevelData) -> void:
 		column.resize(height)
 		column.fill(CellType.EMPTY)
 		grid.append(column)
-	_floor.setup(width, height)
+	_floor.setup(width, height, level.paints)
 
 	# Floors first, then what stands on them, then the mists over it all.
 	for layer: int in [LevelData.Layer.FLOOR, LevelData.Layer.SOLID, LevelData.Layer.EFFECT]:

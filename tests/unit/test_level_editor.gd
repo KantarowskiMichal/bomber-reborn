@@ -94,7 +94,17 @@ func test_the_editor_fits_a_720_high_screen() -> void:
 	viewport.add_child(editor)
 	for i in 3:
 		await get_tree().process_frame
-	var footer: Control = editor.get_node("Margin/Layout/Footer")
-	assert_true(footer.get_global_rect().end.y <= 720.0, "the bottom row is on screen: %s" % footer.get_global_rect())
-	var size_buttons: Control = editor.get_node("Margin/Layout/Main/Sidebar/Content/SizeButtons")
-	assert_true(size_buttons.get_global_rect().end.y <= 720.0, "and the size buttons")
+	var screen := Rect2(0, 0, 1280, 720)
+	var header: Control = editor.get_node("Margin/Layout/Header")
+	assert_true(screen.encloses(header.get_global_rect()), "the top bar is on screen: %s" % header.get_global_rect())
+	var status: Control = editor.get_node("%Status")
+	assert_true(screen.encloses(status.get_global_rect()), "and the status line")
+	var sidebar: Control = editor.get_node("Margin/Layout/Main/Sidebar")
+	assert_true(screen.encloses(sidebar.get_global_rect()), "and the sidebar: %s" % sidebar.get_global_rect())
+	var palette: Control = editor.get_node("%Palette")
+	assert_true(palette.size.y >= 380.0, "with room for the tiles: %s" % palette.size)
+	# The tile grid has several buttons a row.
+	var row_y := {}
+	for slot: Array in editor._palette_buttons.slice(0, 6):
+		row_y[(slot[0] as Control).global_position.y] = true
+	assert_true(row_y.size() < 6, "tiles side by side")

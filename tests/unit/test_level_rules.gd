@@ -117,7 +117,7 @@ func test_the_match_setup_marks_levels_with_their_own_rules() -> void:
 	setup._checks[TMP_LEVEL].button_pressed = true
 	var check: CheckBox = setup._checks[TMP_LEVEL]
 	assert_true(check.text.begins_with("Gimmick") and check.text.contains("own rules"), check.text)
-	assert_true(check.tooltip_text.contains("Start with kick: on"), check.tooltip_text)
+	assert_true(check.tooltip_text.contains("Everyone starts with kick: on"), check.tooltip_text)
 	assert_true(setup._summary.text.contains("brings its own rules"), setup._summary.text)
 	assert_false(setup._level_rules_check.disabled)
 	setup._level_rules_check.button_pressed = false

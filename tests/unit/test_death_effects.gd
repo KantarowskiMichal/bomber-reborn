@@ -132,7 +132,7 @@ func test_settings_show_each_chance_as_a_percentage() -> void:
 	GameSettings.show_advanced_settings = true  # the chances are advanced options
 	SceneRouter._settings_request = { "menu": SettingsCatalog.MATCH, "return_to": SceneRouter.MAIN_MENU }
 	var menu: Control = add_temp(SettingsScene.instantiate())
-	menu.show_tab(1)  # Players
+	menu.show_tab(2)  # Players
 	GameSettings.show_advanced_settings = false
 	var labels: Dictionary = menu._share_labels["death"]
 	assert_eq(labels["death_weight_dust"].text, "10%")

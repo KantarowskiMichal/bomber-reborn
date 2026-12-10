@@ -506,12 +506,13 @@ func follows_players() -> bool:
 var _followed: Player = null
 ## Following: the camera glides over to a new player instead of jumping.
 var _gliding := false
-## How quickly the glide catches up (1/s).
+## How quickly the glide catches up (1/s): over to another player, and
+## (faster) back to the player from a crosshair or a laser's beam.
 const GLIDE_RATE := 6.0
-
-
+const FAST_GLIDE_RATE := 16.0
+var _glide_rate := GLIDE_RATE
 ## Following: what the camera is on - the player, or what they aim (see
-## _follow_point) - so it glides over when that changes.
+## _follow_point) - so it glides when that changes.
 var _following_what := ""
 
 
@@ -521,18 +522,21 @@ func _follow(delta: float) -> void:
 	var target := _follow_target()
 	if target != _followed:
 		_gliding = _followed != null  # (the first one: straight there)
+		_glide_rate = GLIDE_RATE
 		_followed = target
 	if _followed == null:
 		return
 	var point := _follow_point(_followed)
 	if point[0] != _following_what:
-		_gliding = _gliding or _following_what != ""
+		if _following_what != "" and not _gliding:
+			_gliding = true
+			_glide_rate = FAST_GLIDE_RATE
 		_following_what = point[0]
 	var view_size := get_viewport_rect().size
 	var center := camera_center(point[1], _arena.get_pixel_size(), view_size,
 		_camera.zoom.x, _hud_top())
 	if _gliding:
-		var glided := _camera.position.lerp(center, 1.0 - exp(-GLIDE_RATE * delta))
+		var glided := _camera.position.lerp(center, 1.0 - exp(-_glide_rate * delta))
 		_gliding = glided.distance_to(center) > 2.0
 		if _gliding:
 			center = glided
@@ -540,17 +544,14 @@ func _follow(delta: float) -> void:
 
 
 ## What the camera follows of `player`: [what, where (arena px)] - the
-## crosshair while they aim an item, its beam while their laser burns, the
-## orbital strike they called while it rains down, else the player.
+## crosshair while they aim an item, its beam while their laser burns, else
+## the player (a quick glide back once a target's picked).
 func _follow_point(player: Player) -> Array:
 	var items := player.items
 	if items.is_lasering():
 		return ["laser", items.laser_pos]
 	if items.is_aiming():
 		return ["aim", items.aim]
-	var strike := _arena.gadgets.strike_by(player.get_player_id()) if _arena.gadgets else Vector2.INF
-	if strike != Vector2.INF:
-		return ["strike", strike]
 	return ["player", player.position]
 
 

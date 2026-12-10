@@ -125,9 +125,9 @@ func test_a_missile_explodes_where_it_lands() -> void:
 func test_drops_aim_at_open_tiles_and_land() -> void:
 	_build(["#######", "#..s..#", "#.#.#.#", "#.....#", "#######"])
 	_only("sudden_death_weight_missiles")
-	GameSettings.sky_warning_time = 0.4
-	GameSettings.sky_drop_interval = 0.2
-	GameSettings.sky_drop_count = 3
+	GameSettings.sky_missile_warning_time = 0.4
+	GameSettings.sky_missile_interval = 0.2
+	GameSettings.sky_missile_count = 3
 	var sudden := _sudden_death(0.05)
 	sudden.start_clock()
 	await wait_seconds(0.9)  # starts, waits a moment, aims
@@ -143,15 +143,46 @@ func test_drops_aim_at_open_tiles_and_land() -> void:
 func test_drops_come_faster_and_bigger() -> void:
 	_build(["#########", "#.......#", "#.......#", "#########"])
 	_only("sudden_death_weight_bombs")
-	GameSettings.sky_drop_interval = 1.0
-	GameSettings.sky_drop_speedup = 50.0
-	GameSettings.sky_drop_count = 1
-	GameSettings.sky_drop_more_every = 0.1
+	GameSettings.sky_bomb_interval = 1.0
+	GameSettings.sky_bomb_speedup = 50.0
+	GameSettings.sky_bomb_count = 1
+	GameSettings.sky_bomb_more_every = 0.1
 	var sudden := _sudden_death(0.0)
 	sudden.begin(SuddenDeath.Scenario.BOMBS)
 	sudden._update_drops(0.7)  # past the first wait: one drop
 	assert_eq(sudden._drop_interval, 0.5, "the next comes sooner")
 	assert_true(sudden._per_drop > 1, "and brings more")
+
+
+func test_bombs_and_missiles_from_the_sky_have_their_own_settings() -> void:
+	_build(["#########", "#.......#", "#.......#", "#########"])
+	GameSettings.sky_bomb_interval = 1.0
+	GameSettings.sky_bomb_count = 2
+	GameSettings.sky_missile_interval = 3.0
+	GameSettings.sky_missile_count = 5
+	var bombs := _sudden_death(0.0)
+	bombs.begin(SuddenDeath.Scenario.BOMBS)
+	assert_eq(bombs._drop_interval, 1.0)
+	assert_eq(bombs._per_drop, 2)
+	var missiles := _sudden_death(0.0)
+	missiles.begin(SuddenDeath.Scenario.MISSILES)
+	assert_eq(missiles._drop_interval, 3.0)
+	assert_eq(missiles._per_drop, 5)
+
+
+func test_the_old_shared_sky_settings_go_to_both() -> void:
+	var path := "user://test_old_sky_settings.cfg"
+	var cfg := ConfigFile.new()
+	cfg.set_value(GameSettings.SECTION, "sky_drop_count", 4)
+	cfg.set_value(GameSettings.SECTION, "sky_warning_time", 2.5)
+	cfg.save(path)
+	GameSettings.load_settings(path)
+	DirAccess.remove_absolute(path)
+	assert_eq(GameSettings.sky_bomb_count, 4)
+	assert_eq(GameSettings.sky_missile_count, 4)
+	assert_eq(GameSettings.sky_missile_warning_time, 2.5)
+	var rules := LevelData.level_settings({ "sky_drop_interval": 0.5 })
+	assert_eq(rules, { "sky_bomb_interval": 0.5, "sky_missile_interval": 0.5 }, "a level's own rules too")
 
 
 # --- The void -----------------------------------------------------------------------------

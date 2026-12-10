@@ -30,40 +30,82 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
 
 [node name="Layout" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
-[node name="Header" type="HBoxContainer" parent="Margin/Layout"]
+[node name="Header" type="PanelContainer" parent="Margin/Layout"]
 layout_mode = 2
+theme_type_variation = &"Card"
 
-[node name="Title" type="Label" parent="Margin/Layout/Header"]
+[node name="Row" type="HBoxContainer" parent="Margin/Layout/Header"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BackButton" type="Button" parent="Margin/Layout/Header/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Back"
+
+[node name="Title" type="Label" parent="Margin/Layout/Header/Row"]
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "Level Editor"
 
-[node name="Status" type="Label" parent="Margin/Layout/Header"]
+[node name="NameEdit" type="LineEdit" parent="Margin/Layout/Header/Row"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"MutedLabel"
-text = "Left-click: paint   ·   Right-click: erase"
-horizontal_alignment = 2
-text_overrun_behavior = 3
+placeholder_text = "Level name..."
+
+[node name="SaveButton" type="Button" parent="Margin/Layout/Header/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Ctrl + S"
+text = "Save"
+
+[node name="PlayButton" type="Button" parent="Margin/Layout/Header/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "Save & Play"
+
+[node name="LoadButton" type="Button" parent="Margin/Layout/Header/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Open..."
+
+[node name="ImportButton" type="Button" parent="Margin/Layout/Header/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Open a level file from anywhere on this computer"
+text = "Import..."
+
+[node name="ExportButton" type="Button" parent="Margin/Layout/Header/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Save this level as a file anywhere on this computer"
+text = "Export..."
+
+[node name="HelpButton" type="Button" parent="Margin/Layout/Header/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Mouse and keyboard shortcuts"
+text = "?"
 
 [node name="Main" type="HBoxContainer" parent="Margin/Layout"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
 [node name="Sidebar" type="PanelContainer" parent="Margin/Layout/Main"]
-custom_minimum_size = Vector2(350, 0)
+custom_minimum_size = Vector2(410, 0)
 layout_mode = 2
 theme_type_variation = &"Card"
 
@@ -71,153 +113,119 @@ theme_type_variation = &"Card"
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="TilesLabel" type="Label" parent="Margin/Layout/Main/Sidebar/Content"]
-layout_mode = 2
-theme_type_variation = &"SectionLabel"
-text = "TILES"
-
-[node name="EraserButton" type="Button" parent="Margin/Layout/Main/Sidebar/Content"]
+[node name="Pages" type="HBoxContainer" parent="Margin/Layout/Main/Sidebar/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-toggle_mode = true
-text = "Eraser (clears whole cells)"
+theme_override_constants/separation = 4
+
+[node name="Brush" type="HBoxContainer" parent="Margin/Layout/Main/Sidebar/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
 
 [node name="Palette" type="TabContainer" parent="Margin/Layout/Main/Sidebar/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
+tabs_visible = false
 
-[node name="SizeLabel" type="Label" parent="Margin/Layout/Main/Sidebar/Content"]
+[node name="Level" type="ScrollContainer" parent="Margin/Layout/Main/Sidebar/Content/Palette"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Box" type="VBoxContainer" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="SizeLabel" type="Label" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level/Box"]
 layout_mode = 2
 theme_type_variation = &"SectionLabel"
 text = "SIZE"
 
-[node name="SizeRow" type="HBoxContainer" parent="Margin/Layout/Main/Sidebar/Content"]
+[node name="SizeRow" type="HBoxContainer" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level/Box"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="WidthSpin" type="SpinBox" parent="Margin/Layout/Main/Sidebar/Content/SizeRow"]
+[node name="WidthSpin" type="SpinBox" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level/Box/SizeRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 5.0
 max_value = 99.0
-step = 1.0
 value = 13.0
 prefix = "W"
 
-[node name="HeightSpin" type="SpinBox" parent="Margin/Layout/Main/Sidebar/Content/SizeRow"]
+[node name="HeightSpin" type="SpinBox" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level/Box/SizeRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 min_value = 5.0
 max_value = 99.0
-step = 1.0
 value = 11.0
 prefix = "H"
 
-[node name="SizeButtons" type="HBoxContainer" parent="Margin/Layout/Main/Sidebar/Content"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ApplySizeButton" type="Button" parent="Margin/Layout/Main/Sidebar/Content/SizeButtons"]
+[node name="ApplySizeButton" type="Button" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level/Box/SizeRow"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 16
 text = "Resize"
 
-[node name="ClearButton" type="Button" parent="Margin/Layout/Main/Sidebar/Content/SizeButtons"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"DangerButton"
-theme_override_font_sizes/font_size = 16
-text = "Clear"
-
-[node name="RulesButton" type="Button" parent="Margin/Layout/Main/Sidebar/Content"]
-unique_name_in_owner = true
-layout_mode = 2
-tooltip_text = "Match rules this level brings along - e.g. everyone starts with kick."
-theme_override_font_sizes/font_size = 16
-text = "Level Rules..."
-
-[node name="ExtraLargeCheck" type="CheckBox" parent="Margin/Layout/Main/Sidebar/Content"]
+[node name="ExtraLargeCheck" type="CheckBox" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level/Box"]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "Too big to show whole: each player's camera follows them.
 Only offered in a match when every player has a machine of their own."
-theme_override_font_sizes/font_size = 16
 text = "Extra large (camera follows)"
+
+[node name="RulesLabel" type="Label" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level/Box"]
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "RULES"
+
+[node name="RulesButton" type="Button" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Match rules this level brings along - e.g. everyone starts with kick."
+text = "Level Rules..."
+
+[node name="GridLabel" type="Label" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level/Box"]
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "GRID"
+
+[node name="ClearButton" type="Button" parent="Margin/Layout/Main/Sidebar/Content/Palette/Level/Box"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"DangerButton"
+text = "Clear every tile"
 
 [node name="CanvasCard" type="PanelContainer" parent="Margin/Layout/Main"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"Card"
 
-[node name="Scroll" type="ScrollContainer" parent="Margin/Layout/Main/CanvasCard"]
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Main/CanvasCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/Layout/Main/CanvasCard/Column"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 3
 
-[node name="Center" type="CenterContainer" parent="Margin/Layout/Main/CanvasCard/Scroll"]
+[node name="Center" type="CenterContainer" parent="Margin/Layout/Main/CanvasCard/Column/Scroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="Canvas" type="Control" parent="Margin/Layout/Main/CanvasCard/Scroll/Center"]
+[node name="Canvas" type="Control" parent="Margin/Layout/Main/CanvasCard/Column/Scroll/Center"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("3_canvas")
 
-[node name="Footer" type="PanelContainer" parent="Margin/Layout"]
-layout_mode = 2
-theme_type_variation = &"Card"
-
-[node name="Row" type="HBoxContainer" parent="Margin/Layout/Footer"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="NameEdit" type="LineEdit" parent="Margin/Layout/Footer/Row"]
+[node name="Status" type="Label" parent="Margin/Layout/Main/CanvasCard/Column"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-placeholder_text = "Level name..."
-
-[node name="SaveButton" type="Button" parent="Margin/Layout/Footer/Row"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Save"
-
-[node name="LoadButton" type="Button" parent="Margin/Layout/Footer/Row"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Load..."
-
-[node name="ImportButton" type="Button" parent="Margin/Layout/Footer/Row"]
-unique_name_in_owner = true
-layout_mode = 2
-tooltip_text = "Open a level file from anywhere on this computer"
-text = "Import..."
-
-[node name="ExportButton" type="Button" parent="Margin/Layout/Footer/Row"]
-unique_name_in_owner = true
-layout_mode = 2
-tooltip_text = "Save this level as a file anywhere on this computer"
-text = "Export..."
-
-[node name="HelpButton" type="Button" parent="Margin/Layout/Footer/Row"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Shortcuts"
-
-[node name="PlayButton" type="Button" parent="Margin/Layout/Footer/Row"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PrimaryButton"
-theme_override_font_sizes/font_size = 18
-text = "Save & Play"
-
-[node name="BackButton" type="Button" parent="Margin/Layout/Footer/Row"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Back"
+theme_type_variation = &"MutedLabel"
+text = "Left: paint"
+text_overrun_behavior = 3

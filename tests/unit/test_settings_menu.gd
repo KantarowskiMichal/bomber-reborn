@@ -73,7 +73,7 @@ func test_defaults_to_the_players_own_settings() -> void:
 
 func test_advanced_options_only_when_turned_on() -> void:
 	var screen := _open(SettingsCatalog.MATCH)
-	screen.show_tab(1)  # Players
+	screen.show_tab(2)  # Players
 	assert_not_null(screen.get_option("player_speed"))
 	assert_null(screen.get_option("player_hitbox_size"), "advanced: hidden")
 	screen._advanced_toggle.button_pressed = true
@@ -94,8 +94,8 @@ func test_shoulder_buttons_switch_tabs_and_focus_the_first_option() -> void:
 
 func test_moving_onto_a_tab_shows_it() -> void:
 	var screen := _open(SettingsCatalog.MATCH)
-	screen._tab_buttons[2].grab_focus()
-	assert_eq(screen.current_tab(), 2)
+	screen._tab_buttons[3].grab_focus()
+	assert_eq(screen.current_tab(), 3)
 	assert_not_null(screen.get_option("bomb_fuse_time"))
 
 
@@ -303,7 +303,7 @@ func _open_short(menu: String) -> Control:
 
 func test_last_option_scrolls_to_the_very_bottom() -> void:
 	var screen := _open_short(SettingsCatalog.MATCH)
-	screen.show_tab(1)  # Players: three sections, too tall for the view
+	screen.show_tab(2)  # Players: three sections, too tall for the view
 	await get_tree().process_frame
 	await get_tree().process_frame
 	screen.get_option("death_weight_gore").grab_focus()
@@ -316,7 +316,7 @@ func test_last_option_scrolls_to_the_very_bottom() -> void:
 
 func test_first_option_of_a_card_shows_its_title() -> void:
 	var screen := _open_short(SettingsCatalog.MATCH)
-	screen.show_tab(1)
+	screen.show_tab(2)  # Players
 	await get_tree().process_frame
 	await get_tree().process_frame
 	screen.get_option("death_weight_gore").grab_focus()  # scrolled to the bottom
@@ -333,7 +333,7 @@ func test_first_option_of_a_card_shows_its_title() -> void:
 
 func test_mouse_wheel_on_a_slider_moves_it_not_the_list() -> void:
 	var screen := _open_short(SettingsCatalog.MATCH)
-	screen.show_tab(1)  # Players: tall enough to scroll
+	screen.show_tab(2)  # Players: tall enough to scroll
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var slider: HSlider = screen.get_option("player_speed")
@@ -352,7 +352,7 @@ func test_mouse_wheel_on_a_slider_moves_it_not_the_list() -> void:
 
 func test_mouse_wheel_elsewhere_still_scrolls_the_list() -> void:
 	var screen := _open_short(SettingsCatalog.MATCH)
-	screen.show_tab(1)
+	screen.show_tab(2)  # Players
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var label: Control = screen.get_option("player_speed").get_parent().get_child(0)
@@ -480,3 +480,12 @@ func test_old_weights_are_scaled_to_100_when_loaded() -> void:
 	assert_eq(GameSettings.powerup_share, 50, "what the others left")
 	assert_eq(GameSettings.to_percentages([1, 1, 1]), [34, 33, 33] as Array[int])
 	assert_eq(GameSettings.to_percentages([0, 0], 10), [5, 5] as Array[int])
+
+
+func test_tile_settings_have_their_own_tab_one_section_per_tile() -> void:
+	var tiles: Dictionary = SettingsCatalog.tabs(SettingsCatalog.MATCH).filter(
+		func(tab: Dictionary) -> bool: return tab["tab"] == "Tiles")[0]
+	var titles: Array = tiles["sections"].map(func(section: Dictionary) -> String: return section["title"])
+	assert_eq(titles, ["Sticky goo", "Teleporters", "Conveyors", "Speed mist", "Poison mist"])
+	assert_eq(SettingsCatalog.describe("poison_mist_time", 3.0), "Poison mist - Kills after (s inside): 3.0",
+		"a level's rules name the tile")
