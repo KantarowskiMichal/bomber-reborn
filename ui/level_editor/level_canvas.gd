@@ -113,6 +113,13 @@ var looks: TileLooks:
 var cell_size := MAX_CELL_SIZE
 ## The cell under the mouse (NO_CELL if it's not over the canvas).
 var hover_cell := NO_CELL
+## The launcher id whose landing zone is shown (-1: none) - with its
+## launchers ringed.
+var shown_zone_id := -1:
+	set(value):
+		if value != shown_zone_id:
+			shown_zone_id = value
+			queue_redraw()
 
 var _held_button := MOUSE_BUTTON_NONE
 var _last_cell := NO_CELL
@@ -178,6 +185,7 @@ func _draw() -> void:
 			draw_line(Vector2(x * cell_size, 0), Vector2(x * cell_size, level.height * cell_size), GRID_LINE_COLOR)
 		for y in range(0, level.height + 1, 5):
 			draw_line(Vector2(0, y * cell_size), Vector2(level.width * cell_size, y * cell_size), GRID_LINE_COLOR)
+	_draw_launch_zone()
 	_draw_preview()
 	if selection.has_area():
 		var rect := Rect2(Vector2(selection.position * cell_size), Vector2(selection.size * cell_size))
@@ -185,6 +193,39 @@ func _draw() -> void:
 		draw_rect(rect, SELECTION_COLOR, false, 2.0)
 	if hover_cell != NO_CELL and preview_cells.is_empty() and level.is_in_bounds(hover_cell):
 		draw_rect(_cell_rect(hover_cell), HOVER_COLOR, false, 1.5)
+
+
+const ZONE_COLOR := Color(1.0, 0.55, 0.15)
+
+
+## Launcher `shown_zone_id`'s landing zone: its cells tinted, outlined round
+## the outside, a target mark in each - and its launchers ringed.
+func _draw_launch_zone() -> void:
+	if shown_zone_id < 0:
+		return
+	var cells := {}
+	for cell in level.launch_zone_cells(shown_zone_id):
+		cells[cell] = true
+	for cell: Vector2i in cells:
+		var rect := _cell_rect(cell)
+		draw_rect(rect, Color(ZONE_COLOR, 0.3))
+		var c := rect.get_center()
+		var r := rect.size.x * 0.22
+		draw_arc(c, r, 0.0, TAU, 16, Color(ZONE_COLOR, 0.85), maxf(cell_size * 0.05, 1.0), true)
+		draw_circle(c, maxf(r * 0.25, 1.0), Color(ZONE_COLOR, 0.85))
+		for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			if cells.has(cell + side):
+				continue
+			var a := c + (Vector2(side) + Vector2(side.y, side.x)) * rect.size.x * 0.5
+			var b := c + (Vector2(side) - Vector2(side.y, side.x)) * rect.size.x * 0.5
+			draw_line(a, b, ZONE_COLOR, 2.0)
+	for x in level.width:
+		for y in level.height:
+			var cell := Vector2i(x, y)
+			if level.get_tile(cell, LevelData.Layer.FLOOR) == LevelData.Tile.LAUNCHER \
+					and int(level.get_config(cell, LevelData.Layer.FLOOR).get("id", 1)) == shown_zone_id:
+				var rect := _cell_rect(cell)
+				draw_arc(rect.get_center(), rect.size.x * 0.62, 0.0, TAU, 32, ZONE_COLOR, 3.0, true)
 
 
 func _draw_preview() -> void:
@@ -240,6 +281,13 @@ func draw_cell(rect: Rect2, cell: Array, glyphs := true, alpha := 1.0, alt_floor
 		var badge := Rect2(rect.position + rect.size * 0.52, rect.size * 0.46)
 		t.draw_circle(badge.get_center(), badge.size.x * 0.5, Color(0.05, 0.06, 0.1, 0.9 * alpha))
 		t.draw_arc(badge.get_center(), badge.size.x * 0.5, 0.0, TAU, 16, Color(Color(config.get("color", "ffffff")), alpha), 1.5, true)
+		_draw_glyph(badge, str(config.get("id", 1)), Color(1, 1, 1, alpha), 0.62, false, t)
+	elif floor_tile == LevelData.Tile.LAUNCHER:
+		# Its id, which its landing zone goes by.
+		var config: Dictionary = cell[LevelData.Layer.FLOOR][1]
+		var badge := Rect2(rect.position + rect.size * 0.52, rect.size * 0.46)
+		t.draw_circle(badge.get_center(), badge.size.x * 0.5, Color(0.05, 0.06, 0.1, 0.9 * alpha))
+		t.draw_arc(badge.get_center(), badge.size.x * 0.5, 0.0, TAU, 16, Color(ZONE_COLOR, alpha), 1.5, true)
 		_draw_glyph(badge, str(config.get("id", 1)), Color(1, 1, 1, alpha), 0.62, false, t)
 	elif LevelData.is_spawn(floor_tile):
 		var color: Color = info(floor_tile)["color"]

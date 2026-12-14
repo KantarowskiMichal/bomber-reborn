@@ -126,6 +126,12 @@ var _warp_positions: Dictionary = {}  # Vector2i -> true
 var _cell_flags: Dictionary = {}  # Vector2i -> int
 var _teleporters: Dictionary = {}  # Vector2i -> Teleporter
 var _launchers: Dictionary = {}  # Vector2i -> LauncherTile
+var _launcher_ids: Dictionary = {}  # Vector2i -> its id (LevelData config "id")
+## Launcher id -> the cells of its landing zone (none: it lobs anywhere).
+var _launch_zones: Dictionary = {}
+## Cells a lobbed bomb is coming down on: cell -> the bomb (no other launcher
+## picks them meanwhile).
+var _lob_landings: Dictionary = {}
 ## Mists over cells (the effect layer): LevelData.Tile.SPEED_MIST or POISON_MIST.
 var _mists: Dictionary = {}  # Vector2i -> int
 var _mist_nodes: Dictionary = {}  # Vector2i -> MistTile
@@ -217,6 +223,9 @@ func build(level: LevelData) -> void:
 		column.fill(CellType.EMPTY)
 		grid.append(column)
 	_floor.setup(width, height, level.paints)
+	for pos: Vector2i in level.launch_zones:
+		for id: int in level.launch_zones[pos]:
+			(_launch_zones.get_or_add(id, []) as Array).append(pos)
 
 	# Floors first, then what stands on them, then the mists over it all.
 	for layer: int in [LevelData.Layer.FLOOR, LevelData.Layer.SOLID, LevelData.Layer.EFFECT]:
@@ -798,6 +807,7 @@ func _remove_tile_nodes(pos: Vector2i, keep_crate := false) -> void:
 		(_teleporters[pos] as Node).queue_free()  # (a player's: not among the floor tiles)
 	_teleporters.erase(pos)
 	_launchers.erase(pos)
+	_launcher_ids.erase(pos)
 	_cell_flags.erase(pos)
 	_mists.erase(pos)
 	if _mist_nodes.has(pos):
@@ -865,18 +875,28 @@ func get_flying_bomb_at(pos: Vector2i) -> Bomb:
 # PUBLIC API - LAUNCHERS
 # =============================================================================
 
-## Where a launcher may shoot a bomb: any tile players walk on and can put
-## a bomb on - floor, ice, goo, belts, arrows, teleporter pads, other
-## launchers, pickups (it lands on top) - but not holes, blocks, bombs or
-## tiles nothing is aimed at (TileFlag.NO_DROP_TARGET: warp fields).
+## Where the launcher at `from` may shoot a bomb: any tile players walk on
+## and can put a bomb on - floor, ice, goo, belts, arrows, teleporter pads,
+## other launchers, pickups (it lands on top) - but not holes, blocks, bombs
+## or tiles nothing is aimed at (TileFlag.NO_DROP_TARGET: warp fields), nor
+## where another lobbed bomb is coming down. A launcher with a landing zone
+## (LevelData.launch_zones, by its id) shoots only into it.
 func launch_targets(from: Vector2i) -> Array[Vector2i]:
 	var targets: Array[Vector2i] = []
-	for x in width:
-		for y in height:
-			var cell := Vector2i(x, y)
-			if cell != from and is_lob_target(cell):
-				targets.append(cell)
+	var zone: Array = _launch_zones.get(_launcher_ids.get(from, -1), [])
+	if zone.is_empty():
+		for x in width:
+			for y in height:
+				zone.append(Vector2i(x, y))
+	for cell: Vector2i in zone:
+		if cell != from and is_lob_target(cell) and not _lob_landings.has(cell):
+			targets.append(cell)
 	return targets
+
+
+## The id of the launcher at `pos` (-1: none there).
+func get_launcher_id(pos: Vector2i) -> int:
+	return _launcher_ids.get(pos, -1)
 
 
 ## Somewhere a bomb shot from a launcher can come down: a tile players walk
@@ -897,10 +917,25 @@ func launch_bomb(bomb: Bomb, pos: Vector2i) -> void:
 	if targets.is_empty():
 		return
 	var target := targets[rng.randi_range(0, targets.size() - 1)]
+	_reserve_lob_landing(target, bomb)
 	_take_bomb(pos, bomb)
 	_track_bomb_movement(bomb)
 	show_launch(pos)
 	bomb.lob_to(target, self)
+
+
+## `cell` is where `bomb` comes down: kept for it till it lands (or is gone).
+func _reserve_lob_landing(cell: Vector2i, bomb: Bomb) -> void:
+	_release_lob_landing(bomb)
+	_lob_landings[cell] = bomb
+	if not bomb.tree_exiting.is_connected(_release_lob_landing.bind(bomb)):
+		bomb.tree_exiting.connect(_release_lob_landing.bind(bomb))
+
+
+func _release_lob_landing(bomb: Bomb) -> void:
+	var cell: Variant = _lob_landings.find_key(bomb)
+	if cell != null:
+		_lob_landings.erase(cell)
 
 
 ## The launcher at `pos` fires (and clients see it too).
@@ -924,6 +959,7 @@ func show_launch(pos: Vector2i) -> void:
 ## or with its fuse run out in the air, it goes off on impact (its fire
 ## catches the pickup under it, as fire does - see Powerup.when_blasted).
 func on_bomb_lob_landed(bomb: Bomb, cell: Vector2i) -> void:
+	_release_lob_landing(bomb)
 	Audio.play(&"bomb_land")
 	if is_hole(cell):
 		_drop_bomb_into_hole(bomb, cell)
@@ -1703,6 +1739,7 @@ func _place_level_tile(tile: int, pos: Vector2i, config: Dictionary = {}) -> voi
 					_arrow_directions[pos] = arrow.direction
 				elif tile == LevelData.Tile.LAUNCHER:
 					_launchers[pos] = _add_floor_node(LauncherTile.new(), pos)
+					_launcher_ids[pos] = int(config.get("id", 1))
 					_connected_tiles[pos] = _launchers[pos]
 				elif LevelData.is_teleporter(tile):
 					config = LevelData.default_config(LevelData.Tile.TELEPORTER).merged(config, true)

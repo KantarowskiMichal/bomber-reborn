@@ -33,9 +33,9 @@ const PASTE_HELP := "Pasting - left-click: paste here · R / Shift+R: rotate · 
 const SHORTCUTS := [
 	["Left mouse", "Paint the selected tile (drag to paint more)"],
 	["Shift + drag", "Select an area"],
-	["Middle mouse", "Delete the top tile in a cell (drag to delete more)"],
+	["Middle mouse", "Delete the top tile in a cell (drag to delete more) - then its paint, then landing zones. With the landing zone brush: take the cell out of that zone"],
 	["Shift + middle", "Clear whole cells"],
-	["Right mouse", "Tile settings: a teleporter's ID and color, a power-up's type (painting: pick up a tile's paint)"],
+	["Right mouse", "Tile settings: a teleporter's ID and color, a launcher's ID (and its landing zone shows), a power-up's type (painting: pick up a tile's paint)"],
 	["R / Shift + R", "Rotate clockwise / anticlockwise: what you're pasting, the selection, belts and arrows under the mouse, or the selected tile"],
 	["Ctrl + C / Ctrl + X", "Copy / cut the selection (or the cell under the mouse) - then left-click to paste"],
 	["Ctrl + V", "Paste again"],
@@ -68,7 +68,8 @@ static var PALETTE: Array = [
 	{ "title": "Blocks", "tiles": [[LevelData.Tile.HARD_BLOCK], [LevelData.Tile.SOFT_BLOCK], [LevelData.Tile.WARP]] },
 	{ "title": "Floor", "tiles": [[LevelData.Tile.ICE], [LevelData.Tile.STICKY], [LevelData.Tile.HOLE]] },
 	{ "title": "Movers · R turns them", "tiles": [[LevelData.Tile.CONVEYOR_RIGHT], [LevelData.Tile.ARROW_RIGHT]] },
-	{ "title": "Devices · right-click a pad to set it up", "tiles": [[LevelData.Tile.TELEPORTER], [LevelData.Tile.LAUNCHER]] },
+	{ "title": "Devices · right-click one to set it up", "tiles": [[LevelData.Tile.TELEPORTER], [LevelData.Tile.LAUNCHER],
+		[LAUNCH_ZONE, { "id": 1 }]] },
 	{ "title": "Mists · over the cell", "tiles": [[LevelData.Tile.SPEED_MIST], [LevelData.Tile.POISON_MIST]] },
 	{ "title": "Spawns", "tiles": range(LevelData.Tile.SPAWN_1, LevelData.Tile.SPAWN_8 + 1).map(
 		func(tile: int) -> Array: return [tile]) },
@@ -87,6 +88,8 @@ const PAGES: Array[String] = ["Tiles", "Paint", "Level"]
 ## Brushes that aren't tiles: painting the floor, and taking paint off.
 const PAINT_BRUSH := -100
 const PAINT_ERASER := -101
+## Brush marking where launcher `id`'s bombs land (LevelData.launch_zones).
+const LAUNCH_ZONE := -102
 
 var _level := LevelData.new()
 ## The brush: the tile painted, and its settings.
@@ -126,6 +129,8 @@ var _eraser := Button.new()
 ## The brush strip: its picture and its words.
 var _brush_swatch := PaletteSwatch.new(56)
 var _brush_label := Label.new()
+## The launcher / landing zone brush's id.
+var _brush_id_spin := SpinBox.new()
 
 var _looks := TileLooks.new()
 var _config_popup := TileConfigPopup.new()
@@ -148,6 +153,7 @@ func _ready() -> void:
 	add_child(_looks)
 	add_child(_config_popup)
 	_config_popup.changed.connect(_on_tile_config_changed)
+	_config_popup.popup_hide.connect(_update_zone_view)
 	add_child(_rules_screen)  # last: drawn over the whole editor
 	_rules_screen.about_to_change.connect(_record)
 	_rules_screen.changed.connect(_update_rules_button)
@@ -357,7 +363,9 @@ func _paint(cell: Vector2i) -> void:
 		_changed()
 		Audio.play(&"editor_paint")
 		return
-	if _brush_tile == LevelData.Tile.EMPTY:
+	if _brush_tile == LAUNCH_ZONE:
+		_level.set_launch_zone(cell, _brush_id())
+	elif _brush_tile == LevelData.Tile.EMPTY:
 		_level.set_tile(cell, LevelData.Tile.EMPTY)
 	else:
 		_level.paint(cell, _brush_tile, _brush_config)
@@ -370,7 +378,9 @@ func _paint(cell: Vector2i) -> void:
 func _erase(cell: Vector2i, whole_cell := false) -> void:
 	if not _level.is_in_bounds(cell):
 		return
-	if whole_cell:
+	if _brush_tile == LAUNCH_ZONE and not whole_cell:
+		_level.set_launch_zone(cell, _brush_id(), false)  # just that launcher's zone
+	elif whole_cell:
 		_level.set_tile(cell, LevelData.Tile.EMPTY)
 	else:
 		var erased := false
@@ -379,8 +389,12 @@ func _erase(cell: Vector2i, whole_cell := false) -> void:
 				_level.clear_layer(cell, layer)
 				erased = true
 				break
-		if not erased:
-			_level.set_paint(cell, {})  # (the paint's last, under everything)
+		if erased:
+			pass
+		elif not _level.get_paint(cell).is_empty():
+			_level.set_paint(cell, {})  # (the paint's under everything)
+		else:
+			_level.set_launch_zones(cell, [])  # (and landing zones last)
 	_changed()
 	Audio.play(&"editor_paint")
 
@@ -394,11 +408,16 @@ func configure(cell: Vector2i) -> void:
 		_set_status("Picked up that tile's paint")
 		return
 	if not _level.is_in_bounds(cell) or not TileConfigPopup.has_settings(_level, cell):
-		_set_status("Nothing to set up here - right-click a teleporter pad or a power-up")
+		_set_status("Nothing to set up here - right-click a teleporter pad, a launcher or a power-up")
 		return
 	_record()
+	if _level.get_tile(cell, LevelData.Layer.FLOOR) == LevelData.Tile.LAUNCHER and _is_launch_brush():
+		# Its zone is the one to work on now.
+		_brush_config = { "id": int(_level.get_config(cell, LevelData.Layer.FLOOR).get("id", 1)) }
+		_refresh_palette()
 	_config_popup.edit(_level, cell)
 	_config_popup.show_at(Vector2i(get_global_mouse_position()))
+	_update_zone_view()
 
 
 ## A tile's settings changed in the popup. A teleporter's also become the
@@ -408,6 +427,34 @@ func _on_tile_config_changed(layer: int, config: Dictionary) -> void:
 	if layer == LevelData.Layer.FLOOR and _brush_tile == LevelData.Tile.TELEPORTER:
 		_brush_config = config
 		_refresh_palette()
+	elif layer == LevelData.Layer.FLOOR and _is_launch_brush() and config.has("id") \
+			and _level.get_tile(_config_popup.cell(), layer) == LevelData.Tile.LAUNCHER:
+		_brush_config = { "id": int(config["id"]) }
+		_refresh_palette()
+	_update_zone_view()
+
+
+## True for the launcher and landing zone brushes (they share an id).
+func _is_launch_brush() -> bool:
+	return _brush_tile == LevelData.Tile.LAUNCHER or _brush_tile == LAUNCH_ZONE
+
+
+## The launcher / zone brush's id.
+func _brush_id() -> int:
+	return int(_brush_config.get("id", 1))
+
+
+## Shows the landing zone of the launcher picked: the launcher or zone
+## brush's id, or the launcher whose settings are open.
+func _update_zone_view() -> void:
+	var id := -1
+	if _config_popup.visible:
+		var cell := _config_popup.cell()
+		if _level.get_tile(cell, LevelData.Layer.FLOOR) == LevelData.Tile.LAUNCHER:
+			id = int(_level.get_config(cell, LevelData.Layer.FLOOR).get("id", 1))
+	if id < 0 and _is_launch_brush():
+		id = _brush_id()
+	_canvas.shown_zone_id = id
 
 
 # =============================================================================
@@ -837,6 +884,16 @@ func _build_palette() -> void:
 	_brush_label.custom_minimum_size = Vector2(1, 0)
 	_brush_label.add_theme_font_size_override("font_size", 14)
 	_brush.add_child(_brush_label)
+	_brush_id_spin.min_value = 0
+	_brush_id_spin.max_value = LevelData.MAX_TELEPORTER_ID
+	_brush_id_spin.prefix = "ID"
+	_brush_id_spin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_brush_swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_brush_id_spin.tooltip_text = "The launcher's ID - its landing zone goes by it"
+	_brush_id_spin.value_changed.connect(func(value: float) -> void:
+		_brush_config = { "id": int(value) }
+		_refresh_palette())
+	_brush.add_child(_brush_id_spin)
 	_select_brush(_brush_tile, {})
 	_looks.updated.connect(_refresh_palette)
 
@@ -929,6 +986,15 @@ func _filter_tiles(query: String) -> void:
 
 ## A tile as it'll look on the canvas (on a plain floor tile).
 func _draw_tile_swatch(on: Control, rect: Rect2, tile: int, config: Dictionary) -> void:
+	if tile == LAUNCH_ZONE:
+		on.draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false)
+		on.draw_rect(rect, Color(LevelCanvas.ZONE_COLOR, 0.3))
+		on.draw_rect(rect.grow(-1), LevelCanvas.ZONE_COLOR, false, 2.0)
+		on.draw_arc(rect.get_center(), rect.size.x * 0.22, 0.0, TAU, 16, LevelCanvas.ZONE_COLOR, 2.0, true)
+		on.draw_circle(rect.get_center(), rect.size.x * 0.06, LevelCanvas.ZONE_COLOR)
+		on.draw_string(ThemeDB.fallback_font, rect.position + Vector2(2, rect.size.y - 3), str(config.get("id", 1)),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, int(rect.size.y * 0.32), Color.WHITE)
+		return
 	var cell: Array = [[LevelData.Tile.EMPTY, {}], [LevelData.Tile.EMPTY, {}], [LevelData.Tile.EMPTY, {}], {}]
 	if tile != LevelData.Tile.EMPTY:
 		cell[LevelData.layer_of(tile)] = [tile, config]
@@ -978,11 +1044,17 @@ func _refresh_palette() -> void:
 		if tile == LevelData.Tile.TELEPORTER and _brush_tile == LevelData.Tile.TELEPORTER:
 			config = _brush_config
 			slot[2] = config
+		if (tile == LevelData.Tile.LAUNCHER or tile == LAUNCH_ZONE) and _is_launch_brush():
+			config = { "id": _brush_id() }
+			slot[2] = config
 		button.tooltip_text = "%s\n%s" % [_full_name(tile, config), _layer_hint(tile)]
 		button.set_pressed_no_signal(tile == _brush_tile and (config == _brush_config or tile != LevelData.Tile.POWERUP))
 		button.queue_redraw()
 	_brush_label.text = brush_description()
 	_brush_swatch.queue_redraw()
+	_brush_id_spin.visible = _is_launch_brush()
+	_brush_id_spin.set_value_no_signal(_brush_id())
+	_update_zone_view()
 
 
 ## What the brush strip says: the brush, and where it goes.
@@ -994,10 +1066,14 @@ func brush_description() -> String:
 			return "Remove paint\nTakes the paint off plain floor"
 		LevelData.Tile.EMPTY:
 			return "Eraser\nClears whole cells"
+		LAUNCH_ZONE:
+			return "Landing zone of launcher %d\nIts bombs land only here. Middle-click takes a cell out." % _brush_id()
 	return "%s\n%s" % [_full_name(_brush_tile, _brush_config), _layer_hint(_brush_tile)]
 
 
 static func _full_name(tile: int, config: Dictionary) -> String:
+	if tile == LAUNCH_ZONE:
+		return "Launcher landing zone"
 	if tile == LevelData.Tile.POWERUP:
 		return Powerup.INFO[int(config.get("type", 0))]["name"]
 	return _label(tile, config)
@@ -1277,6 +1353,10 @@ static func _label(tile: int, config: Dictionary) -> String:
 			.trim_prefix("Blessing: ").trim_prefix("Item: ")
 	if tile == LevelData.Tile.TELEPORTER:
 		return "Teleporter %d" % int(config.get("id", 1))
+	if tile == LevelData.Tile.LAUNCHER:
+		return "Bomb Launcher %d" % int(config.get("id", 1))
+	if tile == LAUNCH_ZONE:
+		return "Landing zone %d" % int(config.get("id", 1))
 	if LevelData.is_conveyor(tile):
 		return "Belt " + LevelCanvas.info(tile)["glyph"]
 	if LevelData.is_arrow(tile):
@@ -1286,6 +1366,10 @@ static func _label(tile: int, config: Dictionary) -> String:
 
 ## Which layer a palette tile goes in, for its tooltip.
 static func _layer_hint(tile: int) -> String:
+	if tile == LAUNCH_ZONE:
+		return "Where the launcher with that ID lobs its bombs (none: anywhere). Zones can overlap."
+	if tile == LevelData.Tile.LAUNCHER:
+		return "Floor - lobs bombs dropped in it into its landing zone (none: anywhere)"
 	if tile == LevelData.Tile.EMPTY:
 		return "Clears the whole cell"
 	if tile == LevelData.Tile.HOLE:

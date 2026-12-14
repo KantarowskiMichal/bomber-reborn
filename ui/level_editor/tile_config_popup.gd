@@ -2,7 +2,7 @@ class_name TileConfigPopup
 extends PopupPanel
 ## The level editor's settings for the configurable tiles in one cell (see
 ## LevelData.is_configurable) - every one in it, a section each: a teleporter
-## pad's id and color, a power-up's type. Changes go into the level as
+## pad's id and color, a launcher's id, a power-up's type. Changes go into the level as
 ## they're made (`changed` says so).
 ##
 ## One solid panel: the settings on the left and, for a teleporter, its
@@ -74,7 +74,14 @@ func edit(level: LevelData, cell: Vector2i) -> void:
 				_add_teleporter(layer, level.get_config(cell, layer))
 			LevelData.Tile.POWERUP:
 				_add_powerup(layer, level.get_config(cell, layer))
+			LevelData.Tile.LAUNCHER:
+				_add_launcher(layer, level.get_config(cell, layer))
 	reset_size()
+
+
+## The cell being set up.
+func cell() -> Vector2i:
+	return _cell
 
 
 ## Pops up beside `point` (screen pixels), moved over if it would go off
@@ -149,6 +156,24 @@ func _swatch(color: Color, on_pressed: Callable) -> Button:
 		button.add_theme_stylebox_override(state, style)
 	button.pressed.connect(on_pressed)
 	return button
+
+
+func _add_launcher(layer: int, config: Dictionary) -> void:
+	_box.add_child(_heading("Bomb launcher"))
+	var id := SpinBox.new()
+	id.name = "LauncherId"
+	id.min_value = 0
+	id.max_value = LevelData.MAX_TELEPORTER_ID
+	id.value = int(config.get("id", 1))
+	id.prefix = "ID"
+	id.tooltip_text = "Its bombs land in the landing zone with this ID (none painted: anywhere)"
+	id.value_changed.connect(func(value: float) -> void: _change(layer, { "id": int(value) }))
+	_box.add_child(id)
+	var hint := Label.new()
+	hint.theme_type_variation = &"MutedLabel"
+	hint.text = "Bombs land in the landing zone\nwith this ID - none: anywhere."
+	hint.add_theme_font_size_override("font_size", 13)
+	_box.add_child(hint)
 
 
 func _add_powerup(layer: int, config: Dictionary) -> void:

@@ -21,8 +21,11 @@ extends RefCounted
 ##     "floor": [[...]...], "effect": [[...]...],
 ##     "config": [{ "x": 3, "y": 1, "layer": "floor", "id": 2, "color": "2ec4f1" }, ...] }
 ##
+## Launcher landing zones are in "launch_zones": [{ "x", "y", "ids": [1, 2] }].
+##
 ## Some tiles have settings (see is_configurable, default_config): a
-## teleporter pad its id and color, a placed power-up its type. They're in
+## teleporter pad its id and color, a launcher its id, a placed power-up
+## its type. They're in
 ## "config", one entry per configured tile, by cell and layer.
 ##
 ## A level can also bring its own match rules (`settings`, see
@@ -69,7 +72,8 @@ enum Tile {
 	TELEPORTER_2 = 24,
 	TELEPORTER_3 = 25,
 	TELEPORTER_4 = 26,
-	## A hole that shoots a bomb dropped in it out onto a random tile.
+	## A hole that shoots a bomb dropped in it out onto a random tile - of
+	## its landing zone, if it has one (config "id", see launch_zones).
 	LAUNCHER = 27,
 	## Mists (the effect layer): walk through to speed up for a while...
 	SPEED_MIST = 28,
@@ -156,6 +160,11 @@ var extra_large := false
 ## special floor tile - a spawn's fine) can be painted; a floor tile put on
 ## a cell takes its paint away. Just a look: it plays like any floor.
 var paints: Dictionary = {}
+## Launcher landing zones: cell -> the ids of the launchers (config "id")
+## whose bombs may come down there, sorted. A launcher with zones lobs only
+## into its own; one without lobs anywhere. Zones of different launchers
+## can overlap, and lie over any tiles (where no bomb can land is skipped).
+var launch_zones: Dictionary = {}
 
 
 func _init(w: int = DEFAULT_WIDTH, h: int = DEFAULT_HEIGHT) -> void:
@@ -207,6 +216,7 @@ func set_tile(pos: Vector2i, tile: int, config: Dictionary = {}) -> void:
 		for layer in Layer.size():
 			clear_layer(pos, layer)
 		paints.erase(pos)
+		launch_zones.erase(pos)
 		return
 	if tile >= Tile.TELEPORTER_2 and tile <= Tile.TELEPORTER_4:
 		var index := tile - Tile.TELEPORTER
@@ -246,6 +256,44 @@ func set_paint(pos: Vector2i, paint: Dictionary) -> bool:
 	return true
 
 
+## The ids of the launchers whose landing zones take in the cell (a copy).
+func get_launch_zones(pos: Vector2i) -> Array:
+	return (launch_zones.get(pos, []) as Array).duplicate()
+
+
+## Sets which launchers' landing zones take in the cell (ids; none: no zone).
+func set_launch_zones(pos: Vector2i, ids: Array) -> void:
+	var clean: Array = []
+	for id: Variant in ids:
+		var value := clampi(int(id), 0, MAX_TELEPORTER_ID)
+		if value not in clean:
+			clean.append(value)
+	clean.sort()
+	if clean.is_empty() or not is_in_bounds(pos):
+		launch_zones.erase(pos)
+	else:
+		launch_zones[pos] = clean
+
+
+## Adds the cell to launcher `id`'s landing zone (or, `on` false, takes it out).
+func set_launch_zone(pos: Vector2i, id: int, on := true) -> void:
+	var ids := get_launch_zones(pos)
+	if on:
+		ids.append(id)
+	else:
+		ids.erase(id)
+	set_launch_zones(pos, ids)
+
+
+## Every cell of launcher `id`'s landing zone.
+func launch_zone_cells(id: int) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for pos: Vector2i in launch_zones:
+		if id in launch_zones[pos]:
+			cells.append(pos)
+	return cells
+
+
 ## Empties one layer of a cell: the tile in it, or a tile from another layer
 ## that covers it (clearing the solid layer over a belt takes the belt out).
 func clear_layer(pos: Vector2i, layer: int) -> void:
@@ -277,11 +325,14 @@ func get_cell(pos: Vector2i) -> Array:
 	for layer in Layer.size():
 		cell.append([get_tile(pos, layer), get_config(pos, layer)])
 	cell.append(get_paint(pos))
+	cell.append(get_launch_zones(pos))
 	return cell
 
 
 ## Where a cell's paint is in get_cell's array.
 const PAINT_INDEX := 3
+## Where its launcher landing zones (ids) are.
+const ZONES_INDEX := 4
 
 
 ## Makes the cell at pos what get_cell gave (everything in it replaced). A
@@ -296,6 +347,8 @@ func set_cell(pos: Vector2i, cell: Array) -> void:
 			paint(pos, entry[0], entry[1])
 	if cell.size() > PAINT_INDEX:
 		set_paint(pos, cell[PAINT_INDEX])
+	if cell.size() > ZONES_INDEX:
+		set_launch_zones(pos, cell[ZONES_INDEX])
 
 ## Editor-style write: like set_tile, but spawn tiles are unique, so placing
 ## SPAWN_n removes any other SPAWN_n already on the map.
@@ -326,6 +379,9 @@ func resized(new_w: int, new_h: int) -> LevelData:
 	for pos: Vector2i in paints:
 		if pos.x < new_w and pos.y < new_h:
 			result.paints[pos] = (paints[pos] as Dictionary).duplicate()
+	for pos: Vector2i in launch_zones:
+		if pos.x < new_w and pos.y < new_h:
+			result.launch_zones[pos] = (launch_zones[pos] as Array).duplicate()
 	return result
 
 
@@ -385,7 +441,7 @@ static func is_directional(tile: int) -> bool:
 
 ## True for tiles with settings (see default_config).
 static func is_configurable(tile: int) -> bool:
-	return tile == Tile.TELEPORTER or tile == Tile.POWERUP
+	return tile == Tile.TELEPORTER or tile == Tile.POWERUP or tile == Tile.LAUNCHER
 
 
 ## A configurable tile's settings before anyone changes them.
@@ -395,6 +451,8 @@ static func default_config(tile: int) -> Dictionary:
 			return { "id": 1, "color": TELEPORTER_COLORS[0].to_html(false) }
 		Tile.POWERUP:
 			return { "type": 0 }
+		Tile.LAUNCHER:
+			return { "id": 1 }
 	return {}
 
 
@@ -476,6 +534,13 @@ func to_dict() -> Dictionary:
 		for pos: Vector2i in cells:
 			painted.append({ "x": pos.x, "y": pos.y }.merged(paints[pos]))
 		out["paint"] = painted
+	if not launch_zones.is_empty():
+		var zones: Array = []
+		var cells := launch_zones.keys()
+		cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return [a.y, a.x] < [b.y, b.x])
+		for pos: Vector2i in cells:
+			zones.append({ "x": pos.x, "y": pos.y, "ids": (launch_zones[pos] as Array).duplicate() })
+		out["launch_zones"] = zones
 	return out
 
 
@@ -508,6 +573,9 @@ static func from_dict(data: Dictionary) -> LevelData:
 	for entry: Variant in data.get("paint", []):
 		if entry is Dictionary:
 			level.set_paint(Vector2i(int(entry.get("x", -1)), int(entry.get("y", -1))), entry)
+	for entry: Variant in data.get("launch_zones", []):
+		if entry is Dictionary and entry.get("ids") is Array:
+			level.set_launch_zones(Vector2i(int(entry.get("x", -1)), int(entry.get("y", -1))), entry["ids"])
 	return level
 
 
