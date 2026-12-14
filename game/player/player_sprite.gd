@@ -51,6 +51,10 @@ extends Node2D
 ## - superbomb: a big crackling bomb held up overhead (its hat), violet
 ##   sparks arcing round them.
 ##
+## Emotes and dances (see Emotes): react() plays an emote's body reaction
+## for Emotes.DURATION seconds; set_dance() starts (or, -1, stops) an idle
+## dance. A reaction plays over a dance.
+##
 ## `panic` (used by FallEffect when falling into a hole) swaps the face for
 ## huge bulging eyes with tiny darting pupils and a screaming mouth.
 ##
@@ -170,6 +174,12 @@ var _hand_layer: Node2D
 var _front: Node2D
 ## Which way they last faced sideways (facing up or down keeps it).
 var _facing_left := false
+## The idle dance (Emotes.Dance), -1 for none, and how long it's gone on.
+var dance := -1
+var _dance_time := 0.0
+## The emote being reacted to (Emotes.Emote), -1 for none, and for how long.
+var _reaction := -1
+var _reaction_time := 0.0
 
 
 func _ready() -> void:
@@ -237,11 +247,17 @@ func _process(delta: float) -> void:
 		offset = Vector2(sin(_time * GHOST_SWAY_RATE) * GHOST_SWAY,
 			-GHOST_HOVER + sin(_time * 2.2) * GHOST_BOB)
 		spin = sin(_time * GHOST_SWAY_RATE) * 0.12
+	var moves := Vector2.ONE
+	var pose := _emote_pose(delta)
+	if not pose.is_empty():
+		offset += pose[0]
+		spin += pose[1]
+		moves = pose[2]
 	_body.position = offset
 	_body.rotation = spin
 	_stomp = maxf(_stomp - delta * 6.0, 0.0)
 	var squash := Vector2(1.0 + 0.12 * _stomp, 1.0 - 0.15 * _stomp)
-	_body.scale = squash * swell * (JUGGERNAUT_SCALE if _blessing == Player.BlessingType.JUGGERNAUT else 1.0)
+	_body.scale = squash * moves * swell * (JUGGERNAUT_SCALE if _blessing == Player.BlessingType.JUGGERNAUT else 1.0)
 	offset.y += 3.0 * _stomp
 
 	var cursed := _curse != Player.CurseType.NONE
@@ -265,6 +281,38 @@ func _process(delta: float) -> void:
 	_hand_layer.queue_redraw()
 	if _blessing == Player.BlessingType.MAX_FIRE:
 		_front.queue_redraw()
+
+
+## The pose of the emote reaction, or else the dance, this frame:
+## [offset, rotation, scale] - or [] for neither.
+func _emote_pose(delta: float) -> Array:
+	if _reaction >= 0:
+		_reaction_time += delta
+		if _reaction_time < Emotes.DURATION:
+			return Emotes.reaction_pose(_reaction, _reaction_time)
+		_reaction = -1
+	if dance >= 0:
+		_dance_time += delta
+		return Emotes.dance_pose(dance, _dance_time)
+	return []
+
+
+## Plays an emote's body reaction (Emotes.Emote).
+func react(emote: int) -> void:
+	_reaction = emote
+	_reaction_time = 0.0
+
+
+func is_reacting() -> bool:
+	return _reaction >= 0
+
+
+## Starts an idle dance (Emotes.Dance), or stops it (-1).
+func set_dance(which: int) -> void:
+	if which == dance:
+		return
+	dance = which
+	_dance_time = 0.0
 
 
 ## A blessing's last seconds: flickers, faster and faster (4 to 14 times a

@@ -94,13 +94,14 @@ func make_snapshot() -> Dictionary:
 			player.max_bombs, player.bomb_range, player._bomb_reloads, 0.0,  # (was the curse's time)
 			player._move_timer, player._last_move_cooldown, player.has_kick, player.has_throw,
 			player.poison, player.speed_boost_time, player.blessings, player.items.snapshot(), player.invulnerable_time,
-			player.has_radar,
+			player.has_radar, player.emote_serial, player.emote_index,
 		]
 	return { "players": players, "bombs": _arena.bomb_snapshot(), "sudden_death": game.sudden_death_snapshot(),
 		"decoys": _arena.gadgets.snapshot() }
 
 
-## A client's controls for its players: {player id: [held, pressed, bomb, interact]}.
+## A client's controls for its players: {player id: [held, pressed, bomb,
+## interact, emote]}.
 func _on_input_received(peer: int, data: Dictionary) -> void:
 	for player_id: Variant in data:
 		var player := _arena.get_player_by_id(int(player_id))
@@ -114,6 +115,8 @@ func _on_input_received(peer: int, data: Dictionary) -> void:
 			player.remote_bomb = true
 		if input.size() > 3 and input[3]:
 			player.remote_interact = true
+		if input.size() > 4 and int(input[4]) >= 0:
+			player.emote(int(input[4]))
 
 
 func _on_request_received(peer: int, kind: String, data: Variant) -> void:
@@ -196,6 +199,10 @@ func on_snapshot(data: Dictionary) -> void:
 		player.items.apply_snapshot(state[15])
 		player.invulnerable_time = state[16]
 		player.has_radar = state[17]
+		if state.size() > 19 and state[18] != player.emote_serial:
+			player.emote_serial = state[18]
+			player.emote_index = state[19]
+			player.show_emote(player.emote_index)
 	_arena.apply_bomb_snapshot(data.get("bombs", {}))
 	game.apply_sudden_death_snapshot(data.get("sudden_death", {}))
 	_arena.gadgets.apply_snapshot(data.get("decoys", {}))
@@ -209,6 +216,6 @@ func _send_inputs() -> void:
 		if player.is_local() and player.is_alive:
 			var input := player.read_raw_input()
 			data[player.get_player_id()] = input
-			pressed_something = pressed_something or input[1] != Vector2i.ZERO or input[2] or input[3]
+			pressed_something = pressed_something or input[1] != Vector2i.ZERO or input[2] or input[3] or input[4] >= 0
 	if not data.is_empty():
 		session.send_input(data, pressed_something)

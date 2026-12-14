@@ -2393,6 +2393,9 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			bomb.setup(data["cell"], data["range"])
 			bomb.set_color(data["color"])
 			bomb.owner_id = data.get("owner", 0)
+			var bomber := get_player_by_id(bomb.owner_id)
+			if bomber:
+				bomber.stop_idling()  # (they placed it: not dancing)
 			bomb.super_bomb = data.get("super", false)
 			bomb.remote = data.get("remote", false)
 			bomb.void_bomb = data.get("void", false)

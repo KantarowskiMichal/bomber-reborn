@@ -122,6 +122,10 @@ var remote_bomb := false
 var remote_interact := false
 ## Seconds nothing can hurt them (after a panic button, a swap).
 var invulnerable_time := 0.0
+## Emotes (see Emotes): the last one sent, and how many so far - a client
+## shows a new one when the count it's sent (GameSync) goes up.
+var emote_index := -1
+var emote_serial := 0
 ## Replicated: where the host says the player is.
 var target_position := Vector2.ZERO
 ## Replicated: how quickly the shown position catches up (per second), and
@@ -134,6 +138,8 @@ var device := "kb_arrows":
 	set(value):
 		device = value
 		_actions.clear()
+		if _emote_wheel:
+			_emote_wheel.device = value
 
 # =============================================================================
 # STATE
@@ -275,6 +281,16 @@ var _smooth_speed := 0.0
 var _actions := {}
 
 @onready var _sprite: PlayerSprite = $Sprite
+## Emotes: the bubble over their head, and (on their own machine) the wheel
+## they pick from.
+var _emote_bubble: EmoteBubble
+var _emote_wheel: EmoteWheel
+## Online, on a client: an emote picked here, for GameSync to send the host.
+var _outgoing_emote := -1
+## Seconds stood still (see _tick_idle) - after IDLE_DANCE_DELAY they dance.
+var _idle_time := 0.0
+var _idle_position := Vector2.ZERO
+const IDLE_DANCE_DELAY := 4.0
 @onready var _cell_marker: CellMarker = $CellMarker
 @onready var _collision_shape: CollisionShape2D = $CollisionShape2D
 ## Ghost: the tile they'd become solid on - green if they can, red if not.
@@ -297,12 +313,21 @@ func _ready() -> void:
 	items.name = "Items"
 	items.player = self
 	add_child(items)
+	_emote_bubble = EmoteBubble.new()
+	_emote_bubble.name = "EmoteBubble"
+	add_child(_emote_bubble)
+	_emote_wheel = EmoteWheel.new()
+	_emote_wheel.name = "EmoteWheel"
+	_emote_wheel.device = device
+	add_child(_emote_wheel)
 
 
 func _process(delta: float) -> void:
 	if not is_alive:
+		_emote_wheel.close()
 		return
 	_ripple_goo()
+	_tick_emote_wheel()
 	if replicated:
 		_follow_host(delta)
 		return
@@ -353,6 +378,7 @@ func _process(delta: float) -> void:
 	if GameSettings.movement_mode == GameSettings.MovementMode.SMOOTH:
 		_update_smooth_movement(delta)
 
+	_tick_idle(delta)
 	_show_state()
 
 
@@ -399,12 +425,81 @@ func is_local() -> bool:
 	return peer == (session.local_peer_id() if session else Net.local_peer_id())
 
 
+# --- Emotes and dances (see Emotes) ---------------------------------------------
+
+## Sends an emote (Emotes.Emote): offline or on the host - a client asks the
+## host (read_raw_input), which sends it on to everyone (GameSync).
+func emote(which: int) -> void:
+	if not is_alive or which < 0 or which >= Emotes.COUNT:
+		return
+	emote_index = which
+	emote_serial += 1
+	show_emote(which)
+
+
+## Shows an emote: the bubble over their head, the body's reaction.
+func show_emote(which: int) -> void:
+	_emote_bubble.show_emote(which)
+	_sprite.react(which)
+	stop_idling()
+
+
+## The emote showing over their head, -1 for none.
+func shown_emote() -> int:
+	return _emote_bubble.emote
+
+
+func is_dancing() -> bool:
+	return _sprite.dance >= 0
+
+
+## They did something: no dancing, and the wait for the next dance starts
+## over.
+func stop_idling() -> void:
+	_idle_time = 0.0
+	_sprite.set_dance(-1)
+
+
+## Our own player: the emote wheel. A pick is sent (see emote) - or, on a
+## client, left for GameSync to send the host. On a client our own presses
+## stop a dance straight away, too.
+func _tick_emote_wheel() -> void:
+	if not is_local():
+		return
+	var sent := _emote_wheel.tick()
+	if replicated:
+		if Input.is_action_just_pressed(_action("bomb")) or Input.is_action_just_pressed(_action("interact")):
+			stop_idling()
+		if sent >= 0:
+			_outgoing_emote = sent
+	elif sent >= 0:
+		emote(sent)
+
+
+## Stood still long enough, with nothing else going on (no curse, blessing,
+## poison, emote wheel), they break into a dance - a random one - until they
+## move or do anything (stop_idling). Works the same on every machine: it
+## goes by where the player is.
+func _tick_idle(delta: float) -> void:
+	var still := position.distance_to(_idle_position) < 0.05
+	_idle_position = position
+	var calm := active_curse == CurseType.NONE and active_blessing == BlessingType.NONE \
+		and poison <= 0.0 and not _sprite.panic and not _emote_wheel.is_open
+	if not still or not calm:
+		stop_idling()
+		return
+	_idle_time += delta
+	if _idle_time >= IDLE_DANCE_DELAY and _sprite.dance < 0:
+		_sprite.set_dance(randi() % Emotes.DANCES)
+
+
 ## Replicated: glide to where the host says, and keep the visuals current.
 func _follow_host(delta: float) -> void:
 	if position.distance_to(target_position) > SNAP_DISTANCE:
 		position = target_position
 	else:
 		position = position.lerp(target_position, 1.0 - exp(-CATCH_UP_RATE * delta))
+	_tick_idle(delta)
 	_show_state()
 
 
@@ -719,6 +814,7 @@ func can_become_solid() -> bool:
 ## GameSettings.blessing_chomp_can_end); otherwise their item is used (see
 ## ItemUser.interact).
 func use_interact() -> void:
+	stop_idling()
 	if is_ghost():
 		if can_become_solid():
 			end_blessing(BlessingType.GHOST)
@@ -837,6 +933,7 @@ func try_move(direction: Vector2i) -> bool:
 ## or throw the bomb we're standing on; otherwise drop a new bomb if we have
 ## one available. A ghost can't do any of it; a chomper places no bombs.
 func use_bomb_action() -> void:
+	stop_idling()
 	if not arena or is_ghost():
 		return
 	if can_throw() and arena.deflect_bomb(grid_pos, facing_direction):
@@ -1057,8 +1154,10 @@ func _action(action_name: String) -> StringName:
 ## Held movement keys as a vector (diagonals allowed, length <= 1), with the
 ## invert curse applied. Opposite keys cancel out.
 func _read_input_vector() -> Vector2:
-	var input := Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down")) \
-		if is_local() else remote_held
+	var input := remote_held
+	if is_local():
+		input = Vector2.ZERO if _emote_wheel.holds_still() \
+			else Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down"))
 	return apply_curse_to_direction(input)
 
 
@@ -1080,15 +1179,21 @@ func _is_interact_just_pressed() -> bool:
 
 ## This machine's raw controls for the player (no curse applied): held
 ## direction, direction pressed this frame, bomb and interact pressed this
-## frame - what a client sends the host.
+## frame, and the emote picked (-1 for none) - what a client sends the host.
+## While the keyboard's emote wheel is open the movement keys are the
+## wheel's: no direction.
 func read_raw_input() -> Array:
 	var pressed := Vector2.ZERO
-	for action_name: String in _ACTION_DIRECTIONS:
-		if Input.is_action_just_pressed(_action(action_name)):
-			pressed += Vector2(_ACTION_DIRECTIONS[action_name])
-	return [Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down")),
-		to_cardinal(pressed), Input.is_action_just_pressed(_action("bomb")),
-		Input.is_action_just_pressed(_action("interact"))]
+	var held := Vector2.ZERO
+	if not _emote_wheel.holds_still():
+		for action_name: String in _ACTION_DIRECTIONS:
+			if Input.is_action_just_pressed(_action(action_name)):
+				pressed += Vector2(_ACTION_DIRECTIONS[action_name])
+		held = Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down"))
+	var emote := _outgoing_emote
+	_outgoing_emote = -1
+	return [held, to_cardinal(pressed), Input.is_action_just_pressed(_action("bomb")),
+		Input.is_action_just_pressed(_action("interact")), emote]
 
 
 ## Direction key pressed this frame (not just held), as one grid direction,
@@ -1102,6 +1207,8 @@ func _read_pressed_direction() -> Vector2i:
 	for action_name: String in _ACTION_DIRECTIONS:
 		if Input.is_action_just_pressed(_action(action_name)):
 			pressed += Vector2(_ACTION_DIRECTIONS[action_name])
+	if _emote_wheel.holds_still():
+		pressed = Vector2.ZERO  # picking an emote
 	return to_cardinal(apply_curse_to_direction(pressed))
 
 

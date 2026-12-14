@@ -10,9 +10,14 @@ extends Node
 ##       created here at startup, because each must listen to one controller
 ##       only - the Input Map editor can't express that.
 ##
-## Every device has the same six actions: up, down, left, right, bomb,
-## interact (ends a ghost blessing early; consumables later).
+## Every device has the same seven actions: up, down, left, right, bomb,
+## interact (uses the item held; ends a ghost blessing early) and emote
+## (opens the emote wheel - see EmoteWheel).
 ## Player code just asks for Controls.action(device, "up").
+##
+## Controllers: d-pad or left stick to move, X places a bomb, LB / RB use
+## the item, the right stick picks an emote. Keyboards: the layout's emote
+## key (Q, H, Right Ctrl) held, then the movement keys pick one.
 ##
 ## Menus work with any controller too (set up in _add_menu_controls):
 ##   ui_accept  A          ui_cancel   B          (plus the keyboard keys)
@@ -23,7 +28,7 @@ extends Node
 ## Emitted when a controller is plugged in or unplugged.
 signal devices_changed
 
-const ACTIONS: Array[String] = ["up", "down", "left", "right", "bomb", "interact"]
+const ACTIONS: Array[String] = ["up", "down", "left", "right", "bomb", "interact", "emote"]
 
 ## Keyboard layouts, in the order they are offered.
 const KEYBOARD_LAYOUTS := {
@@ -42,8 +47,8 @@ const _JOY_DIRECTIONS := {
 	"left": { "button": JOY_BUTTON_DPAD_LEFT, "axis": JOY_AXIS_LEFT_X, "sign": -1.0 },
 	"right": { "button": JOY_BUTTON_DPAD_RIGHT, "axis": JOY_AXIS_LEFT_X, "sign": 1.0 },
 }
-const _JOY_BOMB_BUTTONS: Array[JoyButton] = [JOY_BUTTON_A, JOY_BUTTON_X]
-const _JOY_INTERACT_BUTTONS: Array[JoyButton] = [JOY_BUTTON_B, JOY_BUTTON_Y]
+const _JOY_BOMB_BUTTONS: Array[JoyButton] = [JOY_BUTTON_X]
+const _JOY_INTERACT_BUTTONS: Array[JoyButton] = [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]
 
 
 ## Tests pretend which controllers are connected, so they don't depend on
@@ -105,6 +110,15 @@ func is_available(device: String) -> bool:
 	return device in available_devices()
 
 
+## A controller's right stick (the emote wheel's), as a vector. ZERO for
+## keyboards.
+func emote_stick(device: String) -> Vector2:
+	if not is_joypad(device):
+		return Vector2.ZERO
+	var index := device.trim_prefix("joy").to_int()
+	return Vector2(Input.get_joy_axis(index, JOY_AXIS_RIGHT_X), Input.get_joy_axis(index, JOY_AXIS_RIGHT_Y))
+
+
 ## Human-readable device name for menus.
 func device_name(device: String) -> String:
 	if KEYBOARD_LAYOUTS.has(device):
@@ -135,6 +149,16 @@ func _create_joypad_actions() -> void:
 				button.button_index = button_index
 				events.append(button)
 			_add_action(action(device, button_action[0]), index, events)
+
+		# Emote: the right stick tilted any way (EmoteWheel reads which way).
+		var stick_events: Array[InputEvent] = []
+		for axis_sign: Array in [[JOY_AXIS_RIGHT_X, -1.0], [JOY_AXIS_RIGHT_X, 1.0],
+				[JOY_AXIS_RIGHT_Y, -1.0], [JOY_AXIS_RIGHT_Y, 1.0]]:
+			var stick := InputEventJoypadMotion.new()
+			stick.axis = axis_sign[0]
+			stick.axis_value = axis_sign[1]
+			stick_events.append(stick)
+		_add_action(action(device, "emote"), index, stick_events)
 
 
 ## Controller buttons for the menus (any controller), and the pause and tab
