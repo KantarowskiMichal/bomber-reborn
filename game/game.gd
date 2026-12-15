@@ -351,7 +351,7 @@ func round_data_for_rejoin() -> Dictionary:
 				"color": child.get_color(), "fuse": child.fuse_left() })
 	data["state"] = {
 		"started": round_started,
-		"out": players.filter(func(p: Player) -> bool: return not p.is_alive).map(func(p: Player) -> int: return p.get_player_id()),
+		"out": players.filter(func(p: Player) -> bool: return not p.is_in_round()).map(func(p: Player) -> int: return p.get_player_id()),
 		"powerups": _arena.powerups.keys().map(func(cell: Vector2i) -> Array: return [cell, _arena.powerups[cell].type]),
 		"bombs": bombs,
 		"sudden_death": [_sudden_death.time_left, _sudden_death.scenario] if _sudden_death else [],
@@ -559,9 +559,9 @@ func _follow_point(player: Player) -> Array:
 ## while they're in; then the first player still in (null: nobody).
 func _follow_target() -> Player:
 	for player in players:
-		if is_instance_valid(player) and player.is_local() and (player.is_alive or player.is_respawning):
+		if is_instance_valid(player) and player.is_local() and player.is_in_round():
 			return player
-	if is_instance_valid(_followed) and _followed.is_alive:
+	if is_instance_valid(_followed) and _followed.is_in_round():
 		return _followed
 	for player in players:
 		if is_instance_valid(player) and player.is_alive:
@@ -1017,7 +1017,7 @@ func _finish_death_animations() -> void:
 func _alive_players() -> Array[Player]:
 	var alive: Array[Player] = []
 	for player in players:
-		if player.is_alive or player.is_respawning:
+		if player.is_in_round():
 			alive.append(player)
 	return alive
 

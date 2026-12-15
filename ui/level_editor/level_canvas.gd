@@ -60,6 +60,7 @@ const TILE_INFO := {
 	LevelData.Tile.WARP: { "color": Color(0.25, 0.20, 0.65), "label": "Warp Field", "glyph": "≈" },
 	LevelData.Tile.TELEPORTER: { "color": Color(0.11, 0.13, 0.20), "label": "Teleporter" },
 	LevelData.Tile.LAUNCHER: { "color": Color(0.85, 0.42, 0.12), "label": "Bomb Launcher", "glyph": "◉" },
+	LevelData.Tile.PLAYER_LAUNCHER: { "color": Color(0.24, 0.86, 0.52), "label": "Player Launch Pad", "glyph": "⇑" },
 	LevelData.Tile.POWERUP: { "color": Color(0.20, 0.50, 1.00), "label": "Power-up / Curse" },
 	LevelData.Tile.SPEED_MIST: { "color": Color(0.60, 0.95, 1.00), "label": "Speed Mist (over)" },
 	LevelData.Tile.POISON_MIST: { "color": Color(0.45, 0.85, 0.15), "label": "Poison Mist (over)" },
@@ -222,7 +223,7 @@ func _draw_launch_zone() -> void:
 	for x in level.width:
 		for y in level.height:
 			var cell := Vector2i(x, y)
-			if level.get_tile(cell, LevelData.Layer.FLOOR) == LevelData.Tile.LAUNCHER \
+			if LevelData.is_launcher(level.get_tile(cell, LevelData.Layer.FLOOR)) \
 					and int(level.get_config(cell, LevelData.Layer.FLOOR).get("id", 1)) == shown_zone_id:
 				var rect := _cell_rect(cell)
 				draw_arc(rect.get_center(), rect.size.x * 0.62, 0.0, TAU, 32, ZONE_COLOR, 3.0, true)
@@ -282,7 +283,7 @@ func draw_cell(rect: Rect2, cell: Array, glyphs := true, alpha := 1.0, alt_floor
 		t.draw_circle(badge.get_center(), badge.size.x * 0.5, Color(0.05, 0.06, 0.1, 0.9 * alpha))
 		t.draw_arc(badge.get_center(), badge.size.x * 0.5, 0.0, TAU, 16, Color(Color(config.get("color", "ffffff")), alpha), 1.5, true)
 		_draw_glyph(badge, str(config.get("id", 1)), Color(1, 1, 1, alpha), 0.62, false, t)
-	elif floor_tile == LevelData.Tile.LAUNCHER:
+	elif LevelData.is_launcher(floor_tile):
 		# Its id, which its landing zone goes by.
 		var config: Dictionary = cell[LevelData.Layer.FLOOR][1]
 		var badge := Rect2(rect.position + rect.size * 0.52, rect.size * 0.46)

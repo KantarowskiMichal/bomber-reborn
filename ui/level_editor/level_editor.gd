@@ -70,7 +70,7 @@ static var PALETTE: Array = [
 	{ "title": "Floor", "tiles": [[LevelData.Tile.ICE], [LevelData.Tile.STICKY], [LevelData.Tile.HOLE]] },
 	{ "title": "Movers · R turns them", "tiles": [[LevelData.Tile.CONVEYOR_RIGHT], [LevelData.Tile.ARROW_RIGHT]] },
 	{ "title": "Devices · right-click one to set it up", "tiles": [[LevelData.Tile.TELEPORTER], [LevelData.Tile.LAUNCHER],
-		[LAUNCH_ZONE, { "id": 1 }]] },
+		[LevelData.Tile.PLAYER_LAUNCHER], [LAUNCH_ZONE, { "id": 1 }]] },
 	{ "title": "Mists · over the cell", "tiles": [[LevelData.Tile.SPEED_MIST], [LevelData.Tile.POISON_MIST]] },
 	{ "title": "Spawns", "tiles": range(LevelData.Tile.SPAWN_1, LevelData.Tile.SPAWN_8 + 1).map(
 		func(tile: int) -> Array: return [tile]) },
@@ -412,7 +412,7 @@ func configure(cell: Vector2i) -> void:
 		_set_status("Nothing to set up here - right-click a teleporter pad, a launcher or a power-up")
 		return
 	_record()
-	if _level.get_tile(cell, LevelData.Layer.FLOOR) == LevelData.Tile.LAUNCHER and _is_launch_brush():
+	if LevelData.is_launcher(_level.get_tile(cell, LevelData.Layer.FLOOR)) and _is_launch_brush():
 		# Its zone is the one to work on now.
 		_brush_config = { "id": int(_level.get_config(cell, LevelData.Layer.FLOOR).get("id", 1)) }
 		_refresh_palette()
@@ -429,7 +429,7 @@ func _on_tile_config_changed(layer: int, config: Dictionary) -> void:
 		_brush_config = config
 		_refresh_palette()
 	elif layer == LevelData.Layer.FLOOR and _is_launch_brush() and config.has("id") \
-			and _level.get_tile(_config_popup.cell(), layer) == LevelData.Tile.LAUNCHER:
+			and LevelData.is_launcher(_level.get_tile(_config_popup.cell(), layer)):
 		_brush_config = { "id": int(config["id"]) }
 		_refresh_palette()
 	_update_zone_view()
@@ -437,7 +437,7 @@ func _on_tile_config_changed(layer: int, config: Dictionary) -> void:
 
 ## True for the launcher and landing zone brushes (they share an id).
 func _is_launch_brush() -> bool:
-	return _brush_tile == LevelData.Tile.LAUNCHER or _brush_tile == LAUNCH_ZONE
+	return LevelData.is_launcher(_brush_tile) or _brush_tile == LAUNCH_ZONE
 
 
 ## The launcher / zone brush's id.
@@ -451,7 +451,7 @@ func _update_zone_view() -> void:
 	var id := -1
 	if _config_popup.visible:
 		var cell := _config_popup.cell()
-		if _level.get_tile(cell, LevelData.Layer.FLOOR) == LevelData.Tile.LAUNCHER:
+		if LevelData.is_launcher(_level.get_tile(cell, LevelData.Layer.FLOOR)):
 			id = int(_level.get_config(cell, LevelData.Layer.FLOOR).get("id", 1))
 	if id < 0 and _is_launch_brush():
 		id = _brush_id()
@@ -1045,7 +1045,7 @@ func _refresh_palette() -> void:
 		if tile == LevelData.Tile.TELEPORTER and _brush_tile == LevelData.Tile.TELEPORTER:
 			config = _brush_config
 			slot[2] = config
-		if (tile == LevelData.Tile.LAUNCHER or tile == LAUNCH_ZONE) and _is_launch_brush():
+		if (LevelData.is_launcher(tile) or tile == LAUNCH_ZONE) and _is_launch_brush():
 			config = { "id": _brush_id() }
 			slot[2] = config
 		button.tooltip_text = "%s\n%s" % [_full_name(tile, config), _layer_hint(tile)]
@@ -1356,6 +1356,8 @@ static func _label(tile: int, config: Dictionary) -> String:
 		return "Teleporter %d" % int(config.get("id", 1))
 	if tile == LevelData.Tile.LAUNCHER:
 		return "Bomb Launcher %d" % int(config.get("id", 1))
+	if tile == LevelData.Tile.PLAYER_LAUNCHER:
+		return "Player Launch Pad %d" % int(config.get("id", 1))
 	if tile == LAUNCH_ZONE:
 		return "Landing zone %d" % int(config.get("id", 1))
 	if LevelData.is_conveyor(tile):
@@ -1371,6 +1373,8 @@ static func _layer_hint(tile: int) -> String:
 		return "Where the launcher with that ID lobs its bombs (none: anywhere). Zones can overlap."
 	if tile == LevelData.Tile.LAUNCHER:
 		return "Floor - lobs bombs dropped in it into its landing zone (none: anywhere)"
+	if tile == LevelData.Tile.PLAYER_LAUNCHER:
+		return "Floor - flings players who step on it into its landing zone (none: anywhere)"
 	if tile == LevelData.Tile.EMPTY:
 		return "Clears the whole cell"
 	if tile == LevelData.Tile.HOLE:

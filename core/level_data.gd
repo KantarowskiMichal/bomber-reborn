@@ -82,6 +82,9 @@ enum Tile {
 	## A power-up or curse lying there from the start (config: "type", a
 	## Powerup.Type). Stands on the floor, like a crate.
 	POWERUP = 30,
+	## A pad that flings a player who steps on it onto a random tile - of
+	## its landing zone, if it has one (config "id", shared with LAUNCHER's).
+	PLAYER_LAUNCHER = 31,
 }
 
 ## Properties tiles share - what the game asks about a tile, rather than
@@ -441,7 +444,13 @@ static func is_directional(tile: int) -> bool:
 
 ## True for tiles with settings (see default_config).
 static func is_configurable(tile: int) -> bool:
-	return tile == Tile.TELEPORTER or tile == Tile.POWERUP or tile == Tile.LAUNCHER
+	return tile == Tile.TELEPORTER or tile == Tile.POWERUP or is_launcher(tile)
+
+
+## The bomb launcher and the player launch pad: both shoot into the landing
+## zone with their id.
+static func is_launcher(tile: int) -> bool:
+	return tile == Tile.LAUNCHER or tile == Tile.PLAYER_LAUNCHER
 
 
 ## A configurable tile's settings before anyone changes them.
@@ -451,7 +460,7 @@ static func default_config(tile: int) -> Dictionary:
 			return { "id": 1, "color": TELEPORTER_COLORS[0].to_html(false) }
 		Tile.POWERUP:
 			return { "type": 0 }
-		Tile.LAUNCHER:
+		Tile.LAUNCHER, Tile.PLAYER_LAUNCHER:
 			return { "id": 1 }
 	return {}
 

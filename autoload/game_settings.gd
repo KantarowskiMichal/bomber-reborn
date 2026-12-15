@@ -291,6 +291,7 @@ const DEFAULTS := {
 	"sticky_slowdown": 50.0,
 	"sticky_bomb_slowdown": 50.0,
 	"teleporter_resend_time": 3.0,
+	"player_launch_safe_landing": true,
 	# Mists (see Player): speed mist's boost and how long it lasts after
 	# leaving; how long poison mist takes to kill, and to recover from fully
 	"speed_mist_boost": 60.0,
@@ -731,6 +732,10 @@ var sticky_bomb_slowdown: float = DEFAULTS.sticky_bomb_slowdown
 ## Seconds standing on a teleporter pad (without stepping off) until it sends
 ## you on again - so nobody gets stuck on a walled-in pad. 0 = never.
 var teleporter_resend_time: float = DEFAULTS.teleporter_resend_time
+## Player launch pads land players where a blink would (Arena.blink_target):
+## out of any bomb's reach, with room to drop a bomb and get away from it.
+## Off: anywhere they can stand (of the pad's landing zone).
+var player_launch_safe_landing: bool = DEFAULTS.player_launch_safe_landing
 ## Speed mist: percent faster while in it, and for this many seconds after
 ## walking out of it.
 var speed_mist_boost: float = DEFAULTS.speed_mist_boost

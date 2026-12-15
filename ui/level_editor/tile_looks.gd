@@ -86,6 +86,8 @@ static func _tile_nodes(tile: int, config: Dictionary) -> Array[Node]:
 			return [WarpTile.new()]
 		LevelData.Tile.LAUNCHER:
 			return [LauncherTile.new()]
+		LevelData.Tile.PLAYER_LAUNCHER:
+			return [PlayerLaunchPad.new()]
 		LevelData.Tile.TELEPORTER:
 			var pad := Teleporter.new()
 			pad.setup(int(config["id"]), Color(config["color"]))

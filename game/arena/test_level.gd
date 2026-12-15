@@ -14,13 +14,15 @@ class_name TestLevel
 ##   bottom:  a pillar maze in poison mist; a ring of kick arrows round a
 ##            launcher (bombs go round and round); a belt into a hole and a
 ##            belt into a launcher; a race track round a wall in speed mist
+##   bottom right: a player launch pad (it flings you anywhere)
 ##   the lane under the bottom band: three pads that send you to one of the
 ##            others at random (NETWORK)
 ## Players start in the default spots (corners and edges), which are open.
 ## The two lanes across the middle (CURSE_ROWS) hold the curses.
 
 ## Drawing key: # wall, s crate, . floor, o hole, i ice, g goo, w warp,
-## ^ v < > belts, ↑ ↓ ← → kick arrows, A B C D teleporter pads, L launchers.
+## ^ v < > belts, ↑ ↓ ← → kick arrows, A B C D teleporter pads, L launchers,
+## J player launch pads.
 const ROWS: Array[String] = [
 	"#####################################",
 	"#...................................#",
@@ -43,7 +45,7 @@ const ROWS: Array[String] = [
 	"#...#...#.....L.............#####...#",
 	"#.....#....↑.....←.L<<<<<<..........#",
 	"#...................................#",
-	"#...................................#",
+	"#.............................J.....#",
 	"#...................................#",
 	"#...................................#",
 	"#####################################",
@@ -58,7 +60,7 @@ const SYMBOLS := {
 	"←": LevelData.Tile.ARROW_LEFT, "→": LevelData.Tile.ARROW_RIGHT,
 	"A": LevelData.Tile.TELEPORTER, "B": LevelData.Tile.TELEPORTER_2,
 	"C": LevelData.Tile.TELEPORTER_3, "D": LevelData.Tile.TELEPORTER_4,
-	"L": LevelData.Tile.LAUNCHER,
+	"L": LevelData.Tile.LAUNCHER, "J": LevelData.Tile.PLAYER_LAUNCHER,
 }
 
 const WIDTH := 37
@@ -77,6 +79,10 @@ const ALL_POWERUPS: Array[Powerup.Type] = [
 	Powerup.Type.SPEED,
 	Powerup.Type.THROW,
 	Powerup.Type.RADAR,
+	Powerup.Type.PIERCE,
+	Powerup.Type.SUPERBOMB,
+	Powerup.Type.MAX_FIRE,
+	Powerup.Type.LIFE,
 ]
 
 const ALL_CURSES: Array[Powerup.Type] = [
@@ -98,6 +104,7 @@ const ALL_BLESSINGS: Array[Powerup.Type] = [
 	Powerup.Type.BLESS_MAGNET,
 	Powerup.Type.BLESS_SAPPER,
 	Powerup.Type.BLESS_SUPERBOMB,
+	Powerup.Type.BLESS_FORCE_FIELD,
 ]
 
 const ALL_ITEMS: Array[Powerup.Type] = [
@@ -175,8 +182,8 @@ static func _spawn_row(arena: Arena, types: Array[Powerup.Type], rows: Array) ->
 #   middle:  crossed teleporter pairs, and two more across a wall (left); the
 #            pickup hall; warp fields beside crates, and an L of them (right)
 #   bottom:  a pillar maze in poison mist; a ring of kick arrows round a
-#            launcher; a belt into a hole and a belt into a launcher; a
-#            classic grid of pillars and crates
+#            launcher; a belt into a hole and a belt into a launcher (and a
+#            player launch pad); a classic grid of pillars and crates
 #   the lane over the bottom band: a race lane in speed mist; the lane under
 #            it: three pads that send you to one of the others (NETWORK)
 
@@ -278,7 +285,7 @@ const LARGE_AREAS: Array[Array] = [
 		"...........",
 		">>>>>>>>o..",
 		"...........",
-		"...........",
+		"........J..",
 		"...........",
 		"L<<<<<<<<..",
 		"...........",

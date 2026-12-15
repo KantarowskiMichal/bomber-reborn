@@ -126,7 +126,10 @@ var _warp_positions: Dictionary = {}  # Vector2i -> true
 var _cell_flags: Dictionary = {}  # Vector2i -> int
 var _teleporters: Dictionary = {}  # Vector2i -> Teleporter
 var _launchers: Dictionary = {}  # Vector2i -> LauncherTile
-var _launcher_ids: Dictionary = {}  # Vector2i -> its id (LevelData config "id")
+var _launcher_ids: Dictionary = {}  # Vector2i -> its id (LevelData config "id") - launch pads' too
+var _player_launchers: Dictionary = {}  # Vector2i -> PlayerLaunchPad
+## Cells a player flung by a launch pad is coming down on: cell -> the player.
+var _player_landings: Dictionary = {}
 ## Launcher id -> the cells of its landing zone (none: it lobs anywhere).
 var _launch_zones: Dictionary = {}
 ## Cells a lobbed bomb is coming down on: cell -> the bomb (no other launcher
@@ -193,6 +196,7 @@ func _process(delta: float) -> void:
 	_eat_bombs_for_chompers()
 	_pull_to_magnets()
 	_repel_bombs()
+	_launch_players()
 
 
 # =============================================================================
@@ -421,6 +425,11 @@ func is_warp(pos: Vector2i) -> bool:
 
 func is_launcher(pos: Vector2i) -> bool:
 	return _launchers.has(pos)
+
+
+## A player launch pad (LevelData.Tile.PLAYER_LAUNCHER) is at `pos`.
+func is_player_launcher(pos: Vector2i) -> bool:
+	return _player_launchers.has(pos)
 
 
 ## The mist over pos (LevelData.Tile.SPEED_MIST / POISON_MIST), or EMPTY.
@@ -810,6 +819,7 @@ func _remove_tile_nodes(pos: Vector2i, keep_crate := false) -> void:
 		(_teleporters[pos] as Node).queue_free()  # (a player's: not among the floor tiles)
 	_teleporters.erase(pos)
 	_launchers.erase(pos)
+	_player_launchers.erase(pos)
 	_launcher_ids.erase(pos)
 	_cell_flags.erase(pos)
 	_mists.erase(pos)
@@ -1584,38 +1594,42 @@ func _blink_away(player: Player) -> bool:
 	return true
 
 
-## Host: where a player blessed with blink (or pressing the panic button)
-## escapes to - a random tile they can stand on with nothing on it (no
+## Host: where a player blessed with blink (or pressing the panic button,
+## or flung by a launch pad - from `cells`, rather than anywhere) escapes to - a random tile they can stand on with nothing on it (no
 ## bomb, power-up, player, fire or poison mist; not a hole, warp field,
 ## teleporter pad or launcher), out of any bomb's reach, from which they
 ## can get away from a bomb of their own: a free tile next to it and one
 ## round the corner from that (has_escape_route). Failing that, any such
 ## tile out of reach; failing that, the same on a pickup that isn't a curse
 ## (they land on it - and pick it up, if they can). NO_EXIT if there's none.
-func blink_target(player: Player) -> Vector2i:
+func blink_target(player: Player, cells: Array[Vector2i] = []) -> Vector2i:
 	var best: Array[Vector2i] = []
 	var safe: Array[Vector2i] = []
 	var best_on_pickups: Array[Vector2i] = []
 	var safe_on_pickups: Array[Vector2i] = []
-	for x in width:
-		for y in height:
-			var cell := Vector2i(x, y)
-			if cell == player.grid_pos or not is_lob_target(cell) or is_burning(cell) or _has_player_at(cell) \
-					or get_mist(cell) == LevelData.Tile.POISON_MIST or get_teleporter_id(cell) >= 0 \
-					or is_launcher(cell) or is_in_bomb_reach(cell):
-				continue
-			var pickup: Powerup = powerups.get(cell)
-			if pickup and Powerup.is_curse(pickup.type):
-				continue
-			var escape := has_escape_route(cell)
-			if pickup:
-				safe_on_pickups.append(cell)
-				if escape:
-					best_on_pickups.append(cell)
-			else:
-				safe.append(cell)
-				if escape:
-					best.append(cell)
+	var pool := cells.duplicate()
+	if pool.is_empty():
+		for x in width:
+			for y in height:
+				pool.append(Vector2i(x, y))
+	for cell: Vector2i in pool:
+		if cell == player.grid_pos or not is_lob_target(cell) or is_burning(cell) or _has_player_at(cell) \
+				or get_mist(cell) == LevelData.Tile.POISON_MIST or get_teleporter_id(cell) >= 0 \
+				or is_launcher(cell) or is_player_launcher(cell) or is_in_bomb_reach(cell) \
+				or _player_landings.has(cell):
+			continue
+		var pickup: Powerup = powerups.get(cell)
+		if pickup and Powerup.is_curse(pickup.type):
+			continue
+		var escape := has_escape_route(cell)
+		if pickup:
+			safe_on_pickups.append(cell)
+			if escape:
+				best_on_pickups.append(cell)
+		else:
+			safe.append(cell)
+			if escape:
+				best.append(cell)
 	for choices: Array[Vector2i] in [best, safe, best_on_pickups, safe_on_pickups]:
 		if not choices.is_empty():
 			return choices[rng.randi_range(0, choices.size() - 1)]
@@ -1764,6 +1778,10 @@ func _place_level_tile(tile: int, pos: Vector2i, config: Dictionary = {}) -> voi
 					_launchers[pos] = _add_floor_node(LauncherTile.new(), pos)
 					_launcher_ids[pos] = int(config.get("id", 1))
 					_connected_tiles[pos] = _launchers[pos]
+				elif tile == LevelData.Tile.PLAYER_LAUNCHER:
+					_player_launchers[pos] = _add_floor_node(PlayerLaunchPad.new(), pos)
+					_launcher_ids[pos] = int(config.get("id", 1))
+					_connected_tiles[pos] = _player_launchers[pos]
 				elif LevelData.is_teleporter(tile):
 					config = LevelData.default_config(LevelData.Tile.TELEPORTER).merged(config, true)
 					var pad := Teleporter.new()
@@ -2135,6 +2153,65 @@ func _apply_cells_to_players() -> void:
 			kill_player(player, get_blast_direction(player.grid_pos))
 		elif powerups.has(player.grid_pos):
 			_offer_powerup(player, powerups[player.grid_pos])
+
+
+## Host: every player standing on a launch pad is flung off it (see
+## launch_player) - ghosts float over them.
+func _launch_players() -> void:
+	if _player_launchers.is_empty():
+		return
+	for player in players:
+		if is_instance_valid(player) and player.is_alive and not player.is_ghost() \
+				and is_player_launcher(player.grid_pos):
+			launch_player(player, player.grid_pos)
+
+
+## Host: the launch pad at `pad` flings `player` high up onto a tile of its
+## landing zone (none: anywhere) - see player_launch_target. False if
+## there's nowhere to go (they stay - tried again while they're on it).
+func launch_player(player: Player, pad: Vector2i) -> bool:
+	var target := player_launch_target(player, pad)
+	if target == NO_EXIT:
+		return false
+	_player_landings[target] = player
+	_show_player_launch(player, pad, target)
+	report("player_launch", { "player": player.get_player_id(), "pad": pad, "target": target })
+	return true
+
+
+func _show_player_launch(player: Player, pad: Vector2i, target: Vector2i) -> void:
+	var node: PlayerLaunchPad = _player_launchers.get(pad)
+	if is_instance_valid(node):
+		node.fire()
+	Audio.play(&"launch_pad")
+	player.launch_to(pad, target)
+
+
+## Where the launch pad at `pad` may fling `player`: a tile of its landing
+## zone (none: anywhere) they can stand on and drop a bomb - no bomb, no
+## other player, not another launch pad or a teleporter pad, nor where
+## something else is coming down. With GameSettings.player_launch_safe_landing,
+## the safest of them, as a blink picks (blink_target) - any of them only if
+## none is safe. NO_EXIT if there's none.
+func player_launch_target(player: Player, pad: Vector2i) -> Vector2i:
+	var targets: Array[Vector2i] = []
+	for cell in launch_targets(pad):
+		if not is_player_launcher(cell) and get_teleporter_id(cell) < 0 and not _has_player_at(cell) \
+				and not _player_landings.has(cell) and not is_hole(cell):
+			targets.append(cell)
+	if targets.is_empty():
+		return NO_EXIT
+	if GameSettings.player_launch_safe_landing:
+		var safe := blink_target(player, targets)
+		if safe != NO_EXIT:
+			return safe
+	return targets[rng.randi_range(0, targets.size() - 1)]
+
+
+## A player flung by a launch pad came down on `cell`.
+func on_player_landed(player: Player, cell: Vector2i) -> void:
+	if _player_landings.get(cell) == player:
+		_player_landings.erase(cell)
 
 
 ## Host: the force field blessing - every bomb but the player's own on the
@@ -2559,6 +2636,10 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			var player := get_player_by_id(data["player"])
 			if player:
 				player.show_force_field_push()
+		"player_launch":
+			var player := get_player_by_id(data["player"])
+			if player:
+				_show_player_launch(player, data["pad"], data["target"])
 		"corpse_hit":
 			for effect in _effects.get_children():
 				if effect is CorpseEffect and is_instance_valid(effect._player) \

@@ -713,6 +713,28 @@ def player_respawn():
     return normalize(mix((lowpass(rise, 4000), 0, 0.6), (pop, 0.33, 0.7), (_sparkle(205, 0.3), 0)), 0.8)
 
 
+def launch_pad():
+    # A big springy "boing" and a rush of air.
+    boing = env(osc(sweep(120, 520, 0.3), 0.35, "sine"), attack=0.002, decay=0.2)
+    wobble = shape(osc(sweep(300, 700, 0.3), 0.35, "tri"), lambda t: 0.5 + 0.5 * math.sin(t * 60))
+    rush = shape(highpass(noise(0.4, 206), 1500), lambda t: math.sin(math.pi * min(t / 0.4, 1)) * 0.5)
+    return normalize(mix((boing, 0, 0.8), (env(wobble, 0.005, 0.2), 0, 0.3), (rush, 0.05, 0.5)), 0.8)
+
+
+def player_flung():
+    # A rising, wobbly "waaah!" - up and away.
+    voice = osc(sweep(330, 660, 0.6), 0.65, "square")
+    vibrato = shape(voice, lambda t: 0.6 + 0.4 * math.sin(t * 45))
+    return normalize(lowpass(env(vibrato, 0.03, 0.25), 2200), 0.6)
+
+
+def player_land():
+    # A soft thump and a scuff.
+    thump = tone(note("A1"), 0.18, "sine", 0.9, decay=0.06)
+    scuff = shape(bandpass(noise(0.1, 207), 400, 1800), lambda t: math.exp(-t / 0.03))
+    return normalize(mix((thump, 0, 0.9), (scuff, 0, 0.4)), 0.8)
+
+
 # --- Curses: all share a low, dissonant drone, then show what they do --------
 
 def _curse_drone(dur, seed):
@@ -1356,6 +1378,9 @@ SFX = {
     "pickup_max_fire": pickup_max_fire,
     "pickup_life": pickup_life,
     "player_respawn": player_respawn,
+    "launch_pad": launch_pad,
+    "player_flung": player_flung,
+    "player_land": player_land,
     "pickup_curse_speed": pickup_curse_speed,
     "pickup_curse_invert": pickup_curse_invert,
     "pickup_curse_bombs": pickup_curse_bombs,

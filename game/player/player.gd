@@ -178,6 +178,17 @@ var lives := 1
 ## Lost a life: out of sight till they're back (respawn_at). They still
 ## count as in the round.
 var is_respawning := false
+## Flung by a launch pad (launch_to): up in the air till they land - out of
+## reach of everything, and no controls. They still count as in the round.
+var is_airborne := false
+## Launch pads: seconds on the way onto the pad (squashing), and in the air
+## (plus a little per pixel), and how high (plus a little per pixel).
+const LAUNCH_WIND_UP := 0.2
+const LAUNCH_TIME := 0.7
+const LAUNCH_TIME_PER_PX := 0.0016
+const LAUNCH_HEIGHT := 150.0
+const LAUNCH_HEIGHT_PER_PX := 0.2
+const LAUNCH_Z := 20
 ## Extra speed from SPEED power-ups, in tiles per second (stacks by adding).
 var speed_bonus := 0.0
 ## Speed mist: seconds the boost lasts once out of it (topped up to
@@ -655,10 +666,11 @@ func get_move_cooldown_left() -> float:
 ## Out of the round without dying - no animation or sound (their controller
 ## or machine is gone, and the others chose to continue without them).
 func leave_round() -> void:
-	if not is_alive:
+	if not is_in_round():
 		return
 	has_left = true
 	is_alive = false
+	is_respawning = false
 	visible = false
 	Log.info(_tag(), "Left the round")
 	if arena:
@@ -706,6 +718,83 @@ func _lose_life(by_falling: bool) -> void:
 		get_tree().create_timer(GameSettings.lives_respawn_delay, false).timeout.connect(func() -> void:
 			if is_instance_valid(arena):
 				arena.respawn_player(self))
+
+
+## Still in the round: alive - or for now out of sight, coming back from a
+## lost life (is_respawning), or up in the air (is_airborne).
+func is_in_round() -> bool:
+	return is_alive or is_respawning or is_airborne
+
+
+## Flung by the launch pad on `pad` (Arena.launch_player): onto the pad,
+## squashing, then high up - flailing, panicking - and down on `target`.
+## Up there nothing can touch them (they're out of play: not is_alive),
+## and they've no controls.
+func launch_to(pad: Vector2i, target: Vector2i) -> void:
+	if is_airborne:
+		return
+	is_airborne = true
+	is_alive = false
+	velocity = Vector2.ZERO
+	_has_pending_step = false
+	_stop_sliding()
+	if items and items.is_aiming():
+		items.cancel_aim()
+	stop_idling()
+	_sprite.panic = true
+	var shadow := Node2D.new()
+	shadow.name = "LaunchShadow"
+	shadow.show_behind_parent = true
+	add_child(shadow)
+	var ground_z := z_index
+	var pad_center := Grid.grid_to_world(pad)
+	var to := Grid.grid_to_world(target)
+	var distance := pad_center.distance_to(to)
+	var duration := LAUNCH_TIME + distance * LAUNCH_TIME_PER_PX
+	var height := LAUNCH_HEIGHT + distance * LAUNCH_HEIGHT_PER_PX
+	var tween := create_tween()
+	tween.tween_property(self, "position", pad_center, LAUNCH_WIND_UP)
+	tween.parallel().tween_property(_sprite, "scale", Vector2(1.25, 0.7), LAUNCH_WIND_UP)
+	tween.tween_callback(func() -> void:
+		z_index = LAUNCH_Z
+		Audio.play(&"player_flung"))
+	tween.tween_method(func(t: float) -> void:
+		position = pad_center.lerp(to, t)
+		var arc := sin(t * PI)
+		_sprite.position = Vector2(0, -arc * height)
+		_sprite.scale = Vector2.ONE * (1.0 + arc * 0.5)
+		# Flailing: rocking side to side, faster at the top.
+		_sprite.rotation = sin(t * TAU * 3.0) * 0.4 * (0.3 + arc)
+		shadow.scale = Vector2.ONE * (1.0 - arc * 0.45)
+		shadow.modulate.a = 1.0 - arc * 0.35, 0.0, 1.0, duration)
+	tween.tween_callback(func() -> void:
+		shadow.queue_free()
+		z_index = ground_z
+		_land_launch(target))
+	shadow.draw.connect(func() -> void:
+		shadow.draw_set_transform(Vector2(0, _hitbox_radius() * 0.6), 0.0, Vector2(1.0, 0.45))
+		shadow.draw_circle(Vector2.ZERO, _hitbox_radius(), Color(0, 0, 0, 0.55)))
+	shadow.queue_redraw()
+
+
+## Down from a launch pad's lob, on `target`: back in play.
+func _land_launch(target: Vector2i) -> void:
+	_sprite.position = Vector2.ZERO
+	_sprite.rotation = 0.0
+	_sprite.panic = false
+	var squash := create_tween()
+	_sprite.scale = Vector2(1.3, 0.75)
+	squash.tween_property(_sprite, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	is_airborne = false
+	if has_left:
+		return
+	is_alive = true
+	spawn_at(target)
+	target_position = position
+	_arrived_at = target
+	Audio.play(&"player_land")
+	if arena:
+		arena.on_player_landed(self, target)
 
 
 ## The force field flung a bomb away: it flashes.

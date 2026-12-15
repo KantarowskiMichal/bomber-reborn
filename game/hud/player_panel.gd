@@ -28,7 +28,7 @@ func _draw() -> void:
 	if not is_instance_valid(player):
 		return
 	var alive := player.is_alive
-	modulate.a = 1.0 if alive or player.is_respawning else 0.45
+	modulate.a = 1.0 if player.is_in_round() else 0.45
 	HudDrawing.panel(self, Rect2(Vector2.ZERO, size), player.player_color, 10.0)
 
 	# Player shape.
@@ -43,7 +43,7 @@ func _draw() -> void:
 
 	# Name.
 	var font := get_theme_default_font()
-	var name_text := player.get_display_name() if alive else "%s  -  out" % player.get_display_name()
+	var name_text := player.get_display_name() if player.is_in_round() else "%s  -  out" % player.get_display_name()
 	draw_string(font, Vector2(56, 26), name_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 100, 16,
 		player.player_color.lightened(0.35))
 

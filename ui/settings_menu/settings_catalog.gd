@@ -95,6 +95,9 @@ const MENUS := {
 			{ "title": "Teleporters", "titled": true, "items": [
 				{ "key": "teleporter_resend_time", "label": "Standing on one sends you again after (s, 0 = never)", "min": 0.0, "max": 10.0, "step": 0.5 },
 			]},
+			{ "title": "Player launch pads", "titled": true, "items": [
+				{ "key": "player_launch_safe_landing", "label": "Land players somewhere safe, with room to bomb and get away (off = anywhere)" },
+			]},
 			{ "title": "Conveyors", "titled": true, "items": [
 				{ "key": "conveyor_move_interval", "label": "Step time for bombs (s)", "min": 0.05, "max": 1.0, "step": 0.05, "advanced": true },
 				{ "key": "conveyor_player_push", "label": "Push on players and bodies (tiles/s)", "min": 0.0, "max": 5.0, "step": 0.25, "advanced": true },

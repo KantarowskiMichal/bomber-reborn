@@ -76,6 +76,8 @@ func edit(level: LevelData, cell: Vector2i) -> void:
 				_add_powerup(layer, level.get_config(cell, layer))
 			LevelData.Tile.LAUNCHER:
 				_add_launcher(layer, level.get_config(cell, layer))
+			LevelData.Tile.PLAYER_LAUNCHER:
+				_add_launcher(layer, level.get_config(cell, layer), true)
 	reset_size()
 
 
@@ -158,20 +160,21 @@ func _swatch(color: Color, on_pressed: Callable) -> Button:
 	return button
 
 
-func _add_launcher(layer: int, config: Dictionary) -> void:
-	_box.add_child(_heading("Bomb launcher"))
+func _add_launcher(layer: int, config: Dictionary, players := false) -> void:
+	var what := "Players" if players else "Bombs"
+	_box.add_child(_heading("Player launch pad" if players else "Bomb launcher"))
 	var id := SpinBox.new()
 	id.name = "LauncherId"
 	id.min_value = 0
 	id.max_value = LevelData.MAX_TELEPORTER_ID
 	id.value = int(config.get("id", 1))
 	id.prefix = "ID"
-	id.tooltip_text = "Its bombs land in the landing zone with this ID (none painted: anywhere)"
+	id.tooltip_text = "%s land in the landing zone with this ID (none painted: anywhere)" % what
 	id.value_changed.connect(func(value: float) -> void: _change(layer, { "id": int(value) }))
 	_box.add_child(id)
 	var hint := Label.new()
 	hint.theme_type_variation = &"MutedLabel"
-	hint.text = "Bombs land in the landing zone\nwith this ID - none: anywhere."
+	hint.text = "%s land in the landing zone\nwith this ID - none: anywhere." % what
 	hint.add_theme_font_size_override("font_size", 13)
 	_box.add_child(hint)
 
