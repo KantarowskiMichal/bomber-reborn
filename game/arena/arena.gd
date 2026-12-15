@@ -649,12 +649,14 @@ func place_player_bomb(player: Player, pos: Vector2i) -> Bomb:
 	if player.has_blessing(Player.BlessingType.MAX_FIRE):
 		explosion_range = maxi(width, height) if GameSettings.blessing_max_fire_range <= 0 \
 			else explosion_range + GameSettings.blessing_max_fire_range
+	if player.has_max_fire_power():
+		explosion_range = maxi(explosion_range, maxi(width, height))
 	var bomb := place_bomb(pos, explosion_range, player.player_color, -1.0, &"bomb_place", player.get_player_id(),
-		player.has_blessing(Player.BlessingType.SUPERBOMB))
+		player.fire_is_super())
 	if bomb:
-		bomb.pierce = player.has_blessing(Player.BlessingType.PIERCE)
+		bomb.pierce = player.fire_pierces()
 		bomb.lucky = player.has_blessing(Player.BlessingType.LUCKY)
-		bomb.big = player.has_blessing(Player.BlessingType.MAX_FIRE)
+		bomb.big = player.has_blessing(Player.BlessingType.MAX_FIRE) or player.has_max_fire_power()
 	return bomb
 
 

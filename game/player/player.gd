@@ -158,6 +158,12 @@ var has_throw := false
 ## Radar power-up: arrows at the screen's edge point to the players off it
 ## (see RadarHud).
 var has_radar := false
+## The power-up versions of the piercing fire, superbomb and max fire
+## blessings: for the rest of the round (or till lost), and only their
+## bombs show it - see Arena.place_player_bomb.
+var has_pierce := false
+var has_superbomb := false
+var has_max_fire := false
 ## Extra speed from SPEED power-ups, in tiles per second (stacks by adding).
 var speed_bonus := 0.0
 ## Speed mist: seconds the boost lasts once out of it (topped up to
@@ -568,6 +574,12 @@ func collected_powerups() -> Array[Powerup.Type]:
 		result.append(Powerup.Type.THROW)
 	if has_radar:
 		result.append(Powerup.Type.RADAR)
+	if has_pierce:
+		result.append(Powerup.Type.PIERCE)
+	if has_superbomb:
+		result.append(Powerup.Type.SUPERBOMB)
+	if has_max_fire:
+		result.append(Powerup.Type.MAX_FIRE)
 	return result
 
 
@@ -577,6 +589,9 @@ func apply_starting_stats() -> void:
 	has_kick = GameSettings.starting_has_kick
 	has_throw = GameSettings.starting_has_throw
 	has_radar = false
+	has_pierce = false
+	has_superbomb = false
+	has_max_fire = false
 
 
 func set_color(color: Color) -> void:
@@ -993,6 +1008,20 @@ func has_built_in_radar() -> bool:
 	return GameSettings.radar_built_in_extra_large and arena != null and arena.extra_large
 
 
+## Their bombs' fire: piercing, super, across the arena - from the
+## blessing, or the power-up (which an EMP switches off, like the others).
+func fire_pierces() -> bool:
+	return has_blessing(BlessingType.PIERCE) or (has_pierce and not has_curse(CurseType.EMP))
+
+
+func fire_is_super() -> bool:
+	return has_blessing(BlessingType.SUPERBOMB) or (has_superbomb and not has_curse(CurseType.EMP))
+
+
+func has_max_fire_power() -> bool:
+	return has_max_fire and not has_curse(CurseType.EMP)
+
+
 func can_throw() -> bool:
 	return has_throw and (GameSettings.starting_has_throw or not has_curse(CurseType.EMP))
 
@@ -1025,6 +1054,12 @@ func lose_powerup(type: Powerup.Type) -> void:
 			has_throw = false
 		Powerup.Type.RADAR:
 			has_radar = false
+		Powerup.Type.PIERCE:
+			has_pierce = false
+		Powerup.Type.SUPERBOMB:
+			has_superbomb = false
+		Powerup.Type.MAX_FIRE:
+			has_max_fire = false
 
 
 ## Sapper: defuses every bomb on `cell` that isn't ours.

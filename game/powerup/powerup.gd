@@ -77,6 +77,11 @@ enum Type {
 	CURSE_PARANOIA,
 	# More plain power-ups - last, so saved levels keep their numbers.
 	RADAR,        ## Shows where the players off the screen are
+	# The blessings that make sense for good (see Player.has_pierce...): no
+	# look, no sounds of their own - just the bombs.
+	PIERCE,       ## Their fire goes through crates (breaking every one)
+	SUPERBOMB,    ## Their fire destroys whatever it reaches (see Arena._obliterate)
+	MAX_FIRE,     ## Their fire reaches across the whole arena
 }
 
 const LOG_TAG := "Powerup"
@@ -115,6 +120,9 @@ const INFO := {
 	Type.SPEED: { "color": Color(0.2, 0.9, 0.9), "icon": preload("res://game/powerup/icons/speed.svg"), "name": "Speed" },
 	Type.THROW: { "color": Color(0.9, 0.2, 0.9), "icon": preload("res://game/powerup/icons/throw.svg"), "name": "Throw" },
 	Type.RADAR: { "color": Color(0.25, 0.8, 0.35), "icon": preload("res://game/powerup/icons/radar.svg"), "name": "Radar" },
+	Type.PIERCE: { "color": Color(1.0, 0.7, 0.3), "icon": preload("res://game/powerup/icons/bless_pierce.svg"), "name": "Piercing Fire" },
+	Type.SUPERBOMB: { "color": Color(0.85, 0.3, 1.0), "icon": preload("res://game/powerup/icons/bless_superbomb.svg"), "name": "Superbomb" },
+	Type.MAX_FIRE: { "color": Color(1.0, 0.35, 0.15), "icon": preload("res://game/powerup/icons/bless_max_fire.svg"), "name": "Max Fire" },
 	Type.CURSE_SPEED: { "color": Color(0.8, 0.0, 0.0), "icon": preload("res://game/powerup/icons/curse_speed.svg"), "name": "Curse: Speed" },
 	Type.CURSE_INVERT: { "color": Color(0.5, 0.0, 0.5), "icon": preload("res://game/powerup/icons/curse_invert.svg"), "name": "Curse: Invert" },
 	Type.CURSE_BOMBS: { "color": Color(0.4, 0.4, 0.4), "icon": preload("res://game/powerup/icons/curse_bombs.svg"), "name": "Curse: Bombs" },
@@ -330,12 +338,17 @@ static func roll_drop(roll: float) -> Type:
 static var on_extra_large_level := false
 
 
+## The plain power-ups (as the settings and the editor list them).
+const POWERS: Array[Type] = [Type.EXTRA_BOMB, Type.FIRE_RANGE, Type.SPEED, Type.KICK, Type.THROW, Type.RADAR,
+	Type.PIERCE, Type.SUPERBOMB, Type.MAX_FIRE]
+
+
 ## The plain power-ups with their chances (GameSettings.powerup_<name>_weight)
 ## - the radar none if it only drops on extra large levels and this isn't one,
 ##   nor on one where everyone has it (GameSettings.radar_built_in_extra_large).
 static func power_weights() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for type: Type in [Type.EXTRA_BOMB, Type.FIRE_RANGE, Type.SPEED, Type.KICK, Type.THROW, Type.RADAR]:
+	for type: Type in POWERS:
 		var setting := "powerup_%s_weight" % (Type.keys()[type] as String).to_lower()
 		var weight := float(GameSettings.get(setting))
 		if type == Type.RADAR and GameSettings.radar_only_extra_large and not on_extra_large_level:
@@ -666,6 +679,12 @@ func apply_effect(player: Player) -> void:
 			player.has_throw = true
 		Type.RADAR:
 			player.has_radar = true
+		Type.PIERCE:
+			player.has_pierce = true
+		Type.SUPERBOMB:
+			player.has_superbomb = true
+		Type.MAX_FIRE:
+			player.has_max_fire = true
 		_:
 			if is_curse(type):
 				player.apply_curse(_CURSES[type])

@@ -614,3 +614,40 @@ func test_ordinary_fire_leaves_tiles_alone() -> void:
 	(arena.bombs[Vector2i(1, 1)] as Bomb).trigger_explosion()
 	await _frames(1)
 	assert_true(arena.is_ice(Vector2i(2, 1)))
+
+
+# --- The power-up versions (for good, no look, no sounds) -------------------------
+
+func test_the_fire_power_ups_work_like_the_blessings() -> void:
+	_build()
+	arena.spawn_powerup(Vector2i(2, 1), Powerup.Type.MAX_FIRE).try_collect(player)
+	arena.spawn_powerup(Vector2i(3, 1), Powerup.Type.PIERCE).try_collect(player)
+	arena.spawn_powerup(Vector2i(4, 1), Powerup.Type.SUPERBOMB).try_collect(player)
+	assert_false(player.has_active_blessing(), "not blessings: no look")
+	player.use_bomb_action()
+	var bomb: Bomb = arena.bombs[player.grid_pos]
+	assert_eq(bomb.explosion_range, 9, "across the arena")
+	assert_true(bomb.pierce and bomb.super_bomb)
+	assert_has(player.collected_powerups(), Powerup.Type.PIERCE, "dropped when they die")
+	player.lose_powerup(Powerup.Type.PIERCE)
+	assert_false(player.fire_pierces())
+
+
+func test_the_fire_power_ups_dont_drop_by_default() -> void:
+	for entry: Dictionary in Powerup.power_weights():
+		if entry["type"] in [Powerup.Type.PIERCE, Powerup.Type.SUPERBOMB, Powerup.Type.MAX_FIRE]:
+			assert_eq(entry["weight"], 0.0)
+	GameSettings.powerup_pierce_weight = 10
+	assert_true(Powerup.power_weights().any(func(entry: Dictionary) -> bool:
+		return entry["type"] == Powerup.Type.PIERCE and entry["weight"] == 10.0))
+
+
+func test_an_emp_switches_the_fire_power_ups_off() -> void:
+	_build()
+	player.has_max_fire = true
+	player.has_pierce = true
+	player.apply_curse(Player.CurseType.EMP)
+	player.use_bomb_action()
+	var bomb: Bomb = arena.bombs[player.grid_pos]
+	assert_eq(bomb.explosion_range, 1)
+	assert_false(bomb.pierce)

@@ -364,6 +364,9 @@ const DEFAULTS := {
 	"powerup_kick_weight": 13,
 	"powerup_throw_weight": 13,
 	"powerup_radar_weight": 6,
+	"powerup_pierce_weight": 0,
+	"powerup_superbomb_weight": 0,
+	"powerup_max_fire_weight": 0,
 	"radar_only_extra_large": true,
 	"radar_built_in_extra_large": true,
 	"curse_drop_chance": 25,
@@ -761,6 +764,10 @@ var powerup_speed_weight: int = DEFAULTS.powerup_speed_weight
 var powerup_kick_weight: int = DEFAULTS.powerup_kick_weight
 var powerup_throw_weight: int = DEFAULTS.powerup_throw_weight
 var powerup_radar_weight: int = DEFAULTS.powerup_radar_weight
+## The blessings' power-up versions (for good, no look): none by default.
+var powerup_pierce_weight: int = DEFAULTS.powerup_pierce_weight
+var powerup_superbomb_weight: int = DEFAULTS.powerup_superbomb_weight
+var powerup_max_fire_weight: int = DEFAULTS.powerup_max_fire_weight
 ## The radar only drops on extra large levels (LevelData.extra_large) -
 ## elsewhere everyone's on the screen anyway.
 var radar_only_extra_large: bool = DEFAULTS.radar_only_extra_large

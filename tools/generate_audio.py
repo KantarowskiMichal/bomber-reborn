@@ -679,6 +679,25 @@ def pickup_radar():
     return normalize(mix((ping, 0, 0.7), (echo, 0.22, 0.3), (blips, 0.3, 0.5)), 0.8)
 
 
+# The blessings' power-up versions: a plain pickup's sparkle, with the
+# blessing's sound under it - short, and without its shimmer.
+def pickup_pierce():
+    shing = env(osc(sweep(2000, 5000, 0.15), 0.35, "saw"), attack=0.001, decay=0.15)
+    return normalize(mix((_sparkle(201), 0, 0.8), (lowpass(shing, 8000), 0.05, 0.4)), 0.8)
+
+
+def pickup_superbomb():
+    charge = env(osc(sweep(200, 1600, 0.3), 0.35, "saw"), attack=0.03, decay=0.2)
+    thud = tone(note("C3"), 0.2, "sine", 0.8, decay=0.08)
+    return normalize(mix((_sparkle(202), 0, 0.7), (lowpass(charge, 3000), 0.0, 0.4), (thud, 0.3, 0.7)), 0.8)
+
+
+def pickup_max_fire():
+    roar = shape(bandpass(noise(0.4, 203), 300, 2500), lambda t: math.sin(math.pi * min(t / 0.4, 1)) * 0.7)
+    arp = blip_seq(["C5", "G5", "C6", "G6"], 0.04, wave_type="saw", decay=0.05)
+    return normalize(mix((lowpass(arp, 5000), 0, 0.6), (roar, 0.02, 0.5)), 0.8)
+
+
 # --- Curses: all share a low, dissonant drone, then show what they do --------
 
 def _curse_drone(dur, seed):
@@ -1303,6 +1322,9 @@ SFX = {
     "pickup_kick": pickup_kick,
     "pickup_throw": pickup_throw,
     "pickup_radar": pickup_radar,
+    "pickup_pierce": pickup_pierce,
+    "pickup_superbomb": pickup_superbomb,
+    "pickup_max_fire": pickup_max_fire,
     "pickup_curse_speed": pickup_curse_speed,
     "pickup_curse_invert": pickup_curse_invert,
     "pickup_curse_bombs": pickup_curse_bombs,
