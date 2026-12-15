@@ -72,6 +72,7 @@ func _reset_global_state() -> void:
 	GameSettings.save_to_user_file = false
 	Lobby.save_to_user_file = false
 	Characters.save_to_user_file = false
+	Controls.save_to_user_file = false
 	get_tree().paused = false
 	GameSettings.reset_to_defaults()
 	GameSettings.custom_level_path = ""
@@ -83,6 +84,7 @@ func _reset_global_state() -> void:
 	GameSettings.debug_invincible = false
 	MatchState.end()
 	Controls.simulate_joypads([])  # no controllers, whatever is plugged in
+	Controls.reset_profiles()  # the built-in controls, not the player's own
 	Characters.characters.clear()
 	Lobby.reset_to_default()
 	Powerup.on_extra_large_level = false

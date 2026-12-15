@@ -109,6 +109,7 @@ func _weight_of(type: Powerup.Type) -> float:
 
 
 func test_the_radar_only_drops_on_extra_large_levels() -> void:
+	GameSettings.radar_built_in_extra_large = false  # (else nobody needs one there)
 	GameSettings.powerup_radar_weight = 10
 	Powerup.on_extra_large_level = false
 	assert_eq(_weight_of(Powerup.Type.RADAR), 0.0)
@@ -161,6 +162,37 @@ func test_picking_up_the_radar_and_losing_it() -> void:
 	assert_false(player.has_radar)
 
 
+
+func _extra_large_arena() -> Arena:
+	var arena: Arena = add_temp(ArenaScene.instantiate())
+	var level := level_from_rows(["#####", "#...#", "#####"])
+	level.extra_large = true
+	arena.build(level)
+	return arena
+
+
+func test_on_extra_large_levels_everyone_has_the_radar_for_good() -> void:
+	var player := _player_in(_extra_large_arena(), Vector2i(1, 1), 1)
+	assert_true(player.has_working_radar(), "from the start")
+	assert_false(player.has_radar, "not a picked-up one")
+	assert_does_not_have(player.collected_powerups(), Powerup.Type.RADAR, "not dropped when they die")
+	player.lose_powerup(Powerup.Type.RADAR)
+	assert_true(player.has_working_radar(), "can't be lost")
+	player.apply_curse(Player.CurseType.EMP)
+	assert_false(player.has_working_radar(), "an EMP still switches it off")
+	var radar_weight: float = Powerup.power_weights().filter(func(entry: Dictionary) -> bool:
+		return entry["type"] == Powerup.Type.RADAR)[0]["weight"]
+	assert_eq(radar_weight, 0.0, "no radar drops: everyone has it")
+
+
+func test_the_built_in_radar_can_be_switched_off() -> void:
+	GameSettings.radar_built_in_extra_large = false
+	var player := _player_in(_extra_large_arena(), Vector2i(1, 1), 1)
+	assert_false(player.has_working_radar())
+	assert_true(Powerup.power_weights().any(func(entry: Dictionary) -> bool:
+		return entry["type"] == Powerup.Type.RADAR and entry["weight"] > 0.0), "it drops again")
+
+
 func test_the_radar_points_to_the_edge_on_the_way_to_them() -> void:
 	var room := Rect2(0, 0, 1000, 600)
 	assert_eq(RadarHud.edge_point(room, Vector2(2000, 300)), Vector2(1000, 300), "straight right")
@@ -170,6 +202,7 @@ func test_the_radar_points_to_the_edge_on_the_way_to_them() -> void:
 
 
 func test_the_radar_shows_only_players_off_the_screen() -> void:
+	GameSettings.radar_built_in_extra_large = false  # (one picked up, below)
 	var game := _start_on(EXPANSE, true)
 	game._fit_camera()
 	var radar: RadarHud = game.get_node("RadarHud")

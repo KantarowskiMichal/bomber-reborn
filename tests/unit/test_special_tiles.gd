@@ -107,6 +107,23 @@ func test_a_kicked_bomb_warps_through() -> void:
 	assert_true(await _until(func() -> bool: return arena.bombs.has(Vector2i(7, 1))), "out the far side and on to the wall")
 
 
+
+func test_a_kicked_bomb_bounces_off_a_warp_with_a_wall_behind_it() -> void:
+	_build(["#########", "#.....ww#", "#########"])
+	arena.place_bomb(Vector2i(4, 1), 1)
+	arena.kick_bomb(Vector2i(4, 1), Vector2i.RIGHT)
+	assert_true(await _until(func() -> bool: return arena.bombs.has(Vector2i(1, 1))),
+		"back out the way it went in, sliding on to the far wall: %s" % [arena.bombs.keys()])
+	assert_false(arena.bombs.has(Vector2i(6, 1)), "not left lying in the field")
+
+
+func test_a_kicked_bomb_bounces_off_a_warp_with_a_crate_behind_it() -> void:
+	_build(["##########", "#....wws.#", "##########"])
+	arena.place_bomb(Vector2i(3, 1), 1)
+	arena.kick_bomb(Vector2i(3, 1), Vector2i.RIGHT)
+	assert_true(await _until(func() -> bool: return arena.bombs.has(Vector2i(1, 1))), "%s" % [arena.bombs.keys()])
+	assert_true(arena.get_children().any(func(child: Node) -> bool: return child is WarpTrail), "a bolt in and back")
+
 # --- Teleporters --------------------------------------------------------------------
 
 func test_a_teleporter_takes_you_to_its_twin() -> void:
@@ -440,6 +457,18 @@ func test_a_thrown_bomb_flies_through_a_warp_field() -> void:
 	arena.throw_bomb(Vector2i(1, 1), Vector2i.RIGHT)
 	assert_true(await _until(func() -> bool: return arena.bombs.has(Vector2i(8, 1))), "landed 3 tiles past the field")
 
+
+
+func test_a_thrown_bomb_bounces_off_a_warp_with_a_wall_behind_it() -> void:
+	GameSettings.bomb_throw_distance = 4
+	GameSettings.bomb_fly_delay = 0.03
+	# Thrown from 1: 2, 3, 4, then the field (5-7) has a wall behind it - back
+	# out it comes, and its last tile takes it back to 3.
+	_build(["#########", "#....www#", "#########"])
+	arena.place_bomb(Vector2i(1, 1), 1)
+	arena.throw_bomb(Vector2i(1, 1), Vector2i.RIGHT)
+	assert_true(await _until(func() -> bool: return arena.bombs.has(Vector2i(3, 1))), "%s" % [arena.bombs.keys()])
+	assert_false(arena.bombs.has(Vector2i(5, 1)), "not on the field")
 
 func test_going_through_a_warp_shows_the_way_through() -> void:
 	_build(["########", "#..www.#", "########"])

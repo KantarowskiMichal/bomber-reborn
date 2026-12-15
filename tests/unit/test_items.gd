@@ -317,6 +317,33 @@ func test_the_shockwave_kicks_bombs_away() -> void:
 	assert_false(up.is_moving, "the one above: against the wall, nowhere to go")
 
 
+
+func test_the_shockwave_can_throw_bombs() -> void:
+	GameSettings.item_shockwave_push = GameSettings.ShockwavePush.THROW
+	_build()
+	player.spawn_at(Vector2i(4, 2))
+	var right := arena.place_bomb(Vector2i(5, 2), 1)
+	_give(Player.ItemType.SHOCKWAVE)
+	player.use_interact()
+	assert_true(right.is_flying and not right.is_lobbed, "thrown")
+	assert_false(arena.has_bomb_at(Vector2i(5, 2)), "off the ground")
+
+
+func test_the_shockwave_can_lob_bombs_over_walls() -> void:
+	GameSettings.item_shockwave_push = GameSettings.ShockwavePush.LOB
+	GameSettings.bomb_throw_distance = 3
+	_build(["#########", "#...#...#", "#.......#", "#########"])
+	player.spawn_at(Vector2i(2, 1))
+	var right := arena.place_bomb(Vector2i(3, 1), 1)
+	var below := arena.place_bomb(Vector2i(2, 2), 1)
+	_give(Player.ItemType.SHOCKWAVE)
+	player.use_interact()
+	assert_true(right.is_lobbed, "lobbed")
+	assert_eq(arena._lob_landings.find_key(right), Vector2i(6, 1), "the farthest it can go, over the wall")
+	assert_false(below.is_lobbed, "below it: only wall - nowhere to come down, so it stays")
+	assert_true(arena.has_bomb_at(Vector2i(2, 2)))
+
+
 func test_a_curse_grenade_curses_the_nearest_player() -> void:
 	_build()
 	var near := _add_player(Vector2i(3, 1), 2)

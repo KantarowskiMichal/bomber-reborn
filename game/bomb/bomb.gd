@@ -487,14 +487,20 @@ func _ripple_goo(cell: Vector2i) -> void:
 
 
 ## Moving into a warp field or onto a teleporter pad: once it's there (after
-## `delay`), out it comes at the exit - still sliding, if it was.
+## `delay`), out it comes at the exit - still sliding, if it was. A kicked
+## bomb with no room on the far side of a warp field bounces back out the
+## way it came, sliding back (see _bounce_off_warp).
 func pass_through_later(cell: Vector2i, came_from: Vector2i, direction: Vector2i, delay: float, arena: Arena) -> void:
 	_arena = arena
 	_after(delay, func() -> void:
 		if grid_pos != cell:
 			return
 		var exit := _arena.passage_exit(cell, came_from, direction, true)
-		if exit != Arena.NO_EXIT:
+		if exit == Arena.NO_EXIT and is_moving and _arena.is_warp(cell) and not _arena.is_warp(came_from) \
+				and direction != Vector2i.ZERO and _arena.can_bomb_move_to(came_from):
+			_bounce_off_warp(cell, direction, came_from)
+			_move_direction = -direction
+		elif exit != Arena.NO_EXIT:
 			if _arena.is_warp(cell):
 				# In at the field's edge, out at the far edge.
 				var half := Vector2(direction) * Grid.TILE_SIZE * 0.5
@@ -505,9 +511,24 @@ func pass_through_later(cell: Vector2i, came_from: Vector2i, direction: Vector2i
 			_continue_moving())
 
 
+## Bounced off a warp field entered at `entry` going `direction`: nowhere
+## to come out on the far side, so it comes back out where it went in, on
+## `back_to` - seen going to the far edge and back (as a player bouncing
+## off a field's blocked edge does).
+func _bounce_off_warp(entry: Vector2i, direction: Vector2i, back_to: Vector2i) -> void:
+	var far := entry
+	while _arena.is_warp(far + direction):
+		far += direction
+	var half := Vector2(direction) * Grid.TILE_SIZE * 0.5
+	var edge := Grid.grid_to_world(entry) - half
+	teleport_to(back_to, _arena, edge, edge, PackedVector2Array([Grid.grid_to_world(far) + half]))
+
+
 ## Vanishes here and appears at `cell` at once. from / to: where it's seen
-## going in and coming out (arena pixels; see Arena.show_teleport).
-func teleport_to(cell: Vector2i, arena: Arena, from: Vector2, to: Vector2) -> void:
+## going in and coming out (arena pixels; see Arena.show_teleport) - and
+## where it bounced on the way (`bounces`).
+func teleport_to(cell: Vector2i, arena: Arena, from: Vector2, to: Vector2,
+		bounces := PackedVector2Array()) -> void:
 	if _has_exploded:
 		return
 	_arena = arena
@@ -520,7 +541,7 @@ func teleport_to(cell: Vector2i, arena: Arena, from: Vector2, to: Vector2) -> vo
 	_move_time_left = 0.0
 	arrived_at = cell
 	teleports += 1
-	_arena.show_teleport(from, to, self)
+	_arena.show_teleport(from, to, self, bounces)
 	moved.emit(old_pos, cell)
 
 
@@ -621,15 +642,22 @@ func _wrap_entry(next_pos: Vector2i) -> Vector2i:
 
 ## Flying into a warp field at `entry`: straight through to its far side
 ## at once - the field's tiles don't count towards the throw - and on it
-## flies. False if a wall is right behind the field (then it flies in as
-## onto any floor).
+## flies. With a wall right behind the field it bounces back out where it
+## went in and flies back the way it came - unless that's into a warp field
+## too (then it flies in as onto any floor: false).
 func _fly_through_warp(entry: Vector2i) -> bool:
 	var far := entry
 	while _arena.is_warp(far + _fly_direction):
 		far += _fly_direction
 	var after := far + _fly_direction
 	if not _arena.is_in_bounds(after) or _arena.get_cell_type(after) == Arena.CellType.HARD_BLOCK:
-		return false
+		var back := grid_pos - _fly_direction
+		if _arena.is_warp(back) or not _arena.is_in_bounds(back):
+			return false
+		_bounce_off_warp(entry, _fly_direction, grid_pos)
+		_fly_direction = -_fly_direction
+		_continue_flying()
+		return true
 	var half := Vector2(_fly_direction) * Grid.TILE_SIZE * 0.5
 	teleport_to(far, _arena, position + half, Grid.grid_to_world(far) + half)
 	_continue_flying()

@@ -980,9 +980,17 @@ func can_kick() -> bool:
 
 
 ## Throw - unless an EMP switched off throw picked up this round.
-## The radar works: they have it, and no EMP switched it off.
+## The radar works: they have it (picked up, or built in - see
+## has_built_in_radar), and no EMP switched it off.
 func has_working_radar() -> bool:
-	return has_radar and not has_curse(CurseType.EMP)
+	return (has_radar or has_built_in_radar()) and not has_curse(CurseType.EMP)
+
+
+## Extra large levels with GameSettings.radar_built_in_extra_large: everyone
+## has the radar, for good (it isn't has_radar: nothing can take it, and it
+## isn't dropped).
+func has_built_in_radar() -> bool:
+	return GameSettings.radar_built_in_extra_large and arena != null and arena.extra_large
 
 
 func can_throw() -> bool:

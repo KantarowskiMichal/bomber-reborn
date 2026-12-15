@@ -48,6 +48,7 @@ var save_to_user_file := true
 
 func _ready() -> void:
 	Characters.changed.connect(_refresh_characters)
+	Controls.profiles_changed.connect(_drop_deleted_keyboards)
 	reset_to_default()
 	load_lobby()
 
@@ -157,6 +158,37 @@ func _refresh_characters() -> void:
 			any = true
 	if any:
 		changed.emit()
+
+
+## A keyboard profile was deleted: its player has no device now.
+func _drop_deleted_keyboards() -> void:
+	var any := false
+	for i in players.size():
+		var device: String = players[i]["device"]
+		if _is_own(i) and device != NO_DEVICE and not Controls.is_joypad(device) and not Controls.is_keyboard(device):
+			players[i]["device"] = NO_DEVICE
+			any = true
+	if any:
+		changed.emit()
+
+
+## This machine's player (a slot with no machine counts as this one's).
+func _is_own(index: int) -> bool:
+	return players[index].get("peer", Net.local_peer_id()) == Net.local_peer_id()
+
+
+## Pairs of this machine's keyboard players whose keys clash:
+## [[index a, index b, [key name, ...]], ...].
+func keyboard_clashes() -> Array:
+	var clashes := []
+	for a in players.size():
+		for b in range(a + 1, players.size()):
+			if not _is_own(a) or not _is_own(b):
+				continue
+			var keys := Controls.shared_keys(players[a]["device"], players[b]["device"])
+			if not keys.is_empty():
+				clashes.append([a, b, keys])
+	return clashes
 
 
 ## The name to show for a player: their character's, or their color
@@ -280,7 +312,7 @@ func load_lobby(path: String = SAVE_PATH) -> void:
 			continue
 		var device: String = entry.get("device", "")
 		var model: int = entry.get("model", -1)
-		var valid_device := device == NO_DEVICE or Controls.KEYBOARD_LAYOUTS.has(device) or Controls.is_joypad(device)
+		var valid_device := device == NO_DEVICE or Controls.is_keyboard(device) or Controls.is_joypad(device)
 		var duplicate := loaded.any(func(p: Dictionary) -> bool:
 			return (device != NO_DEVICE and p["device"] == device) or (model != NO_MODEL and p["model"] == model))
 		var character: Variant = entry.get("character", Characters.GUEST)
@@ -312,7 +344,7 @@ func _first_free_device() -> String:
 	var candidates: Array[String] = []
 	for index in Controls.connected_joypads():
 		candidates.append(Controls.joypad_device(index))
-	candidates.append_array(Controls.KEYBOARD_LAYOUTS.keys())
+	candidates.append_array(Controls.keyboard_devices())
 	for device in candidates:
 		if not is_device_taken(device):
 			return device

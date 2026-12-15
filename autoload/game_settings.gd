@@ -88,6 +88,13 @@ const START_NONE := -1
 const START_RANDOM := -2
 
 ## Where the player HUDs are shown.
+## What the shockwave item does to the bombs round the player (see Gadgets.shockwave).
+enum ShockwavePush {
+	KICK,   ## Slide away along the ground.
+	THROW,  ## Fly away (bomb_throw_distance tiles) - over crates.
+	LOB,    ## Shot high, over everything, onto the farthest free tile away within bomb_throw_distance.
+}
+
 enum HudPosition {
 	ABOVE_PLAYER,    ## Follows each player around the arena.
 	SCREEN_CORNERS,  ## A fixed panel per player beside the arena.
@@ -268,6 +275,7 @@ const DEFAULTS := {
 	"item_swap_time": 0.25,
 	"item_swap_grace": 1.0,
 	"item_shockwave_radius": 3.0,
+	"item_shockwave_push": ShockwavePush.KICK,
 	"item_decoy_time": 8.0,
 	"item_portal_time": 30.0,
 	"item_smoke_radius": 2.0,
@@ -357,6 +365,7 @@ const DEFAULTS := {
 	"powerup_throw_weight": 13,
 	"powerup_radar_weight": 6,
 	"radar_only_extra_large": true,
+	"radar_built_in_extra_large": true,
 	"curse_drop_chance": 25,
 	"blessing_drop_chance": 10,
 	"item_drop_chance": 10,
@@ -653,6 +662,9 @@ var item_swap_time: float = DEFAULTS.item_swap_time
 var item_swap_grace: float = DEFAULTS.item_swap_grace
 ## Shockwave: bombs within this many tiles are kicked away.
 var item_shockwave_radius: float = DEFAULTS.item_shockwave_radius
+## Shockwave: what it does to the bombs - kicks them sliding away, throws
+## them (bomb_throw_distance tiles) or lobs them high over everything.
+var item_shockwave_push: ShockwavePush = DEFAULTS.item_shockwave_push
 ## Decoy: how long it wanders about (s).
 var item_decoy_time: float = DEFAULTS.item_decoy_time
 ## Portals: how long a pair lasts (s; 0 = the whole round).
@@ -752,6 +764,10 @@ var powerup_radar_weight: int = DEFAULTS.powerup_radar_weight
 ## The radar only drops on extra large levels (LevelData.extra_large) -
 ## elsewhere everyone's on the screen anyway.
 var radar_only_extra_large: bool = DEFAULTS.radar_only_extra_large
+## On extra large levels everyone has the radar from the start, for good:
+## it can't be lost or dropped (an EMP still switches it off while it
+## lasts) - and no radar drops there.
+var radar_built_in_extra_large: bool = DEFAULTS.radar_built_in_extra_large
 ## Of what crates drop, the share that's curses (percent - see powerup_share).
 var curse_drop_chance: int = DEFAULTS.curse_drop_chance
 ## Of what crates drop, the share that's blessings (percent - see powerup_share).

@@ -331,7 +331,8 @@ static var on_extra_large_level := false
 
 
 ## The plain power-ups with their chances (GameSettings.powerup_<name>_weight)
-## - the radar none if it only drops on extra large levels and this isn't one.
+## - the radar none if it only drops on extra large levels and this isn't one,
+##   nor on one where everyone has it (GameSettings.radar_built_in_extra_large).
 static func power_weights() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for type: Type in [Type.EXTRA_BOMB, Type.FIRE_RANGE, Type.SPEED, Type.KICK, Type.THROW, Type.RADAR]:
@@ -339,6 +340,8 @@ static func power_weights() -> Array[Dictionary]:
 		var weight := float(GameSettings.get(setting))
 		if type == Type.RADAR and GameSettings.radar_only_extra_large and not on_extra_large_level:
 			weight = 0.0
+		if type == Type.RADAR and GameSettings.radar_built_in_extra_large and on_extra_large_level:
+			weight = 0.0  # (everyone has it already)
 		result.append({ "type": type, "weight": weight })
 	return result
 

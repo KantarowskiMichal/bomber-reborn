@@ -171,7 +171,8 @@ func is_in_smoke(point: Vector2) -> bool:
 
 
 ## Host: every bomb within GameSettings.item_shockwave_radius of `player`
-## is kicked away from them (where there's room).
+## is pushed away from them - kicked (where there's room), thrown or lobbed
+## (GameSettings.item_shockwave_push).
 func shockwave(player: Player) -> void:
 	var reach := GameSettings.item_shockwave_radius * Grid.TILE_SIZE
 	for bomb in arena.ground_bombs():
@@ -180,9 +181,16 @@ func shockwave(player: Player) -> void:
 		var away := Player.to_cardinal(bomb.position - player.position)
 		if away == Vector2i.ZERO:
 			away = player.facing_direction
-		if arena.has_bomb_at(bomb.grid_pos) and arena.bombs[bomb.grid_pos] == bomb \
-				and arena.can_bomb_move_to(bomb.grid_pos + away):
-			arena.kick_bomb(bomb.grid_pos, away)
+		if not arena.has_bomb_at(bomb.grid_pos) or arena.bombs[bomb.grid_pos] != bomb:
+			continue  # (one under another: the top one goes)
+		match GameSettings.item_shockwave_push:
+			GameSettings.ShockwavePush.THROW:
+				arena.throw_bomb(bomb.grid_pos, away)
+			GameSettings.ShockwavePush.LOB:
+				arena.lob_bomb_away(bomb.grid_pos, away, GameSettings.bomb_throw_distance)
+			_:
+				if arena.can_bomb_move_to(bomb.grid_pos + away):
+					arena.kick_bomb(bomb.grid_pos, away)
 	_show_shockwave(player.position)
 	arena.report("shockwave", { "at": player.position })
 

@@ -3,12 +3,13 @@ extends Node2D
 ## The emote wheel round a local player (see Emotes): eight emotes in a
 ## ring, the one being pointed at highlighted. Letting go sends it.
 ##
-## - Controller: tilting the right stick opens it and points; letting the
-##   stick go back to the middle sends the emote it last pointed at.
-## - Keyboard: holding the layout's emote key (Controls) opens it, the
-##   movement keys point (the player stands still meanwhile - see
-##   holds_still); letting go of the key sends it. Let go without pointing
-##   and nothing is sent.
+## - Emote on a stick (the built-in controller profile: the right stick):
+##   tilting it opens the wheel and points; letting the stick go back to the
+##   middle sends the emote it last pointed at.
+## - Otherwise (keyboards, a controller with emote on a button): holding the
+##   emote input opens it and the movement inputs point (the player stands
+##   still meanwhile - see holds_still); letting go sends it. Let go without
+##   pointing and nothing is sent. See Controls for the profiles.
 
 const RADIUS := 40.0
 const ICON_RADIUS := 10.0
@@ -34,7 +35,7 @@ func _init() -> void:
 ## Reads the controls; returns the emote to send this frame, or -1.
 func tick() -> int:
 	var sent := -1
-	if Controls.is_joypad(device):
+	if Controls.emote_uses_stick(device):
 		var stick := Controls.emote_stick(device)
 		if not is_open and stick.length() >= STICK_OPEN:
 			is_open = true
@@ -67,9 +68,9 @@ func close() -> void:
 	visible = false
 
 
-## True while the wheel takes the movement keys (keyboard only).
+## True while the wheel takes the movement inputs (not on a stick).
 func holds_still() -> bool:
-	return is_open and not Controls.is_joypad(device)
+	return is_open and not Controls.emote_uses_stick(device)
 
 
 func _draw() -> void:

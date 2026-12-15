@@ -9,6 +9,8 @@ const SIZE := Vector2(200, 70)
 const BOMB_RADIUS := 6.0
 const BOMB_SPACING := 16.0
 const CURSE_RADIUS := 15.0
+## The held item's badge (the ones waiting their turn are smaller).
+const ITEM_RADIUS := 15.0
 
 var player: Player
 
@@ -79,7 +81,7 @@ func _draw() -> void:
 	# The item they hold, by the bombs.
 	if alive and player.items.held != Player.ItemType.NONE:
 		var count_width := HudDrawing.bombs_width(maxi(player.get_max_bombs(), player.current_bombs), BOMB_RADIUS, BOMB_SPACING)
-		HudDrawing.item_badges(self, Vector2(56 + count_width + 16.0, 47), 10.0, player.items)
+		HudDrawing.item_badges(self, Vector2(56 + count_width + 8.0 + ITEM_RADIUS, 47), ITEM_RADIUS, player.items)
 
 	# Step cooldown along the bottom edge.
 	if alive and GameSettings.movement_mode == GameSettings.MovementMode.SNAP:

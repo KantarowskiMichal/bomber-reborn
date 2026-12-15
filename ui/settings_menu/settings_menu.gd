@@ -184,6 +184,11 @@ func _build_rows() -> void:
 				rows.add_child(_make_heading(item["heading"], next.get("linked", "")))
 			else:
 				rows.add_child(_make_row(item))
+	# A tab with more than settings: Controls has the control profiles.
+	if tab.get("custom", "") == "controls":
+		var editor := ControlsEditor.new()
+		editor.name = "ControlsEditor"
+		_sections_box.add_child(editor)
 	for group: String in _share_labels:
 		_refresh_shares(group)
 	for group: String in _linked_totals:

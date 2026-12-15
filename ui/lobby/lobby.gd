@@ -57,6 +57,7 @@ func _ready() -> void:
 	Net.state_changed.connect(_queue_rebuild)
 	Net.party_changed.connect(_on_party_changed)
 	Controls.devices_changed.connect(_queue_rebuild)
+	Controls.profiles_changed.connect(_queue_rebuild)
 	_add_button.pressed.connect(_on_add_pressed)
 	_back_button.pressed.connect(_on_back_pressed)
 	_continue_button.pressed.connect(_on_continue_pressed)
@@ -160,6 +161,8 @@ func _build_row(index: int) -> Control:
 	row.add_child(_build_preview(slot))
 	row.add_child(_build_model_option(index, slot["model"]))
 	row.add_child(_build_device_option(index, slot["device"]))
+	if Controls.is_joypad(slot["device"]):
+		row.add_child(_build_pad_profile_option(index, slot["device"]))
 	row.add_child(_build_character_option(index, slot.get("character", Characters.GUEST)))
 
 	var remove_button := Button.new()
@@ -301,6 +304,23 @@ func _build_device_option(index: int, current: String) -> OptionButton:
 	return option
 
 
+## A controller player's controller profile (Controls.set_pad_profile -
+## it goes with the controller).
+func _build_pad_profile_option(index: int, device: String) -> OptionButton:
+	var option := OptionButton.new()
+	option.tooltip_text = "Controller profile (make your own in Settings > Controls)"
+	var current := Controls.pad_profile(device)
+	for profile in Controls.profiles_of_kind(Controls.CONTROLLER):
+		option.add_item(profile["name"])
+		option.set_item_metadata(option.item_count - 1, profile["id"])
+		if profile["id"] == current:
+			option.select(option.item_count - 1)
+	option.item_selected.connect(func(item: int) -> void:
+		Controls.set_pad_profile(device, option.get_item_metadata(item)))
+	option.set_meta("focus_key", "pad_profile_%d" % index)
+	return option
+
+
 func _update_devices_label() -> void:
 	var party := _party_status()
 	if party != "":
@@ -370,6 +390,13 @@ func _update_footer() -> void:
 		_problem_label.text = "%s selected - pick one, or remove the player." % _missing_choices(unassigned[0])
 	elif not missing.is_empty():
 		_problem_label.text = "Player %d's controller is not connected - plug it in or pick another device." % (missing[0] + 1)
+	elif not Lobby.keyboard_clashes().is_empty():
+		# (not stopping anyone - just so they know)
+		var clash: Array = Lobby.keyboard_clashes()[0]
+		var keys: Array = clash[2]
+		_problem_label.text = "Heads up: %s and %s share %s %s - change one in Settings > Controls." % [
+			Lobby.display_name(clash[0]), Lobby.display_name(clash[1]), "the key" if keys.size() == 1 else "keys",
+			", ".join(keys.slice(0, 4)) + (" ..." if keys.size() > 4 else "")]
 	else:
 		_problem_label.text = ""
 	_problem_label.visible = _problem_label.text != ""

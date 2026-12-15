@@ -47,7 +47,7 @@ const MENUS := {
 				{ "key": "sfx_volume", "label": "Sound effects volume (%)", "min": 0, "max": 100, "step": 5 },
 			]},
 		]},
-		{ "tab": "Controls", "sections": [
+		{ "tab": "Controls", "custom": "controls", "sections": [
 			{ "title": "Movement", "items": [
 				{ "key": "hold_to_move", "label": "Hold a direction to keep moving (grid movement)" },
 			]},
@@ -227,6 +227,7 @@ const MENUS := {
 				{ "key": "bomb_fly_delay", "label": "Thrown bomb step time (s)", "min": 0.02, "max": 0.5, "step": 0.01, "advanced": true },
 				{ "heading": "Radar" },
 				{ "key": "radar_only_extra_large", "label": "Only drops on extra large levels (elsewhere everyone's on the screen)" },
+				{ "key": "radar_built_in_extra_large", "label": "On extra large levels everyone has it from the start, and can't lose it" },
 			]},
 			{ "title": "Curses", "items": [
 				{ "key": "curses_spread", "label": "Curses spread to players they touch" },
@@ -368,6 +369,7 @@ const MENUS := {
 				{ "key": "item_swap_grace", "label": "Both can't be hurt after it for (s)", "min": 0.0, "max": 5.0, "step": 0.1 },
 				{ "heading": "Shockwave" },
 				{ "key": "item_shockwave_radius", "label": "Reach (tiles)", "min": 1.0, "max": 10.0, "step": 0.5 },
+				{ "key": "item_shockwave_push", "label": "The bombs are", "options": ["Kicked", "Thrown", "Lobbed"] },
 				{ "heading": "Decoy" },
 				{ "key": "item_decoy_time", "label": "Lasts (s)", "min": 1.0, "max": 30.0, "step": 1.0 },
 				{ "key": "item_decoy_speed", "label": "Wanders at (tiles/s, 0 = as fast as its player)", "min": 0.0, "max": 8.0, "step": 0.1 },

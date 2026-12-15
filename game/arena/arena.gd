@@ -924,6 +924,26 @@ func launch_bomb(bomb: Bomb, pos: Vector2i) -> void:
 	bomb.lob_to(target, self)
 
 
+## Host: the bomb at `pos` shot up in a high lob (as from a launcher), over
+## everything, onto the farthest tile in `direction` within `max_tiles` it
+## can come down on (see is_lob_target). Returns false (and it stays) if
+## there's none.
+func lob_bomb_away(pos: Vector2i, direction: Vector2i, max_tiles: int) -> bool:
+	if not bombs.has(pos) or direction == Vector2i.ZERO:
+		return false
+	for distance in range(max_tiles, 0, -1):
+		var target := pos + direction * distance
+		if is_in_bounds(target) and is_lob_target(target) and not _lob_landings.has(target):
+			var bomb: Bomb = bombs[pos]
+			_reserve_lob_landing(target, bomb)
+			_take_bomb(pos, bomb)
+			_track_bomb_movement(bomb)
+			Audio.play(&"bomb_throw")
+			bomb.lob_to(target, self)
+			return true
+	return false
+
+
 ## `cell` is where `bomb` comes down: kept for it till it lands (or is gone).
 func _reserve_lob_landing(cell: Vector2i, bomb: Bomb) -> void:
 	_release_lob_landing(bomb)
