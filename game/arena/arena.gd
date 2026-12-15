@@ -156,6 +156,8 @@ var _smashing := false
 var _time_stopped := false
 ## What players' items leave about: mines, decoys, smoke, portals... (see Gadgets).
 var gadgets: Gadgets
+## Pickups coming down by parachute (see Airdrops).
+var airdrops: Airdrops
 ## What curses show only on this machine's screen: blind, paranoia (see CurseVisions).
 var visions: CurseVisions
 ## Ids for the teleporter pads players place (portals) - far from the level's.
@@ -213,6 +215,10 @@ func build(level: LevelData) -> void:
 	gadgets.name = "Gadgets"
 	gadgets.arena = self
 	add_child(gadgets)
+	airdrops = Airdrops.new()
+	airdrops.name = "Airdrops"
+	airdrops.arena = self
+	add_child(airdrops)
 	visions = CurseVisions.new()
 	visions.name = "CurseVisions"
 	visions.arena = self
@@ -2636,6 +2642,8 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			var player := get_player_by_id(data["player"])
 			if player:
 				player.show_force_field_push()
+		"airdrop":
+			airdrops.apply_event(data)
 		"player_launch":
 			var player := get_player_by_id(data["player"])
 			if player:

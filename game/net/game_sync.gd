@@ -169,7 +169,7 @@ static func _reason(peer: int) -> String:
 func on_event(kind: String, data: Variant) -> void:
 	match kind:
 		"bomb", "explosion", "bomb_fell", "block", "powerup", "powerup_gone", "powerup_knock", "powerup_magnet", \
-				"bomb_defused", "death", "respawn", "force_field", "player_launch", "corpse_hit", "void", "teleport", "launch", "void_blast", "mine", "mine_gone", "decoy", \
+				"bomb_defused", "death", "respawn", "force_field", "player_launch", "airdrop", "corpse_hit", "void", "teleport", "launch", "void_blast", "mine", "mine_gone", "decoy", \
 				"decoy_gone", "smoke", "shockwave", "swap", "curse_grenade", "orbital", "item_missile", "portal", "portal_gone":
 			_arena.apply_event(kind, data)
 		_:

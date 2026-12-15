@@ -371,6 +371,10 @@ const DEFAULTS := {
 	"powerup_superbomb_weight": 0,
 	"powerup_max_fire_weight": 0,
 	"powerup_life_weight": 0,
+	# Pickups dropped in by parachute during the round (see Airdrops)
+	"airdrop_interval": 25.0,
+	"airdrop_randomness": 10.0,
+	"airdrop_curses": false,
 	"radar_only_extra_large": true,
 	"radar_built_in_extra_large": true,
 	"curse_drop_chance": 25,
@@ -785,6 +789,13 @@ var powerup_superbomb_weight: int = DEFAULTS.powerup_superbomb_weight
 var powerup_max_fire_weight: int = DEFAULTS.powerup_max_fire_weight
 ## Extra life (see starting_lives): none by default.
 var powerup_life_weight: int = DEFAULTS.powerup_life_weight
+## Parachute drops (see Airdrops): one comes down onto a random free tile
+## about every airdrop_interval seconds (0 = never), give or take
+## airdrop_randomness - with what crates drop (power-ups, blessings, items;
+## curses too with airdrop_curses).
+var airdrop_interval: float = DEFAULTS.airdrop_interval
+var airdrop_randomness: float = DEFAULTS.airdrop_randomness
+var airdrop_curses: bool = DEFAULTS.airdrop_curses
 ## The radar only drops on extra large levels (LevelData.extra_large) -
 ## elsewhere everyone's on the screen anyway.
 var radar_only_extra_large: bool = DEFAULTS.radar_only_extra_large

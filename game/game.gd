@@ -643,6 +643,7 @@ func _start_round() -> void:
 		player.controls_enabled = true
 	if not is_client():
 		_give_starting_pickups()
+		_arena.airdrops.start()
 	if _sudden_death:
 		_sudden_death.start_clock()
 	Audio.play_battle_music()

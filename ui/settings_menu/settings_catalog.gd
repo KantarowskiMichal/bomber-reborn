@@ -204,6 +204,11 @@ const MENUS := {
 				{ "key": "item_smoke_weight", "label": "Smoke bomb: hides everyone in a cloud", "min": 0, "max": 100, "step": 1, "linked": "items" },
 				{ "key": "item_void_bomb_weight", "label": "Void bomb: the tiles round it fall into the void", "min": 0, "max": 100, "step": 1, "linked": "items" },
 			]},
+			{ "title": "Parachute drops", "items": [
+				{ "key": "airdrop_interval", "label": "A pickup comes down by parachute every (s, 0 = never)", "min": 0.0, "max": 120.0, "step": 5.0 },
+				{ "key": "airdrop_randomness", "label": "Give or take (s)", "min": 0.0, "max": 60.0, "step": 1.0 },
+				{ "key": "airdrop_curses", "label": "Curses can come down too (else power-ups, blessings and items)" },
+			]},
 			{ "title": "When a player dies", "items": [
 				{ "key": "death_drops", "label": "Their power-ups", "options": ["Disappear", "Scatter"] },
 				{ "key": "death_drop_percent", "label": "Share of them that scatter (%)", "min": 0, "max": 100, "step": 10 },

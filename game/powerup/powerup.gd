@@ -437,6 +437,19 @@ static func roll_power(roll: float) -> Type:
 	return roll_type(roll, 0.0, 0.0, [], 0.0, [], null, power_weights())
 
 
+## A parachute drop's pickup (see Airdrops): what crates drop, by their
+## chances - no curses unless GameSettings.airdrop_curses says so.
+static func roll_airdrop(roll: float) -> Type:
+	var shares := [GameSettings.powerup_share, GameSettings.curse_drop_chance if GameSettings.airdrop_curses else 0,
+		GameSettings.blessing_drop_chance, GameSettings.item_drop_chance].map(func(share: int) -> float:
+			return maxf(share, 0.0))
+	var total: float = shares.reduce(func(sum: float, share: float) -> float: return sum + share, 0.0)
+	if total <= 0.0:
+		return roll_power(roll)
+	return roll_type(roll, shares[1] / total, shares[2] / total, blessing_weights(), shares[3] / total,
+		item_weights(), curse_weights(), power_weights())
+
+
 ## A lucky crate's drop: what crates drop, by their chances, among the
 ## kinds the lucky blessing allows (GameSettings.blessing_lucky_powerups,
 ## _curses, _blessings, _items) - a plain power-up if it allows none (or

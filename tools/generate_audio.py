@@ -735,6 +735,23 @@ def player_land():
     return normalize(mix((thump, 0, 0.9), (scuff, 0, 0.4)), 0.8)
 
 
+def airdrop_incoming():
+    # A distant plane droning past, and a "pop" as the parachute opens.
+    dur = 1.0
+    drone = shape(mix((osc(110, dur, "saw"), 0, 0.5), (osc(113, dur, "saw"), 0, 0.5)),
+                  lambda t: math.sin(math.pi * t / dur) * 0.6)
+    pop = shape(bandpass(noise(0.12, 208), 300, 1500), lambda t: math.exp(-t / 0.04))
+    return normalize(mix((lowpass(drone, 700), 0, 0.6), (pop, 0.75, 0.6)), 0.7)
+
+
+def airdrop_land():
+    # A crate's thump on the ground and the canopy rustling down.
+    thump = tone(note("D2"), 0.2, "sine", 0.9, decay=0.07)
+    knock = shape(bandpass(noise(0.08, 209), 500, 2000), lambda t: math.exp(-t / 0.02))
+    rustle = shape(highpass(noise(0.35, 210), 2500), lambda t: math.sin(math.pi * min(t / 0.35, 1)) * 0.25)
+    return normalize(mix((thump, 0, 0.8), (knock, 0, 0.5), (rustle, 0.05, 0.4)), 0.8)
+
+
 # --- Curses: all share a low, dissonant drone, then show what they do --------
 
 def _curse_drone(dur, seed):
@@ -1381,6 +1398,8 @@ SFX = {
     "launch_pad": launch_pad,
     "player_flung": player_flung,
     "player_land": player_land,
+    "airdrop_incoming": airdrop_incoming,
+    "airdrop_land": airdrop_land,
     "pickup_curse_speed": pickup_curse_speed,
     "pickup_curse_invert": pickup_curse_invert,
     "pickup_curse_bombs": pickup_curse_bombs,
