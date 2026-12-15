@@ -261,6 +261,12 @@ func interact() -> void:
 		Player.ItemType.SMOKE:
 			arena.gadgets.smoke(cell)
 			_done()
+		Player.ItemType.SUPPLY_DROP:
+			if arena.airdrops.call_in_near(cell, maxi(GameSettings.item_supply_drop_count, 1)).is_empty():
+				_fail()
+				return
+			Audio.play(&"supply_flare")
+			_done()
 
 
 ## Aiming: the bomb button puts it away (still theirs).

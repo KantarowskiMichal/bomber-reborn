@@ -85,6 +85,8 @@ enum Type {
 	LIFE,         ## One more life (see Player.lives)
 	# More blessings - last, so saved levels keep their numbers.
 	BLESS_FORCE_FIELD,
+	# More items - last, so saved levels keep their numbers.
+	ITEM_SUPPLY_DROP,
 }
 
 const LOG_TAG := "Powerup"
@@ -165,6 +167,7 @@ const INFO := {
 	Type.ITEM_PORTAL: { "color": Color(0.2, 0.9, 0.8), "icon": preload("res://game/powerup/icons/item_portal.svg"), "name": "Item: Portals" },
 	Type.ITEM_SMOKE: { "color": Color(0.6, 0.62, 0.68), "icon": preload("res://game/powerup/icons/item_smoke.svg"), "name": "Item: Smoke Bomb" },
 	Type.ITEM_VOID_BOMB: { "color": Color(0.45, 0.2, 0.75), "icon": preload("res://game/powerup/icons/item_void_bomb.svg"), "name": "Item: Void Bomb" },
+	Type.ITEM_SUPPLY_DROP: { "color": Color(1.0, 0.45, 0.45), "icon": preload("res://game/powerup/icons/item_supply_drop.svg"), "name": "Item: Supply Drop" },
 }
 const BADGE := preload("res://game/powerup/badge.svg")
 const CURSE_BADGE := preload("res://game/powerup/curse_badge.svg")
@@ -216,6 +219,7 @@ const _ITEMS := {
 	Type.ITEM_PORTAL: Player.ItemType.PORTAL,
 	Type.ITEM_SMOKE: Player.ItemType.SMOKE,
 	Type.ITEM_VOID_BOMB: Player.ItemType.VOID_BOMB,
+	Type.ITEM_SUPPLY_DROP: Player.ItemType.SUPPLY_DROP,
 }
 
 var grid_pos := Vector2i.ZERO

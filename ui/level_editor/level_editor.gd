@@ -62,7 +62,7 @@ const BLESSINGS: Array[int] = [Powerup.Type.BLESS_CHOMP, Powerup.Type.BLESS_GHOS
 const ITEMS: Array[int] = [Powerup.Type.ITEM_MEGA_BOMB, Powerup.Type.ITEM_LASER, Powerup.Type.ITEM_ORBITAL,
 	Powerup.Type.ITEM_PANIC, Powerup.Type.ITEM_TELEPORT, Powerup.Type.ITEM_REMOTE_BOMB, Powerup.Type.ITEM_MINE,
 	Powerup.Type.ITEM_SWAP, Powerup.Type.ITEM_SHOCKWAVE, Powerup.Type.ITEM_CURSE_GRENADE, Powerup.Type.ITEM_DECOY,
-	Powerup.Type.ITEM_PORTAL, Powerup.Type.ITEM_SMOKE, Powerup.Type.ITEM_VOID_BOMB]
+	Powerup.Type.ITEM_PORTAL, Powerup.Type.ITEM_SMOKE, Powerup.Type.ITEM_VOID_BOMB, Powerup.Type.ITEM_SUPPLY_DROP]
 ## The Tiles page, top to bottom: a section of tile buttons each
 ## ([tile] or [tile, config]).
 static var PALETTE: Array = [

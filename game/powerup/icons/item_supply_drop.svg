@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Supply drop: a crate under a parachute. -->
+  <g transform="translate(32 32) scale(0.74) translate(-32 -32)">
+    <path d="M8 26 A24 18 0 0 1 56 26 Z" fill="#141726" stroke="#141726" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M12 26 L26 42 M52 26 L38 42 M32 26 L32 42" stroke="#141726" stroke-width="5.5" stroke-linecap="round"/>
+    <rect x="22" y="40" width="20" height="17" rx="2" fill="#141726" stroke="#141726" stroke-width="7"/>
+    <path d="M8 26 A24 18 0 0 1 56 26 Z" fill="#ffffff"/>
+    <path d="M24 26 A8 16 0 0 1 32 9 A8 16 0 0 1 40 26 Z" fill="#ff6b6b"/>
+    <path d="M12 26 L26 42 M52 26 L38 42 M32 26 L32 42" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+    <rect x="22" y="40" width="20" height="17" rx="2" fill="#ffffff"/>
+    <path d="M22 40 L42 57 M42 40 L22 57" stroke="#141726" stroke-width="2" stroke-opacity="0.5"/>
+  </g>
+</svg>

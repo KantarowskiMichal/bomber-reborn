@@ -111,7 +111,7 @@ const ALL_ITEMS: Array[Powerup.Type] = [
 	Powerup.Type.ITEM_MEGA_BOMB, Powerup.Type.ITEM_LASER, Powerup.Type.ITEM_ORBITAL, Powerup.Type.ITEM_PANIC,
 	Powerup.Type.ITEM_TELEPORT, Powerup.Type.ITEM_REMOTE_BOMB, Powerup.Type.ITEM_MINE, Powerup.Type.ITEM_SWAP,
 	Powerup.Type.ITEM_SHOCKWAVE, Powerup.Type.ITEM_CURSE_GRENADE, Powerup.Type.ITEM_DECOY, Powerup.Type.ITEM_PORTAL,
-	Powerup.Type.ITEM_SMOKE, Powerup.Type.ITEM_VOID_BOMB,
+	Powerup.Type.ITEM_SMOKE, Powerup.Type.ITEM_VOID_BOMB, Powerup.Type.ITEM_SUPPLY_DROP,
 ]
 
 

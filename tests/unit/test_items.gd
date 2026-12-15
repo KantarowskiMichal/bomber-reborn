@@ -55,7 +55,7 @@ func _frames(count: int) -> void:
 
 func test_a_share_of_drops_are_items() -> void:
 	var weights := Powerup.item_weights()
-	assert_eq(weights.size(), 14)
+	assert_eq(weights.size(), 15)
 	var items := 0
 	for i in 1000:
 		if Powerup.is_item(Powerup.roll_type((i + 0.5) / 1000.0, 0.25, 0.1, Powerup.blessing_weights(), 0.1, weights)):
@@ -540,3 +540,27 @@ func test_in_free_movement_a_decoy_moves_freely() -> void:
 	assert_true(decoy.position.distance_to(start) > 0.0 or cells.size() > 1, "it moved")
 	assert_true(cells.size() >= 6, "got about: %d tiles" % cells.size())
 	assert_true(off_middle > 30, "off the middle line now and then: %d frames" % off_middle)
+
+
+func test_a_supply_drop_calls_pickups_in_next_to_them() -> void:
+	GameSettings.item_supply_drop_count = 3
+	_build()
+	player.spawn_at(Vector2i(4, 2))
+	_give(Player.ItemType.SUPPLY_DROP)
+	player.use_interact()
+	var cells: Array = arena.airdrops.incoming().map(func(drop: ParachuteDrop) -> Vector2i: return drop.cell)
+	assert_eq(cells.size(), 3)
+	for cell: Vector2i in cells:
+		assert_true(Vector2(cell - Vector2i(4, 2)).length() <= 1.5, "next to them: %s" % cell)
+		assert_false(Powerup.is_curse((arena.airdrops._incoming[cell] as ParachuteDrop).type))
+	assert_eq(player.items.held, Player.ItemType.NONE, "used up")
+	await wait_seconds(ParachuteDrop.FALL_TIME + 0.2)
+	assert_eq(arena.powerups.size(), 3, "down")
+
+
+func test_a_supply_drop_with_nowhere_to_land_isnt_used() -> void:
+	_build(["###", "#.#", "###"])
+	player.spawn_at(Vector2i(1, 1))
+	_give(Player.ItemType.SUPPLY_DROP)
+	player.use_interact()
+	assert_eq(player.items.held, Player.ItemType.SUPPLY_DROP)

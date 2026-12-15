@@ -233,20 +233,21 @@ const DEFAULTS := {
 	# Items (see Player.ItemType): the rules, how likely each, tuning
 	"item_when_holding": ItemWhenHolding.IGNORE,
 	"item_when_blasted": CurseWhenBlasted.DESTROY,
-	"item_mega_bomb_weight": 8,
-	"item_laser_weight": 8,
+	"item_mega_bomb_weight": 7,
+	"item_laser_weight": 7,
 	"item_orbital_weight": 7,
 	"item_panic_weight": 7,
 	"item_teleport_weight": 7,
 	"item_remote_bomb_weight": 7,
-	"item_mine_weight": 7,
-	"item_swap_weight": 7,
+	"item_mine_weight": 6,
+	"item_swap_weight": 6,
 	"item_shockwave_weight": 7,
-	"item_curse_grenade_weight": 7,
-	"item_decoy_weight": 7,
+	"item_curse_grenade_weight": 6,
+	"item_decoy_weight": 6,
 	"item_portal_weight": 7,
-	"item_smoke_weight": 7,
+	"item_smoke_weight": 6,
 	"item_void_bomb_weight": 7,
+	"item_supply_drop_weight": 7,
 	"item_aim_time": 5.0,
 	"item_orbital_aim_speed": 7.0,
 	"item_teleport_aim_speed": 7.0,
@@ -263,6 +264,7 @@ const DEFAULTS := {
 	"item_mega_bomb_fuse": 3.0,
 	"item_remote_bomb_range": 0,
 	"item_void_bomb_size": 1,
+	"item_supply_drop_count": 3,
 	"item_decoy_speed": 3.3,
 	"item_laser_speed": 6.0,
 	"item_laser_grip": 1.0,
@@ -621,6 +623,7 @@ var item_decoy_weight: int = DEFAULTS.item_decoy_weight
 var item_portal_weight: int = DEFAULTS.item_portal_weight
 var item_smoke_weight: int = DEFAULTS.item_smoke_weight
 var item_void_bomb_weight: int = DEFAULTS.item_void_bomb_weight
+var item_supply_drop_weight: int = DEFAULTS.item_supply_drop_weight
 ## Aiming (orbital strike, teleport): seconds before it goes off wherever
 ## the crosshair is.
 var item_aim_time: float = DEFAULTS.item_aim_time
@@ -659,6 +662,9 @@ var item_mega_bomb_fuse: float = DEFAULTS.item_mega_bomb_fuse
 var item_remote_bomb_range: int = DEFAULTS.item_remote_bomb_range
 ## Void bomb: how far round it the tiles fall away (1 = 3 x 3, 2 = 5 x 5...).
 var item_void_bomb_size: int = DEFAULTS.item_void_bomb_size
+## Supply drop: how many pickups come down (by parachute - see Airdrops),
+## on the free tiles nearest the player.
+var item_supply_drop_count: int = DEFAULTS.item_supply_drop_count
 ## Decoy: how fast it wanders (tiles/s; 0 = as fast as its player is).
 var item_decoy_speed: float = DEFAULTS.item_decoy_speed
 ## Orbital strike: the wait before the missiles (s), how many, over how

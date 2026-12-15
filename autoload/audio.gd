@@ -96,6 +96,8 @@ const SOUNDS := {
 	&"pickup_item_portal": { "volume": -3.0 },
 	&"pickup_item_smoke": { "volume": -3.0 },
 	&"pickup_item_void_bomb": { "volume": -3.0 },
+	&"pickup_item_supply_drop": { "volume": -3.0 },
+	&"supply_flare": { "volume": -4.0, "gap": 0.1 },
 	&"big_explosion": { "volume": -1.0, "pitch": 0.04, "gap": 0.2 },
 	&"mega_explosion": { "volume": 3.0, "gap": 0.5 },
 	&"void_bomb": { "volume": -1.0, "pitch": 0.04, "gap": 0.1 },

@@ -752,6 +752,18 @@ def airdrop_land():
     return normalize(mix((thump, 0, 0.8), (knock, 0, 0.5), (rustle, 0.05, 0.4)), 0.8)
 
 
+def pickup_item_supply_drop():
+    return _item_pickup(['G5', 'D6', 'G6'], 211)
+
+
+def supply_flare():
+    # A flare fizzing up into the sky, and a radio's double beep.
+    dur = 0.6
+    fizz = shape(bandpass(noise(dur, 212), sweep(800, 3000, dur), 4000), lambda t: math.exp(-t / 0.4) * 0.8)
+    beeps = mix((tone(note("A5"), 0.07, "square", 0.4, decay=0.03), 0), (tone(note("A5"), 0.07, "square", 0.4, decay=0.03), 0.12))
+    return normalize(mix((fizz, 0, 0.6), (lowpass(beeps, 5000), 0.3, 0.5)), 0.8)
+
+
 # --- Curses: all share a low, dissonant drone, then show what they do --------
 
 def _curse_drone(dur, seed):
@@ -1400,6 +1412,8 @@ SFX = {
     "player_land": player_land,
     "airdrop_incoming": airdrop_incoming,
     "airdrop_land": airdrop_land,
+    "pickup_item_supply_drop": pickup_item_supply_drop,
+    "supply_flare": supply_flare,
     "pickup_curse_speed": pickup_curse_speed,
     "pickup_curse_invert": pickup_curse_invert,
     "pickup_curse_bombs": pickup_curse_bombs,

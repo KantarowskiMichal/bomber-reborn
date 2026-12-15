@@ -94,6 +94,7 @@ enum ItemType {
 	PORTAL,         ## Place a pad, then another: a pair of teleporters.
 	SMOKE,          ## A cloud of smoke hides everyone in it.
 	VOID_BOMB,      ## A bomb that drags the 3 x 3 tiles round it into the void.
+	SUPPLY_DROP,    ## Pickups come down by parachute on the free tiles nearest them.
 }
 
 ## Sliding on ice is this much faster (cooldown multiplier).

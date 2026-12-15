@@ -203,6 +203,7 @@ const MENUS := {
 				{ "key": "item_portal_weight", "label": "Portals: a pair of your own", "min": 0, "max": 100, "step": 1, "linked": "items" },
 				{ "key": "item_smoke_weight", "label": "Smoke bomb: hides everyone in a cloud", "min": 0, "max": 100, "step": 1, "linked": "items" },
 				{ "key": "item_void_bomb_weight", "label": "Void bomb: the tiles round it fall into the void", "min": 0, "max": 100, "step": 1, "linked": "items" },
+				{ "key": "item_supply_drop_weight", "label": "Supply drop: pickups come down by parachute next to you", "min": 0, "max": 100, "step": 1, "linked": "items" },
 			]},
 			{ "title": "Parachute drops", "items": [
 				{ "key": "airdrop_interval", "label": "A pickup comes down by parachute every (s, 0 = never)", "min": 0.0, "max": 120.0, "step": 5.0 },
@@ -404,6 +405,8 @@ const MENUS := {
 				{ "heading": "Void bomb" },
 				{ "key": "item_void_bomb_size", "label": "Area that falls away",
 					"options": ["Just its own tile", "3 x 3", "5 x 5", "7 x 7"] },
+				{ "heading": "Supply drop" },
+				{ "key": "item_supply_drop_count", "label": "Pickups that come down", "min": 1, "max": 10, "step": 1 },
 			]},
 		]},
 		{ "tab": "Sudden Death", "sections": [
