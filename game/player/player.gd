@@ -24,6 +24,10 @@ signal bomb_placed(grid_pos: Vector2i)
 
 ## Emitted when the player is killed (explosion or hole).
 signal died(player: Player)
+## Killed with a life to spare (see lives): out for a moment, then back
+## (respawn_at) - `died` is only for the last one.
+signal life_lost(player: Player)
+signal respawned(player: Player)
 
 ## Types of curses (negative power-ups):
 enum CurseType {
@@ -164,6 +168,13 @@ var has_radar := false
 var has_pierce := false
 var has_superbomb := false
 var has_max_fire := false
+## Lives left, this one included (GameSettings.starting_lives, more from
+## LIFE power-ups up to GameSettings.max_lives). Killed with more than one,
+## they lose one and come back (see kill).
+var lives := 1
+## Lost a life: out of sight till they're back (respawn_at). They still
+## count as in the round.
+var is_respawning := false
 ## Extra speed from SPEED power-ups, in tiles per second (stacks by adding).
 var speed_bonus := 0.0
 ## Speed mist: seconds the boost lasts once out of it (topped up to
@@ -592,6 +603,7 @@ func apply_starting_stats() -> void:
 	has_pierce = false
 	has_superbomb = false
 	has_max_fire = false
+	lives = maxi(GameSettings.starting_lives, 1)
 
 
 func set_color(color: Color) -> void:
@@ -652,8 +664,12 @@ func leave_round() -> void:
 
 
 ## Out of the round. by_falling: fell into a hole (a different sound).
+## With a life to spare: out for a moment (see _lose_life) instead.
 func kill(by_falling := false) -> void:
 	if not is_alive:
+		return
+	if lives > 1:
+		_lose_life(by_falling)
 		return
 	if items:
 		items.on_death()
@@ -662,6 +678,46 @@ func kill(by_falling := false) -> void:
 	Audio.play(&"player_fall" if by_falling else &"player_death")
 	Log.info(_tag(), "Killed!")
 	died.emit(self)
+
+
+## Killed with a life to spare: one less, and out of sight (the death
+## animation plays as usual) - keeping their power-ups and items; curses
+## and blessings are over. The host brings them back after
+## GameSettings.lives_respawn_delay (Arena.respawn_player).
+func _lose_life(by_falling: bool) -> void:
+	lives -= 1
+	is_alive = false
+	is_respawning = true
+	visible = false
+	if items and items.is_aiming():
+		items.cancel_aim()
+	curses.clear()
+	blessings.clear()
+	poison = 0.0
+	speed_boost_time = 0.0
+	velocity = Vector2.ZERO
+	Audio.play(&"player_fall" if by_falling else &"player_death")
+	Log.info(_tag(), "Lost a life - %d left" % lives)
+	life_lost.emit(self)
+	if arena and arena.authority:
+		get_tree().create_timer(GameSettings.lives_respawn_delay, false).timeout.connect(func() -> void:
+			if is_instance_valid(arena):
+				arena.respawn_player(self))
+
+
+## Back after losing a life (see _lose_life), on `cell`, safe from harm
+## for a moment (GameSettings.lives_respawn_invulnerability).
+func respawn_at(cell: Vector2i) -> void:
+	if not is_respawning:
+		return
+	is_respawning = false
+	is_alive = true
+	visible = true
+	spawn_at(cell)
+	_escape_cell = Vector2i(-1, -1)
+	make_invulnerable(GameSettings.lives_respawn_invulnerability)
+	Log.info(_tag(), "Respawned at %s" % cell)
+	respawned.emit(self)
 
 
 ## How long a curse lasts (GameSettings.curse_<name>_duration).
@@ -994,7 +1050,6 @@ func can_kick() -> bool:
 		or has_blessing(BlessingType.JUGGERNAUT)
 
 
-## Throw - unless an EMP switched off throw picked up this round.
 ## The radar works: they have it (picked up, or built in - see
 ## has_built_in_radar), and no EMP switched it off.
 func has_working_radar() -> bool:
@@ -1022,6 +1077,7 @@ func has_max_fire_power() -> bool:
 	return has_max_fire and not has_curse(CurseType.EMP)
 
 
+## Throw - unless an EMP switched off throw picked up this round.
 func can_throw() -> bool:
 	return has_throw and (GameSettings.starting_has_throw or not has_curse(CurseType.EMP))
 

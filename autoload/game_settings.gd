@@ -367,6 +367,7 @@ const DEFAULTS := {
 	"powerup_pierce_weight": 0,
 	"powerup_superbomb_weight": 0,
 	"powerup_max_fire_weight": 0,
+	"powerup_life_weight": 0,
 	"radar_only_extra_large": true,
 	"radar_built_in_extra_large": true,
 	"curse_drop_chance": 25,
@@ -377,6 +378,11 @@ const DEFAULTS := {
 	"starting_bomb_range": 1,
 	"starting_has_kick": false,
 	"starting_has_throw": false,
+	# Lives (1: the classic one-hit rules)
+	"starting_lives": 1,
+	"max_lives": 0,
+	"lives_respawn_delay": 1.5,
+	"lives_respawn_invulnerability": 3.0,
 	# Level the editor's playtest plays ("" = LevelLibrary.DEFAULT_LEVEL)
 	"custom_level_path": "",
 	# The match setup's picks, remembered for next time
@@ -768,6 +774,8 @@ var powerup_radar_weight: int = DEFAULTS.powerup_radar_weight
 var powerup_pierce_weight: int = DEFAULTS.powerup_pierce_weight
 var powerup_superbomb_weight: int = DEFAULTS.powerup_superbomb_weight
 var powerup_max_fire_weight: int = DEFAULTS.powerup_max_fire_weight
+## Extra life (see starting_lives): none by default.
+var powerup_life_weight: int = DEFAULTS.powerup_life_weight
 ## The radar only drops on extra large levels (LevelData.extra_large) -
 ## elsewhere everyone's on the screen anyway.
 var radar_only_extra_large: bool = DEFAULTS.radar_only_extra_large
@@ -786,6 +794,15 @@ var starting_max_bombs: int = DEFAULTS.starting_max_bombs
 var starting_bomb_range: int = DEFAULTS.starting_bomb_range
 var starting_has_kick: bool = DEFAULTS.starting_has_kick
 var starting_has_throw: bool = DEFAULTS.starting_has_throw
+## Lives everyone starts the round with: killed with more than one, a
+## player loses one and comes back on a safe tile (Arena.respawn_player)
+## after lives_respawn_delay, unhurtable for lives_respawn_invulnerability
+## - keeping their power-ups and items.
+var starting_lives: int = DEFAULTS.starting_lives
+## Most lives anyone can have with extra life power-ups (0 = no limit).
+var max_lives: int = DEFAULTS.max_lives
+var lives_respawn_delay: float = DEFAULTS.lives_respawn_delay
+var lives_respawn_invulnerability: float = DEFAULTS.lives_respawn_invulnerability
 
 var custom_level_path: String = DEFAULTS.custom_level_path
 ## The match setup's level picks (paths), win target and order.

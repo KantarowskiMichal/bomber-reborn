@@ -698,6 +698,21 @@ def pickup_max_fire():
     return normalize(mix((lowpass(arp, 5000), 0, 0.6), (roar, 0.02, 0.5)), 0.8)
 
 
+def pickup_life():
+    # A warm heartbeat, then a bright rising "one up" run.
+    beat = mix((tone(note("C3"), 0.12, "sine", 0.9, decay=0.05), 0),
+               (tone(note("C3"), 0.12, "sine", 0.7, decay=0.05), 0.14))
+    run = blip_seq(["C5", "E5", "G5", "C6", "E6", "G6"], 0.05, wave_type="square", decay=0.05)
+    return normalize(mix((beat, 0, 0.7), (lowpass(run, 6000), 0.22, 0.5), (_sparkle(204), 0.4)), 0.8)
+
+
+def player_respawn():
+    # A shimmer sweeping up into a soft "pop" - back in.
+    rise = env(osc(sweep(300, 1400, 0.35), 0.4, "tri"), attack=0.2, decay=0.1)
+    pop = tone(note("G5"), 0.15, "sine", 0.8, decay=0.05)
+    return normalize(mix((lowpass(rise, 4000), 0, 0.6), (pop, 0.33, 0.7), (_sparkle(205, 0.3), 0)), 0.8)
+
+
 # --- Curses: all share a low, dissonant drone, then show what they do --------
 
 def _curse_drone(dur, seed):
@@ -1325,6 +1340,8 @@ SFX = {
     "pickup_pierce": pickup_pierce,
     "pickup_superbomb": pickup_superbomb,
     "pickup_max_fire": pickup_max_fire,
+    "pickup_life": pickup_life,
+    "player_respawn": player_respawn,
     "pickup_curse_speed": pickup_curse_speed,
     "pickup_curse_invert": pickup_curse_invert,
     "pickup_curse_bombs": pickup_curse_bombs,

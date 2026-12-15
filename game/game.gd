@@ -559,7 +559,7 @@ func _follow_point(player: Player) -> Array:
 ## while they're in; then the first player still in (null: nobody).
 func _follow_target() -> Player:
 	for player in players:
-		if is_instance_valid(player) and player.is_local() and player.is_alive:
+		if is_instance_valid(player) and player.is_local() and (player.is_alive or player.is_respawning):
 			return player
 	if is_instance_valid(_followed) and _followed.is_alive:
 		return _followed
@@ -1013,10 +1013,11 @@ func _finish_death_animations() -> void:
 	_finishing = false
 
 
+## Still in the round - those coming back from a lost life too.
 func _alive_players() -> Array[Player]:
 	var alive: Array[Player] = []
 	for player in players:
-		if player.is_alive:
+		if player.is_alive or player.is_respawning:
 			alive.append(player)
 	return alive
 

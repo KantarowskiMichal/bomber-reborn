@@ -59,6 +59,8 @@ func _draw_bombs(center: Vector2) -> void:
 	var pill := Rect2(center - Vector2(width * 0.5 + 5.0, BOMB_RADIUS + 4.0),
 		Vector2(width + 10.0, (BOMB_RADIUS + 4.0) * 2.0))
 	HudDrawing.panel(self, pill, _player.player_color, pill.size.y * 0.5)
+	# Lives, just left of the bombs.
+	HudDrawing.lives(self, Vector2(pill.position.x - 24.0, center.y), 5.0, _player.lives, ThemeDB.fallback_font)
 	HudDrawing.bombs(self, Vector2(center.x - width * 0.5 + BOMB_RADIUS, center.y + 1.0), count,
 		_player.get_bomb_reload_progress(), _player.player_color.lightened(0.2), BOMB_RADIUS, BOMB_SPACING)
 	# The item they hold, just right of the bombs.

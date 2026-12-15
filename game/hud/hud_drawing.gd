@@ -9,6 +9,7 @@ const CURSE_BACKDROP := Color(0.25, 0.04, 0.1, 0.85)
 const BLESSING_COLOR := Color(1.0, 0.84, 0.35)
 const BLESSING_BACKDROP := Color(0.22, 0.17, 0.03, 0.85)
 const ITEM_COLOR := Color(0.55, 0.82, 1.0)
+const LIFE_COLOR := Color(1.0, 0.3, 0.45)
 
 const CURSE_ICONS := {
 	Player.CurseType.SPEED: preload("res://game/powerup/icons/curse_speed.svg"),
@@ -131,6 +132,33 @@ static func item_badges(canvas: CanvasItem, center: Vector2, radius: float, item
 
 
 ## Rounded progress bar; `fraction` of it is filled from the left.
+## A heart (lives - see Player.lives).
+static func heart(canvas: CanvasItem, center: Vector2, radius: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 24:
+		var t := TAU * i / 24.0
+		# The classic heart curve, scaled to `radius`.
+		var x := 16.0 * pow(sin(t), 3)
+		var y := -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
+		points.append(center + Vector2(x, y) * radius / 16.0)
+	canvas.draw_colored_polygon(points, color)
+	var outline := points.duplicate()
+	outline.append(points[0])
+	canvas.draw_polyline(outline, color.darkened(0.6), 1.5, true)
+
+
+## Lives left as a heart and a number ("x3") - nothing with the classic
+## one life and none to come.
+static func lives(canvas: CanvasItem, center: Vector2, radius: float, lives_left: int, font: Font) -> float:
+	if lives_left <= 1 and GameSettings.starting_lives <= 1:
+		return 0.0
+	heart(canvas, center, radius, LIFE_COLOR)
+	var text := "%d" % lives_left
+	canvas.draw_string(font, center + Vector2(radius + 2.0, radius * 0.6), text, HORIZONTAL_ALIGNMENT_LEFT,
+		-1, int(radius * 2.0), Color.WHITE)
+	return radius * 2.0 + 4.0 + font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(radius * 2.0)).x
+
+
 static func bar(canvas: CanvasItem, rect: Rect2, fraction: float, color: Color) -> void:
 	var back := StyleBoxFlat.new()
 	back.bg_color = BACKDROP

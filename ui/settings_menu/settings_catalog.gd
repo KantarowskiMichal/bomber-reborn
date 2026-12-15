@@ -80,6 +80,12 @@ const MENUS := {
 				{ "key": "draw_awards_points", "label": "Draws give every drawn player a point" },
 				{ "key": "draw_window", "label": "Draw window (s, 0 = random winner on ties)", "min": 0.0, "max": 3.0, "step": 0.1, "advanced": true },
 			]},
+			{ "title": "Lives", "items": [
+				{ "key": "starting_lives", "label": "Lives everyone starts with (1 = one hit and you're out)", "min": 1, "max": 9, "step": 1 },
+				{ "key": "max_lives", "label": "Most lives anyone can have with extra lives (0 = no limit)", "min": 0, "max": 20, "step": 1 },
+				{ "key": "lives_respawn_delay", "label": "Back after (s)", "min": 0.0, "max": 5.0, "step": 0.1 },
+				{ "key": "lives_respawn_invulnerability", "label": "Can't be hurt for (s) when back", "min": 0.0, "max": 10.0, "step": 0.5 },
+			]},
 		]},
 		{ "tab": "Tiles", "sections": [
 			{ "title": "Sticky goo", "titled": true, "items": [
@@ -152,6 +158,7 @@ const MENUS := {
 				{ "key": "powerup_pierce_weight", "label": "Piercing fire: your fire goes through crates, for good", "min": 0, "max": 100, "step": 1, "linked": "powerups" },
 				{ "key": "powerup_superbomb_weight", "label": "Superbomb: your fire destroys everything but the void, for good", "min": 0, "max": 100, "step": 1, "linked": "powerups" },
 				{ "key": "powerup_max_fire_weight", "label": "Max fire: your fire reaches across the arena, for good", "min": 0, "max": 100, "step": 1, "linked": "powerups" },
+				{ "key": "powerup_life_weight", "label": "Extra life", "min": 0, "max": 100, "step": 1, "linked": "powerups" },
 				{ "heading": "Of the curses" },
 				{ "key": "curse_speed_weight", "label": "Speed: very fast, can't slow down", "min": 0, "max": 100, "step": 1, "linked": "curses" },
 				{ "key": "curse_invert_weight", "label": "Invert: controls turned around", "min": 0, "max": 100, "step": 1, "linked": "curses" },

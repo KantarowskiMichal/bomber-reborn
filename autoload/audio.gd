@@ -126,6 +126,8 @@ const SOUNDS := {
 	&"pickup_pierce": { "volume": -3.0 },
 	&"pickup_superbomb": { "volume": -3.0 },
 	&"pickup_max_fire": { "volume": -3.0 },
+	&"pickup_life": { "volume": -3.0 },
+	&"player_respawn": { "volume": -4.0, "gap": 0.1 },
 	&"pickup_curse_speed": { "volume": -3.0 },
 	&"pickup_curse_invert": { "volume": -3.0 },
 	&"pickup_curse_bombs": { "volume": -3.0 },

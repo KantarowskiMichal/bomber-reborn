@@ -28,7 +28,7 @@ func _draw() -> void:
 	if not is_instance_valid(player):
 		return
 	var alive := player.is_alive
-	modulate.a = 1.0 if alive else 0.45
+	modulate.a = 1.0 if alive or player.is_respawning else 0.45
 	HudDrawing.panel(self, Rect2(Vector2.ZERO, size), player.player_color, 10.0)
 
 	# Player shape.
@@ -46,6 +46,10 @@ func _draw() -> void:
 	var name_text := player.get_display_name() if alive else "%s  -  out" % player.get_display_name()
 	draw_string(font, Vector2(56, 26), name_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 100, 16,
 		player.player_color.lightened(0.35))
+
+	# Lives, under the shape.
+	if alive or player.is_respawning:
+		HudDrawing.lives(self, Vector2(22, size.y - 9), 6.0, player.lives, font)
 
 	# Bombs.
 	var count := maxi(player.get_max_bombs(), player.current_bombs)

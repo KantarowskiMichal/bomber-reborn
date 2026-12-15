@@ -95,7 +95,7 @@ func make_snapshot() -> Dictionary:
 			player._move_timer, player._last_move_cooldown, player.has_kick, player.has_throw,
 			player.poison, player.speed_boost_time, player.blessings, player.items.snapshot(), player.invulnerable_time,
 			player.has_radar, player.emote_serial, player.emote_index,
-			[player.has_pierce, player.has_superbomb, player.has_max_fire],
+			[player.has_pierce, player.has_superbomb, player.has_max_fire], player.lives,
 		]
 	return { "players": players, "bombs": _arena.bomb_snapshot(), "sudden_death": game.sudden_death_snapshot(),
 		"decoys": _arena.gadgets.snapshot() }
@@ -169,7 +169,7 @@ static func _reason(peer: int) -> String:
 func on_event(kind: String, data: Variant) -> void:
 	match kind:
 		"bomb", "explosion", "bomb_fell", "block", "powerup", "powerup_gone", "powerup_knock", "powerup_magnet", \
-				"bomb_defused", "death", "corpse_hit", "void", "teleport", "launch", "void_blast", "mine", "mine_gone", "decoy", \
+				"bomb_defused", "death", "respawn", "corpse_hit", "void", "teleport", "launch", "void_blast", "mine", "mine_gone", "decoy", \
 				"decoy_gone", "smoke", "shockwave", "swap", "curse_grenade", "orbital", "item_missile", "portal", "portal_gone":
 			_arena.apply_event(kind, data)
 		_:
@@ -180,6 +180,8 @@ func on_snapshot(data: Dictionary) -> void:
 	var players: Dictionary = data.get("players", {})
 	for player_id: Variant in players:
 		var player := _arena.get_player_by_id(int(player_id))
+		if player and player.is_respawning and (players[player_id] as Array).size() > 21:
+			player.lives = players[player_id][21]
 		if not player or not player.is_alive:
 			continue
 		var state: Array = players[player_id]
@@ -209,6 +211,8 @@ func on_snapshot(data: Dictionary) -> void:
 			player.has_pierce = fire[0]
 			player.has_superbomb = fire[1]
 			player.has_max_fire = fire[2]
+		if state.size() > 21:
+			player.lives = state[21]
 	_arena.apply_bomb_snapshot(data.get("bombs", {}))
 	game.apply_sudden_death_snapshot(data.get("sudden_death", {}))
 	_arena.gadgets.apply_snapshot(data.get("decoys", {}))

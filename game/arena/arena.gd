@@ -2135,6 +2135,27 @@ func _apply_cells_to_players() -> void:
 			_offer_powerup(player, powerups[player.grid_pos])
 
 
+## Host: a player who lost a life (Player.kill) comes back - on a safe tile
+## like a blink's (blink_target); if there's none yet, a moment later.
+func respawn_player(player: Player) -> void:
+	if not is_instance_valid(player) or not player.is_respawning:
+		return
+	var target := blink_target(player)
+	if target == NO_EXIT:
+		get_tree().create_timer(0.5, false).timeout.connect(respawn_player.bind(player))
+		return
+	_show_respawn(player, target)
+	report("respawn", { "player": player.get_player_id(), "cell": target })
+
+
+func _show_respawn(player: Player, cell: Vector2i) -> void:
+	player.respawn_at(cell)
+	var flash := TeleportFlash.new()
+	flash.setup(Vector2.ZERO, player.player_color.lightened(0.3), true)
+	player.add_child(flash)
+	Audio.play(&"player_respawn")
+
+
 ## Host: kills a player where they stand - burnt, eaten by a chomper, stuck
 ## in a wall - with a random death animation (the body stays until the fire
 ## is out); `wind` is the way it blows them (ZERO: no way in particular).
@@ -2481,6 +2502,10 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			_fly_powerup(knocked, data["to"])
 		"death":
 			_apply_death(data)
+		"respawn":
+			var player := get_player_by_id(data["player"])
+			if player:
+				_show_respawn(player, data["cell"])
 		"corpse_hit":
 			for effect in _effects.get_children():
 				if effect is CorpseEffect and is_instance_valid(effect._player) \
