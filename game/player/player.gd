@@ -72,6 +72,9 @@ enum BlessingType {
 	SAPPER,      ## Walk over other players' bombs, defusing them.
 	SUPERBOMB,   ## Their fire destroys whatever it reaches - floors, mist,
 	             ## pads, even walls - all but the void (see Arena._obliterate).
+	FORCE_FIELD, ## Fire can't hurt them, and the others' bombs on the tiles
+	             ## round them (3x3) are shot off in a high lob to a random
+	             ## tile (see Arena._repel_bombs).
 }
 ## Items (picked up from crates, one at a time, used with the interact
 ## button - see ItemUser):
@@ -703,6 +706,12 @@ func _lose_life(by_falling: bool) -> void:
 		get_tree().create_timer(GameSettings.lives_respawn_delay, false).timeout.connect(func() -> void:
 			if is_instance_valid(arena):
 				arena.respawn_player(self))
+
+
+## The force field flung a bomb away: it flashes.
+func show_force_field_push() -> void:
+	if _sprite:
+		_sprite.push_force_field()
 
 
 ## Back after losing a life (see _lose_life), on `cell`, safe from harm

@@ -921,6 +921,20 @@ def pickup_bless_blink():
     return normalize(mix((_blessing_shimmer(99), 0), (bloop(500, 1500), 0.12, 0.6), (bloop(800, 2400), 0.24, 0.6)), 0.8)
 
 
+def pickup_bless_force_field():
+    # Shimmer over a field humming up to full power.
+    hum = env(mix((osc(sweep(80, 160, 0.5), 0.55, "saw"), 0, 0.5), (osc(sweep(120, 240, 0.5), 0.55, "square"), 0, 0.2)),
+              attack=0.2, decay=0.3)
+    return normalize(mix((_blessing_shimmer(124), 0), (lowpass(hum, 1500), 0.05, 0.45)), 0.8)
+
+
+def force_field_repel():
+    # A springy electric "boing" flinging something away.
+    boing = env(osc(sweep(900, 250, 0.2), 0.25, "sine"), attack=0.002, decay=0.12)
+    zap = shape(bandpass(noise(0.12, 125), 2000, 6000), lambda t: math.exp(-t / 0.03))
+    return normalize(mix((boing, 0, 0.7), (zap, 0, 0.4)), 0.8)
+
+
 def pickup_bless_magnet():
     # Shimmer over a humming pull that swells.
     hum = env(osc(sweep(110, 220, 0.5), 0.55, "saw"), attack=0.15, decay=0.3)
@@ -1366,6 +1380,8 @@ SFX = {
     "pickup_bless_blink": pickup_bless_blink,
     "pickup_bless_magnet": pickup_bless_magnet,
     "pickup_bless_sapper": pickup_bless_sapper,
+    "pickup_bless_force_field": pickup_bless_force_field,
+    "force_field_repel": force_field_repel,
     "blessing_end": blessing_end,
     "pickup_bless_superbomb": pickup_bless_superbomb,
     "superbomb_blast": superbomb_blast,

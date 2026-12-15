@@ -58,7 +58,7 @@ const CURSES: Array[int] = [Powerup.Type.CURSE_SPEED, Powerup.Type.CURSE_INVERT,
 const BLESSINGS: Array[int] = [Powerup.Type.BLESS_CHOMP, Powerup.Type.BLESS_GHOST, Powerup.Type.BLESS_MAX_FIRE,
 	Powerup.Type.BLESS_FRENZY, Powerup.Type.BLESS_PIERCE, Powerup.Type.BLESS_LUCKY, Powerup.Type.BLESS_JUGGERNAUT,
 	Powerup.Type.BLESS_TIME_STOP, Powerup.Type.BLESS_BLINK, Powerup.Type.BLESS_MAGNET, Powerup.Type.BLESS_SAPPER,
-	Powerup.Type.BLESS_SUPERBOMB]
+	Powerup.Type.BLESS_SUPERBOMB, Powerup.Type.BLESS_FORCE_FIELD]
 const ITEMS: Array[int] = [Powerup.Type.ITEM_MEGA_BOMB, Powerup.Type.ITEM_LASER, Powerup.Type.ITEM_ORBITAL,
 	Powerup.Type.ITEM_PANIC, Powerup.Type.ITEM_TELEPORT, Powerup.Type.ITEM_REMOTE_BOMB, Powerup.Type.ITEM_MINE,
 	Powerup.Type.ITEM_SWAP, Powerup.Type.ITEM_SHOCKWAVE, Powerup.Type.ITEM_CURSE_GRENADE, Powerup.Type.ITEM_DECOY,

@@ -192,6 +192,7 @@ func _process(delta: float) -> void:
 	_defuse_for_sappers()
 	_eat_bombs_for_chompers()
 	_pull_to_magnets()
+	_repel_bombs()
 
 
 # =============================================================================
@@ -2126,13 +2127,61 @@ func _apply_cells_to_players() -> void:
 			if GameSettings.blessing_ghost_pickups and powerups.has(player.grid_pos):
 				_offer_powerup(player, powerups[player.grid_pos])
 			continue
-		if is_burning(player.grid_pos) and not GameSettings.debug_invincible and not player.is_invulnerable():
+		if is_burning(player.grid_pos) and not GameSettings.debug_invincible and not player.is_invulnerable() \
+				and not player.has_blessing(Player.BlessingType.FORCE_FIELD):
 			if _blink_away(player):
 				continue
 			Log.info(LOG_TAG, "Explosion hit Player %d at %s" % [player.get_player_id(), player.grid_pos])
 			kill_player(player, get_blast_direction(player.grid_pos))
 		elif powerups.has(player.grid_pos):
 			_offer_powerup(player, powerups[player.grid_pos])
+
+
+## Host: the force field blessing - every bomb but the player's own on the
+## tiles round them (3x3) is shot off in a high lob, as from a launcher
+## with no landing zone, onto a random tile out of every force field's
+## reach (with none, it stays).
+func _repel_bombs() -> void:
+	var fields: Array[Player] = []
+	for player in players:
+		if is_instance_valid(player) and player.is_alive and player.has_blessing(Player.BlessingType.FORCE_FIELD):
+			fields.append(player)
+	if fields.is_empty():
+		return
+	for player in fields:
+		for bomb in ground_bombs():
+			if bomb.owner_id == player.get_player_id() or bomb.is_flying or bomb.has_exploded():
+				continue
+			var offset := bomb.grid_pos - player.grid_pos
+			if absi(offset.x) > 1 or absi(offset.y) > 1:
+				continue
+			var targets := force_field_targets(fields)
+			if targets.is_empty():
+				return
+			var target := targets[rng.randi_range(0, targets.size() - 1)]
+			_reserve_lob_landing(target, bomb)
+			_take_bomb(bomb.grid_pos, bomb)
+			_track_bomb_movement(bomb)
+			bomb.lob_to(target, self)
+			Audio.play(&"force_field_repel")
+			player.show_force_field_push()
+			report("force_field", { "player": player.get_player_id() })
+
+
+## Where a force field may fling a bomb: anywhere a launcher could (see
+## launch_targets), but out of reach of every force field in `fields`.
+func force_field_targets(fields: Array[Player]) -> Array[Vector2i]:
+	var targets: Array[Vector2i] = []
+	for cell in launch_targets(NO_EXIT):
+		var near := false
+		for player in fields:
+			var offset := cell - player.grid_pos
+			if absi(offset.x) <= 1 and absi(offset.y) <= 1:
+				near = true
+				break
+		if not near:
+			targets.append(cell)
+	return targets
 
 
 ## Host: a player who lost a life (Player.kill) comes back - on a safe tile
@@ -2506,6 +2555,10 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			var player := get_player_by_id(data["player"])
 			if player:
 				_show_respawn(player, data["cell"])
+		"force_field":
+			var player := get_player_by_id(data["player"])
+			if player:
+				player.show_force_field_push()
 		"corpse_hit":
 			for effect in _effects.get_children():
 				if effect is CorpseEffect and is_instance_valid(effect._player) \

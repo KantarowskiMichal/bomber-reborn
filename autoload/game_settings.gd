@@ -190,18 +190,19 @@ const DEFAULTS := {
 	"impervious_touch": ImperviousTouch.LEAVE,
 	"blessing_when_blessed": CurseWhenCursed.IGNORE,
 	"blessing_when_blasted": CurseWhenBlasted.DESTROY,
-	"blessing_chomp_weight": 9,
-	"blessing_ghost_weight": 9,
-	"blessing_max_fire_weight": 9,
-	"blessing_frenzy_weight": 9,
+	"blessing_chomp_weight": 8,
+	"blessing_ghost_weight": 8,
+	"blessing_max_fire_weight": 8,
+	"blessing_frenzy_weight": 8,
 	"blessing_pierce_weight": 8,
 	"blessing_lucky_weight": 8,
 	"blessing_juggernaut_weight": 8,
 	"blessing_time_stop_weight": 8,
-	"blessing_blink_weight": 8,
-	"blessing_magnet_weight": 8,
-	"blessing_sapper_weight": 8,
-	"blessing_superbomb_weight": 8,
+	"blessing_blink_weight": 7,
+	"blessing_magnet_weight": 7,
+	"blessing_sapper_weight": 7,
+	"blessing_superbomb_weight": 7,
+	"blessing_force_field_weight": 8,
 	"blessing_chomp_duration": 10.0,
 	"blessing_ghost_duration": 10.0,
 	"blessing_max_fire_duration": 10.0,
@@ -214,6 +215,7 @@ const DEFAULTS := {
 	"blessing_magnet_duration": 10.0,
 	"blessing_sapper_duration": 10.0,
 	"blessing_superbomb_duration": 10.0,
+	"blessing_force_field_duration": 10.0,
 	"blessing_magnet_radius": 3.0,
 	"blessing_warning_time": 2.0,
 	"blessings_spread": false,
@@ -580,6 +582,7 @@ var blessing_blink_weight: int = DEFAULTS.blessing_blink_weight
 var blessing_magnet_weight: int = DEFAULTS.blessing_magnet_weight
 var blessing_sapper_weight: int = DEFAULTS.blessing_sapper_weight
 var blessing_superbomb_weight: int = DEFAULTS.blessing_superbomb_weight
+var blessing_force_field_weight: int = DEFAULTS.blessing_force_field_weight
 var blessing_chomp_duration: float = DEFAULTS.blessing_chomp_duration
 var blessing_ghost_duration: float = DEFAULTS.blessing_ghost_duration
 var blessing_max_fire_duration: float = DEFAULTS.blessing_max_fire_duration
@@ -592,6 +595,7 @@ var blessing_blink_duration: float = DEFAULTS.blessing_blink_duration
 var blessing_magnet_duration: float = DEFAULTS.blessing_magnet_duration
 var blessing_sapper_duration: float = DEFAULTS.blessing_sapper_duration
 var blessing_superbomb_duration: float = DEFAULTS.blessing_superbomb_duration
+var blessing_force_field_duration: float = DEFAULTS.blessing_force_field_duration
 ## A player holding an item touching another (see Arena._offer_powerup),
 ## and fire hitting one on the floor.
 var item_when_holding: ItemWhenHolding = DEFAULTS.item_when_holding

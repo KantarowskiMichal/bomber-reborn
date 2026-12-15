@@ -184,6 +184,7 @@ const MENUS := {
 				{ "key": "blessing_magnet_weight", "label": "Magnet: power-ups nearby fly to you", "min": 0, "max": 100, "step": 1, "linked": "blessings" },
 				{ "key": "blessing_sapper_weight", "label": "Sapper: walk over other players' bombs to defuse them", "min": 0, "max": 100, "step": 1, "linked": "blessings" },
 				{ "key": "blessing_superbomb_weight", "label": "Superbomb: your fire destroys everything but the void", "min": 0, "max": 100, "step": 1, "linked": "blessings" },
+				{ "key": "blessing_force_field_weight", "label": "Force field: fire can't hurt you, others' bombs next to you are flung away", "min": 0, "max": 100, "step": 1, "linked": "blessings" },
 				{ "heading": "Of the items" },
 				{ "key": "item_mega_bomb_weight", "label": "Mega bomb: full-range fire through everything", "min": 0, "max": 100, "step": 1, "linked": "items" },
 				{ "key": "item_laser_weight", "label": "Laser: a beam you steer", "min": 0, "max": 100, "step": 1, "linked": "items" },
@@ -336,6 +337,8 @@ const MENUS := {
 				{ "key": "blessing_sapper_duration", "label": "Lasts (s)", "min": 1.0, "max": 30.0, "step": 1.0 },
 				{ "heading": "Superbomb" },
 				{ "key": "blessing_superbomb_duration", "label": "Lasts (s)", "min": 1.0, "max": 30.0, "step": 1.0 },
+				{ "heading": "Force field" },
+				{ "key": "blessing_force_field_duration", "label": "Lasts (s)", "min": 1.0, "max": 30.0, "step": 1.0 },
 			]},
 			{ "title": "Items (used with the interact button)", "items": [
 				{ "key": "item_when_holding", "label": "Already holding one, touching another",

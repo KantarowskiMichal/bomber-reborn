@@ -83,6 +83,8 @@ enum Type {
 	SUPERBOMB,    ## Their fire destroys whatever it reaches (see Arena._obliterate)
 	MAX_FIRE,     ## Their fire reaches across the whole arena
 	LIFE,         ## One more life (see Player.lives)
+	# More blessings - last, so saved levels keep their numbers.
+	BLESS_FORCE_FIELD,
 }
 
 const LOG_TAG := "Powerup"
@@ -148,6 +150,7 @@ const INFO := {
 	Type.BLESS_MAGNET: { "color": Color(0.55, 0.65, 1.0), "icon": preload("res://game/powerup/icons/bless_magnet.svg"), "name": "Blessing: Magnet" },
 	Type.BLESS_SAPPER: { "color": Color(0.65, 0.85, 0.3), "icon": preload("res://game/powerup/icons/bless_sapper.svg"), "name": "Blessing: Sapper" },
 	Type.BLESS_SUPERBOMB: { "color": Color(0.85, 0.3, 1.0), "icon": preload("res://game/powerup/icons/bless_superbomb.svg"), "name": "Blessing: Superbomb" },
+	Type.BLESS_FORCE_FIELD: { "color": Color(0.35, 0.85, 1.0), "icon": preload("res://game/powerup/icons/bless_force_field.svg"), "name": "Blessing: Force Field" },
 	Type.ITEM_MEGA_BOMB: { "color": Color(0.85, 0.3, 1.0), "icon": preload("res://game/powerup/icons/item_mega_bomb.svg"), "name": "Item: Mega Bomb" },
 	Type.ITEM_LASER: { "color": Color(1.0, 0.25, 0.3), "icon": preload("res://game/powerup/icons/item_laser.svg"), "name": "Item: Laser" },
 	Type.ITEM_ORBITAL: { "color": Color(1.0, 0.5, 0.15), "icon": preload("res://game/powerup/icons/item_orbital.svg"), "name": "Item: Orbital Strike" },
@@ -195,6 +198,7 @@ const _BLESSINGS := {
 	Type.BLESS_MAGNET: Player.BlessingType.MAGNET,
 	Type.BLESS_SAPPER: Player.BlessingType.SAPPER,
 	Type.BLESS_SUPERBOMB: Player.BlessingType.SUPERBOMB,
+	Type.BLESS_FORCE_FIELD: Player.BlessingType.FORCE_FIELD,
 }
 ## Each item.
 const _ITEMS := {

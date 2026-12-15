@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Force field: a hexagon shield with a bomb bouncing off it. -->
+  <g transform="translate(32 32) scale(0.78) translate(-32 -32)">
+    <path d="M26 8 L46 8 L56 26 L46 44 L26 44 L16 26 Z" fill="none" stroke="#141726" stroke-width="10" stroke-linejoin="round"/>
+    <circle cx="14" cy="50" r="8" fill="#141726"/>
+    <path d="M22 50 L30 52 M20 42 L26 38" stroke="#141726" stroke-width="7" stroke-linecap="round"/>
+    <path d="M26 8 L46 8 L56 26 L46 44 L26 44 L16 26 Z" fill="#fff1a8" fill-opacity="0.35" stroke="#fff1a8" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M31 18 L41 18 L46 26 L41 34 L31 34 L26 26 Z" fill="none" stroke="#fff1a8" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="14" cy="50" r="5" fill="#fff1a8"/>
+    <path d="M22 50 L30 52 M20 42 L26 38" stroke="#fff1a8" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+</svg>

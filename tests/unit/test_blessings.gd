@@ -70,7 +70,7 @@ func _frames(count: int) -> void:
 
 func test_a_share_of_drops_are_blessings() -> void:
 	var all := Powerup.blessing_weights()
-	assert_eq(all.size(), 12, "all of them, equally likely by default")
+	assert_eq(all.size(), 13, "all of them, equally likely by default")
 	var blessed := 0
 	for i in 1000:
 		if Powerup.is_blessing(Powerup.roll_type((i + 0.5) / 1000.0, 0.25, 0.10, all)):
@@ -651,3 +651,41 @@ func test_an_emp_switches_the_fire_power_ups_off() -> void:
 	var bomb: Bomb = arena.bombs[player.grid_pos]
 	assert_eq(bomb.explosion_range, 1)
 	assert_false(bomb.pierce)
+
+
+# --- Force field --------------------------------------------------------------------
+
+func test_a_force_field_keeps_fire_off() -> void:
+	_build()
+	_bless(Player.BlessingType.FORCE_FIELD)
+	var bomb := arena.place_bomb(Vector2i(3, 1), 2, Color.WHITE, -1.0, &"bomb_place", player.get_player_id())
+	bomb.trigger_explosion()
+	await _frames(2)
+	assert_true(arena.is_burning(player.grid_pos))
+	assert_true(player.is_alive, "unhurt")
+
+
+func test_a_force_field_flings_the_others_bombs_away() -> void:
+	_build(["###########", "#.........#", "#.........#", "#.........#", "###########"], Vector2i(2, 2))
+	var other := _add_player(Vector2i(8, 3), 2)
+	_bless(Player.BlessingType.FORCE_FIELD)
+	var theirs := arena.place_bomb(Vector2i(3, 3), 1, Color.WHITE, -1.0, &"bomb_place", other.get_player_id())
+	var far := arena.place_bomb(Vector2i(5, 2), 1, Color.WHITE, -1.0, &"bomb_place", other.get_player_id())
+	var mine := arena.place_bomb(Vector2i(2, 1), 1, Color.WHITE, -1.0, &"bomb_place", player.get_player_id())
+	await _frames(2)
+	assert_true(theirs.is_lobbed, "next to them (diagonally): flung")
+	var landing: Vector2i = arena._lob_landings.find_key(theirs)
+	assert_true(absi(landing.x - 2) > 1 or absi(landing.y - 2) > 1, "out of the field's reach")
+	assert_false(far.is_lobbed, "out of reach")
+	assert_false(mine.is_lobbed, "their own stays")
+	assert_true(arena.has_bomb_at(Vector2i(2, 1)))
+
+
+func test_a_force_field_flings_a_bomb_kicked_into_it() -> void:
+	GameSettings.bomb_move_delay = 0.02
+	_build(["###########", "#.........#", "###########"], Vector2i(2, 1))
+	_bless(Player.BlessingType.FORCE_FIELD)
+	var bomb := arena.place_bomb(Vector2i(7, 1), 1)
+	arena.kick_bomb(Vector2i(7, 1), Vector2i.LEFT)
+	await wait_seconds(0.3)
+	assert_true(bomb.is_lobbed)

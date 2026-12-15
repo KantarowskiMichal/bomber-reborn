@@ -145,6 +145,8 @@ var panic := false:
 		_redraw()
 var _curse := Player.CurseType.NONE
 var _blessing := Player.BlessingType.NONE
+## Force field: how bright its flash still is (1 = just flung a bomb).
+var _force_field_flash := 0.0
 ## Seconds the blessing has left (it flickers near the end).
 var _blessing_left := 0.0
 var _ghost := false
@@ -202,6 +204,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_force_field_flash = maxf(_force_field_flash - delta * 3.0, 0.0)
 	_bob_time += delta * (0.35 if _slowed else 1.0)
 	var bob := sin(_bob_time * TAU / BOB_PERIOD) * BOB_HEIGHT
 	var offset := Vector2(0, bob)
@@ -479,6 +482,33 @@ func _draw_blessing_effects() -> void:
 			_draw_magnetic_field()
 		Player.BlessingType.BLINK:
 			_draw_afterimages()
+		Player.BlessingType.FORCE_FIELD:
+			_draw_force_field()
+
+
+## Force field: a dome over the tiles round them (as far as it reaches),
+## its rim made of hexagons drifting round; it flashes when it flings a
+## bomb (push_force_field).
+func _draw_force_field() -> void:
+	var color: Color = Powerup.INFO[Powerup.Type.BLESS_FORCE_FIELD]["color"]
+	var reach := Grid.TILE_SIZE * 1.45
+	var flash := _force_field_flash
+	draw_circle(Vector2.ZERO, reach, Color(color, 0.07 + 0.2 * flash))
+	draw_arc(Vector2.ZERO, reach, 0.0, TAU, 64, Color(color.lightened(0.3), 0.45 + 0.5 * flash), 2.0 + 2.0 * flash, true)
+	var cells := 18
+	for i in cells:
+		var angle := TAU * i / cells + _time * 0.4
+		var shimmer := 0.5 + 0.5 * sin(_time * 3.0 + i * 1.7)
+		var at := Vector2.from_angle(angle) * (reach - 6.0)
+		var hexagon := PackedVector2Array()
+		for corner in 7:
+			hexagon.append(at + Vector2.from_angle(TAU * corner / 6.0 + angle) * 5.0)
+		draw_polyline(hexagon, Color(color, 0.2 + 0.4 * shimmer + 0.4 * flash), 1.2, true)
+
+
+## The force field flung a bomb: it flashes, fading.
+func push_force_field() -> void:
+	_force_field_flash = 1.0
 
 
 ## Ghost: hovering, it casts only a small, faint shadow - and a wispy tail

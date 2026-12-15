@@ -143,6 +143,8 @@ const SOUNDS := {
 	&"curse_end": { "volume": -5.0 },
 	&"pickup_bless_chomp": { "volume": -3.0 },
 	&"pickup_bless_ghost": { "volume": -3.0 },
+	&"pickup_bless_force_field": { "volume": -3.0 },
+	&"force_field_repel": { "volume": -4.0, "pitch": 0.06, "gap": 0.05 },
 	&"pickup_bless_max_fire": { "volume": -3.0 },
 	&"pickup_bless_frenzy": { "volume": -3.0 },
 	&"pickup_bless_pierce": { "volume": -3.0 },
