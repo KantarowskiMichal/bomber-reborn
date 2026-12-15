@@ -72,6 +72,7 @@ func test_power_ups_go_with_the_player() -> void:
 func test_all_scatter_around_where_they_died() -> void:
 	GameSettings.death_drops = GameSettings.DeathDrops.SCATTER
 	GameSettings.death_drop_percent = 100
+	GameSettings.death_drop_radius = 2.5
 	_build()
 	player.kill()
 	assert_eq(arena._flying_powerups.size(), 7, "all of them, in the air")

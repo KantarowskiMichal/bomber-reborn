@@ -172,6 +172,7 @@ func _extra_large_arena() -> Arena:
 
 
 func test_on_extra_large_levels_everyone_has_the_radar_for_good() -> void:
+	GameSettings.radar_built_in_extra_large = true
 	var player := _player_in(_extra_large_arena(), Vector2i(1, 1), 1)
 	assert_true(player.has_working_radar(), "from the start")
 	assert_false(player.has_radar, "not a picked-up one")

@@ -74,6 +74,14 @@ enum BlastWarning {
 	ALWAYS,
 }
 
+## A clone (Player.clones) is lost with another body still in: the
+## power-ups it had that the others don't (see Arena._on_body_lost)...
+enum CloneLostPowers {
+	LOST,        ## ...are gone with it.
+	OTHER_COPY,  ## ...go to another body (a random one) - what that one hasn't got.
+	SCATTER,     ## ...fly off near where it died - what no other body has.
+}
+
 ## A player dies (death_drops): the power-ups they picked up...
 enum DeathDrops {
 	NONE,     ## ...disappear with them.
@@ -113,11 +121,11 @@ const DEFAULTS := {
 	# Movement & visuals
 	"movement_mode": MovementMode.FREE,
 	"player_hitbox_size": 52.0,
-	"hold_to_move": false,
+	"hold_to_move": true,
 	# Timing
-	"bomb_fuse_time": 2.0,
+	"bomb_fuse_time": 3.0,
 	"bomb_blast_warning": BlastWarning.EXTRA_LARGE,
-	"bomb_reload_time": 2.0,
+	"bomb_reload_time": 3.0,
 	"blocks_break_when_fire_ends": true,
 	"explosion_duration": 0.5,
 	"bomb_move_delay": 0.15,
@@ -126,10 +134,10 @@ const DEFAULTS := {
 	"conveyor_move_interval": 0.3,
 	"curse_speed_duration": 10.0,
 	"curse_invert_duration": 10.0,
-	"curse_bombs_duration": 10.0,
+	"curse_bombs_duration": 5.0,
 	"curse_blind_duration": 8.0,
-	"curse_emp_duration": 10.0,
-	"curse_sluggish_duration": 8.0,
+	"curse_emp_duration": 5.0,
+	"curse_sluggish_duration": 5.0,
 	"curse_slippery_duration": 8.0,
 	"curse_autorun_duration": 6.0,
 	"curse_slow_reload_duration": 10.0,
@@ -149,17 +157,17 @@ const DEFAULTS := {
 	"curse_sluggish_speed": 1.5,
 	"curse_slippery_grip": 0.6,
 	"curse_slow_reload_factor": 3.0,
-	"curse_leaky_interval": 2.0,
+	"curse_leaky_interval": 3.0,
 	"curse_blind_radius": 2.5,
-	"curse_paranoia_interval": 1.2,
+	"curse_paranoia_interval": 0.8,
 	"curses_spread": true,
-	"curse_bombs_thrown": false,
+	"curse_bombs_thrown": true,
 	"curse_bombs_interval": 0.05,
-	"curse_when_cursed": CurseWhenCursed.IGNORE,
-	"curse_when_blasted": CurseWhenBlasted.DESTROY,
-	"death_drops": DeathDrops.NONE,
-	"death_drop_percent": 50,
-	"death_drop_radius": 2.5,
+	"curse_when_cursed": CurseWhenCursed.REPLACE_KNOCK_OLD,
+	"curse_when_blasted": CurseWhenBlasted.KNOCK_AWAY,
+	"death_drops": DeathDrops.SCATTER,
+	"death_drop_percent": 100,
+	"death_drop_radius": 0.0,
 	# Pickups lying on the floor (see Powerup): how long each kind lies
 	# there before it vanishes (0 = it stays), how long fire can't burn a
 	# new one, what fire does to a plain power-up
@@ -206,11 +214,11 @@ const DEFAULTS := {
 	"blessing_lucky_weight": 8,
 	"blessing_juggernaut_weight": 8,
 	"blessing_time_stop_weight": 8,
-	"blessing_blink_weight": 7,
+	"blessing_blink_weight": 8,
 	"blessing_magnet_weight": 7,
 	"blessing_sapper_weight": 7,
 	"blessing_superbomb_weight": 7,
-	"blessing_force_field_weight": 8,
+	"blessing_force_field_weight": 7,
 	"blessing_chomp_duration": 10.0,
 	"blessing_ghost_duration": 10.0,
 	"blessing_max_fire_duration": 10.0,
@@ -218,7 +226,7 @@ const DEFAULTS := {
 	"blessing_pierce_duration": 10.0,
 	"blessing_lucky_duration": 10.0,
 	"blessing_juggernaut_duration": 10.0,
-	"blessing_time_stop_duration": 10.0,
+	"blessing_time_stop_duration": 5.0,
 	"blessing_blink_duration": 10.0,
 	"blessing_magnet_duration": 10.0,
 	"blessing_sapper_duration": 10.0,
@@ -236,8 +244,8 @@ const DEFAULTS := {
 	"blessing_chomp_can_end": true,
 	"blessing_lucky_powerups": true,
 	"blessing_lucky_curses": false,
-	"blessing_lucky_blessings": false,
-	"blessing_lucky_items": false,
+	"blessing_lucky_blessings": true,
+	"blessing_lucky_items": true,
 	# Items (see Player.ItemType): the rules, how likely each, tuning
 	"item_when_holding": ItemWhenHolding.IGNORE,
 	"item_when_blasted": CurseWhenBlasted.DESTROY,
@@ -247,21 +255,21 @@ const DEFAULTS := {
 	"item_panic_weight": 7,
 	"item_teleport_weight": 7,
 	"item_remote_bomb_weight": 7,
-	"item_mine_weight": 6,
-	"item_swap_weight": 6,
+	"item_mine_weight": 7,
+	"item_swap_weight": 7,
 	"item_shockwave_weight": 7,
-	"item_curse_grenade_weight": 6,
+	"item_curse_grenade_weight": 7,
 	"item_decoy_weight": 6,
-	"item_portal_weight": 7,
+	"item_portal_weight": 6,
 	"item_smoke_weight": 6,
-	"item_void_bomb_weight": 7,
-	"item_supply_drop_weight": 7,
+	"item_void_bomb_weight": 6,
+	"item_supply_drop_weight": 6,
 	"item_aim_time": 5.0,
 	"item_orbital_aim_speed": 7.0,
 	"item_teleport_aim_speed": 7.0,
 	"item_uses": 1,
 	"item_capacity": 1,
-	"item_drop_on_death": false,
+	"item_drop_on_death": true,
 	"item_orbital_warning": 0.35,
 	"item_orbital_stagger": 0.12,
 	"item_decoy_straightness": 70,
@@ -269,12 +277,12 @@ const DEFAULTS := {
 	"item_portals_carry_bombs": true,
 	"item_laser_time": 6.0,
 	"item_laser_warning": 0.4,
-	"item_mega_bomb_fuse": 3.0,
+	"item_mega_bomb_fuse": 0.0,
 	"item_remote_bomb_range": 0,
 	"item_void_bomb_size": 1,
 	"item_supply_drop_count": 3,
-	"item_decoy_speed": 3.3,
-	"item_laser_speed": 6.0,
+	"item_decoy_speed": 3.0,
+	"item_laser_speed": 4.0,
 	"item_laser_grip": 1.0,
 	"item_orbital_delay": 1.0,
 	"item_orbital_missiles": 6,
@@ -285,21 +293,21 @@ const DEFAULTS := {
 	"item_mine_hurts_owner": true,
 	"item_mine_shared_look": MineLook.FAINT,
 	"item_swap_time": 0.25,
-	"item_swap_grace": 1.0,
+	"item_swap_grace": 3.5,
 	"item_shockwave_radius": 3.0,
 	"item_shockwave_push": ShockwavePush.KICK,
 	"item_decoy_time": 8.0,
 	"item_portal_time": 30.0,
-	"item_smoke_radius": 2.0,
+	"item_smoke_radius": 4.0,
 	"item_smoke_time": 6.0,
 	"blessing_time_stop_slowdown": 50,
 	# Speeds, in tiles per second
-	"player_speed": 3.3,
+	"player_speed": 3.0,
 	"speed_powerup_bonus": 1.0,
-	"curse_speed": 10.0,
+	"curse_speed": 15.0,
 	"conveyor_player_push": 1.5,
 	"sticky_slowdown": 50.0,
-	"sticky_bomb_slowdown": 50.0,
+	"sticky_bomb_slowdown": 100.0,
 	"teleporter_resend_time": 3.0,
 	"player_launch_safe_landing": true,
 	# Mists (see Player): speed mist's boost and how long it lasts after
@@ -327,10 +335,10 @@ const DEFAULTS := {
 	"round_countdown": true,
 	"finish_death_animations": true,
 	# Round end
-	"draw_window": 1.0,
+	"draw_window": 0.5,
 	"draw_awards_points": false,
 	# Sudden death (see SuddenDeath): when it starts, and how likely each scenario is
-	"sudden_death_time": 120.0,
+	"sudden_death_time": 60.0,
 	"sudden_death_weight_bombs": 20,
 	"sudden_death_weight_missiles": 20,
 	"sudden_death_weight_void": 20,
@@ -341,14 +349,14 @@ const DEFAULTS := {
 	# Sudden death: the snail, tag, the deadly fog, laser beams
 	"snail_speed": 0.8,
 	"snail_acceleration": 0.04,
-	"tag_time": 18.0,
+	"tag_time": 30.0,
 	"tag_back_delay": 1.0,
 	"fog_interval": 0.25,
 	"fog_variability": 30,
 	"laser_warning_time": 2.0,
 	"laser_speed": 1.5,
-	"laser_acceleration": 0.1,
-	"laser_spawn_interval": 15.0,
+	"laser_acceleration": 0.2,
+	"laser_spawn_interval": 6.0,
 	# Sudden death: bombs and missiles from the sky
 	"sky_bomb_warning_time": 1.2,
 	"sky_bomb_interval": 2.0,
@@ -369,35 +377,43 @@ const DEFAULTS := {
 	"void_escape_time": 1.0,
 	# Arena generation: how many crates drop something, and what (the
 	# shares of power-ups, curses, blessings and items add up to 100)
-	"powerup_drop_chance": 0.3,
-	"powerup_share": 55,
-	"powerup_extra_bomb_weight": 24,
-	"powerup_fire_range_weight": 24,
-	"powerup_speed_weight": 17,
-	"powerup_kick_weight": 13,
-	"powerup_throw_weight": 12,
+	"powerup_drop_chance": 0.6,
+	"powerup_share": 60,
+	"powerup_extra_bomb_weight": 26,
+	"powerup_fire_range_weight": 23,
+	"powerup_speed_weight": 18,
+	"powerup_kick_weight": 12,
+	"powerup_throw_weight": 11,
 	"powerup_radar_weight": 6,
 	"powerup_pierce_weight": 0,
 	"powerup_superbomb_weight": 0,
 	"powerup_max_fire_weight": 0,
-	"powerup_life_weight": 0,
-	"powerup_clone_weight": 4,
-	"clone_max": 1,
-	"clone_camera": CloneCamera.FRAME_BOTH,
+	"powerup_life_weight": 2,
+	"powerup_clone_weight": 2,
+	"clone_max": 4,
+	"clone_shared_pickups": false,
+	"clone_lost_powers": CloneLostPowers.OTHER_COPY,
+	"clone_camera": CloneCamera.FOLLOW_ORIGINAL,
 	# Pickups dropped in by parachute during the round (see Airdrops)
 	"airdrop_interval": 25.0,
 	"airdrop_randomness": 10.0,
 	"airdrop_curses": false,
 	"radar_only_extra_large": true,
-	"radar_built_in_extra_large": true,
-	"curse_drop_chance": 25,
-	"blessing_drop_chance": 10,
-	"item_drop_chance": 10,
+	"radar_built_in_extra_large": false,
+	"curse_drop_chance": 10,
+	"blessing_drop_chance": 15,
+	"item_drop_chance": 15,
 	# Player starting stats (classic rules: one bomb, short fire, no abilities)
 	"starting_max_bombs": 1,
 	"starting_bomb_range": 1,
 	"starting_has_kick": false,
 	"starting_has_throw": false,
+	"starting_speed_powerups": 0,
+	"starting_has_radar": false,
+	"starting_has_pierce": false,
+	"starting_has_superbomb": false,
+	"starting_has_max_fire": false,
+	"starting_clones": 0,
 	# Lives (1: the classic one-hit rules)
 	"starting_lives": 1,
 	"max_lives": 0,
@@ -407,8 +423,8 @@ const DEFAULTS := {
 	"custom_level_path": "",
 	# The match setup's picks, remembered for next time
 	"match_levels": [],
-	"match_wins": 5,
-	"match_shuffle": false,
+	"match_wins": 10,
+	"match_shuffle": true,
 	# Play levels by their own rules where they have some (LevelData.settings)
 	"match_level_rules": true,
 	# Debug menu (F3, see DebugMenu)
@@ -811,6 +827,12 @@ var powerup_life_weight: int = DEFAULTS.powerup_life_weight
 ## camera following the player does with them (clone_camera).
 var powerup_clone_weight: int = DEFAULTS.powerup_clone_weight
 var clone_max: int = DEFAULTS.clone_max
+## A body picking something up (a power-up, curse, blessing or item): every
+## body of theirs gets it - and a new clone starts with their items.
+var clone_shared_pickups: bool = DEFAULTS.clone_shared_pickups
+## A body lost while another plays on: what becomes of the power-ups it had
+## that the others haven't (see CloneLostPowers).
+var clone_lost_powers: CloneLostPowers = DEFAULTS.clone_lost_powers
 var clone_camera: CloneCamera = DEFAULTS.clone_camera
 ## Parachute drops (see Airdrops): one comes down onto a random free tile
 ## about every airdrop_interval seconds (0 = never), give or take
@@ -837,6 +859,15 @@ var starting_max_bombs: int = DEFAULTS.starting_max_bombs
 var starting_bomb_range: int = DEFAULTS.starting_bomb_range
 var starting_has_kick: bool = DEFAULTS.starting_has_kick
 var starting_has_throw: bool = DEFAULTS.starting_has_throw
+## Speed power-ups everyone starts with (each speed_powerup_bonus faster).
+var starting_speed_powerups: int = DEFAULTS.starting_speed_powerups
+var starting_has_radar: bool = DEFAULTS.starting_has_radar
+var starting_has_pierce: bool = DEFAULTS.starting_has_pierce
+var starting_has_superbomb: bool = DEFAULTS.starting_has_superbomb
+var starting_has_max_fire: bool = DEFAULTS.starting_has_max_fire
+## Clones everyone starts the round with (no more than clone_max - see
+## Arena.clone_player), made at GO.
+var starting_clones: int = DEFAULTS.starting_clones
 ## Lives everyone starts the round with: killed with more than one, a
 ## player loses one and comes back on a safe tile (Arena.respawn_player)
 ## after lives_respawn_delay, unhurtable for lives_respawn_invulnerability

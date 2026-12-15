@@ -107,6 +107,8 @@ func test_no_extra_ones_at_0_percent() -> void:
 
 func test_lucky_crates_drop_the_kinds_allowed() -> void:
 	GameSettings.blessing_lucky_powerups = false
+	GameSettings.blessing_lucky_blessings = false
+	GameSettings.blessing_lucky_items = false
 	GameSettings.blessing_lucky_curses = true
 	for i in 50:
 		assert_true(Powerup.is_curse(Powerup.roll_lucky((i + 0.5) / 50.0)), "only curses")

@@ -7,6 +7,10 @@ extends Node2D
 ## The host walks it about, as the players move (GameSettings.movement_mode):
 ## tile to tile - or, in free movement, like a player holding keys down
 ## (see _roam); clients are told where it is.
+##
+## Above it, the owner's HUD (PlayerHud), like theirs. Its owner sees it
+## see-through (OWN_ALPHA) - unless they share the screen with others, who'd
+## then tell it apart too (see is_seen_through).
 
 ## Free movement: a sideways drift (a diagonal held for a moment) starts
 ## this often (per second, about) and lasts this long (s).
@@ -15,6 +19,8 @@ const DRIFT_TIME := Vector2(0.2, 0.8)
 ## Free movement: moving less than this share of its speed, it's stuck -
 ## it tries another way.
 const STUCK_SHARE := 0.2
+## How see-through its owner sees it (see is_seen_through).
+const OWN_ALPHA := 0.45
 
 var decoy_id := 0
 ## The tile it's on (where it would burn).
@@ -25,6 +31,7 @@ var target_position := Vector2.INF
 
 var _arena: Arena
 var _sprite: PlayerSprite
+var _look := Node2D.new()
 var _next := Vector2i(-1, -1)
 ## Who it's a fake of (its speed, with GameSettings.item_decoy_speed 0).
 var _owner: Player
@@ -48,9 +55,28 @@ func setup(id: int, arena: Arena, owner: Player, at: Vector2) -> void:
 	_owner_speed = owner.get_speed()
 	z_index = 10  # with the players
 	_sprite = PlayerSprite.new()
-	add_child(_sprite)
+	_look.name = "Look"
+	add_child(_look)  # (see-through to its owner: the sprite sets its own modulate)
+	_look.add_child(_sprite)
 	_sprite.setup(owner.outfit, GameSettings.player_hitbox_size * 0.5, owner.player_color)
 	_sprite.look(facing)
+	var hud := PlayerHud.new()
+	hud.name = "Hud"
+	hud.player = owner
+	add_child(hud)
+	if is_seen_through():
+		_look.modulate.a = OWN_ALPHA
+
+
+## Its owner plays on this machine, with nobody else on its screen: only
+## they see it (see-through), so they can tell it from themselves.
+func is_seen_through() -> bool:
+	if not is_instance_valid(_owner) or not _owner.is_local():
+		return false
+	for other in _arena.players:
+		if is_instance_valid(other) and other.root() != _owner.root() and other.is_local():
+			return false
+	return true
 
 
 func look(direction: Vector2i) -> void:

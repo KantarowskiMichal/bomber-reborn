@@ -105,3 +105,15 @@ func test_the_round_goes_on_while_a_player_comes_back() -> void:
 	await get_tree().process_frame
 	assert_true(game.game_over)
 	assert_eq(game.round_winners, [game.players[0]], "the one coming back wins")
+
+
+func test_starting_powers_are_not_dropped_on_death() -> void:
+	GameSettings.starting_speed_powerups = 2
+	GameSettings.starting_has_pierce = true
+	GameSettings.starting_has_radar = true
+	var player: Player = add_temp(preload("res://game/player/player.tscn").instantiate())
+	player.apply_starting_stats()
+	assert_almost_eq(player.speed_bonus, 2 * GameSettings.speed_powerup_bonus)
+	assert_true(player.has_pierce)
+	assert_true(player.has_radar)
+	assert_eq(player.collected_powerups(), [] as Array[Powerup.Type], "theirs from the start: not picked up")

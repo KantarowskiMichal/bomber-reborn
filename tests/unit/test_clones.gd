@@ -122,6 +122,143 @@ func test_the_force_field_spares_the_clones_bombs() -> void:
 	assert_false(bomb.is_lobbed, "the player's own")
 
 
+func test_while_one_aims_the_others_stand_still() -> void:
+	_build(["#########", "#.......#", "#.......#", "#.......#", "#########"])
+	var body := _clone()
+	player.items.take(Player.ItemType.ORBITAL)
+	player.use_interact()
+	assert_true(player.items.is_aiming())
+	var start := body.grid_pos
+	var aim := player.items.aim
+	Input.action_press(Controls.action("kb_wasd", "down"))
+	for i in 30:
+		await get_tree().process_frame
+	Input.action_release(Controls.action("kb_wasd", "down"))
+	assert_eq(body.grid_pos, start, "the clone waits")
+	assert_ne(player.items.aim, aim, "the crosshair moves")
+	Input.action_press(Controls.action("kb_wasd", "bomb"))
+	await get_tree().process_frame
+	Input.action_release(Controls.action("kb_wasd", "bomb"))
+	await get_tree().process_frame
+	assert_false(player.items.is_aiming(), "put away")
+	assert_false(arena.has_bomb_at(body.grid_pos), "the clone didn't bomb meanwhile")
+	var way := "up" if body.grid_pos.y == 3 else "down"
+	Input.action_press(Controls.action("kb_wasd", way))
+	for i in 30:
+		await get_tree().process_frame
+	Input.action_release(Controls.action("kb_wasd", way))
+	assert_ne(body.grid_pos, start, "free again")
+
+
+func test_firing_doesnt_start_the_others_items() -> void:
+	_build(["#########", "#.......#", "#.......#", "#.......#", "#########"])
+	var body := _clone()
+	player.items.take(Player.ItemType.ORBITAL)
+	player.use_interact()
+	body.items.take(Player.ItemType.ORBITAL)
+	Input.action_press(Controls.action("kb_wasd", "interact"))
+	await get_tree().process_frame
+	Input.action_release(Controls.action("kb_wasd", "interact"))
+	await get_tree().process_frame
+	assert_false(player.items.is_aiming(), "fired")
+	assert_false(body.items.is_aiming(), "the press was the aiming one's")
+
+
+func test_pickups_are_their_own_by_default() -> void:
+	GameSettings.clone_shared_pickups = false
+	_build()
+	var body := _clone()
+	arena.spawn_powerup(Vector2i(1, 1), Powerup.Type.KICK).try_collect(player)
+	arena.spawn_powerup(Vector2i(1, 3), Powerup.Type.ITEM_MINE).try_collect(player)
+	assert_true(player.has_kick)
+	assert_false(body.has_kick)
+	assert_eq(body.items.held, Player.ItemType.NONE)
+
+
+func test_clones_can_share_everything() -> void:
+	GameSettings.clone_shared_pickups = true
+	GameSettings.item_capacity = 3
+	_build()
+	player.items.take(Player.ItemType.LASER)
+	var body := _clone()
+	assert_eq(body.items.held, Player.ItemType.LASER, "starts with their items")
+	arena.spawn_powerup(Vector2i(1, 1), Powerup.Type.EXTRA_BOMB).try_collect(body)
+	assert_eq(player.max_bombs, body.max_bombs, "one picks up, both get it")
+	arena.spawn_powerup(Vector2i(1, 2), Powerup.Type.ITEM_MINE).try_collect(player)
+	assert_has(body.items.all_items(), Player.ItemType.MINE)
+	arena.spawn_powerup(Vector2i(1, 3), Powerup.Type.CURSE_INVERT).try_collect(body)
+	assert_true(player.has_active_curse(), "curses too")
+	var lives := player.lives
+	arena.spawn_powerup(Vector2i(5, 1), Powerup.Type.LIFE).try_collect(body)
+	assert_eq(player.lives, lives + 1, "a life is the player's: once")
+
+
+func _counts(types: Array[Powerup.Type]) -> Dictionary:
+	var counts := {}
+	for type in types:
+		counts[type] = counts.get(type, 0) + 1
+	return counts
+
+
+func test_what_a_lost_body_had_beyond_the_other() -> void:
+	_build()
+	var body := _clone()
+	player.max_bombs = GameSettings.starting_max_bombs + 1
+	body.max_bombs = GameSettings.starting_max_bombs + 3
+	body.has_kick = true
+	player.has_pierce = true
+	var beyond := Arena.powers_beyond(body, [player])
+	assert_eq(_counts(beyond), { Powerup.Type.EXTRA_BOMB: 2, Powerup.Type.KICK: 1 }, "B minus A")
+
+
+func test_by_default_a_lost_bodys_powers_are_gone() -> void:
+	GameSettings.clone_lost_powers = GameSettings.CloneLostPowers.LOST
+	_build()
+	var body := _clone()
+	body.has_kick = true
+	arena.kill_player(body, Vector2.ZERO)
+	await get_tree().process_frame
+	assert_false(player.has_kick)
+	assert_true(arena.powerups.is_empty())
+
+
+func test_a_lost_bodys_powers_can_go_to_another_copy() -> void:
+	GameSettings.clone_lost_powers = GameSettings.CloneLostPowers.OTHER_COPY
+	_build()
+	player.max_bombs = 2
+	var body := _clone()
+	body.max_bombs = 4
+	body.has_kick = true
+	arena.kill_player(body, Vector2.ZERO)
+	assert_eq(player.max_bombs, 4, "the two it had more")
+	assert_true(player.has_kick)
+
+
+func test_a_lost_bodys_powers_can_scatter() -> void:
+	GameSettings.clone_lost_powers = GameSettings.CloneLostPowers.SCATTER
+	GameSettings.death_drop_radius = 0.0
+	GameSettings.clone_max = 2
+	_build()
+	player.has_kick = true
+	var body := _clone()
+	var other: Player = arena.clone_player(player)
+	body.has_kick = true
+	body.has_throw = true
+	other.has_pierce = false
+	body.has_pierce = true
+	other.has_pierce = true
+	var kicks := player.has_kick
+	arena.kill_player(body, Vector2.ZERO)
+	for i in 120:
+		await get_tree().process_frame
+	var dropped: Array[Powerup.Type] = []
+	for powerup: Powerup in arena.powerups.values():
+		dropped.append(powerup.type)
+	assert_eq(dropped, [Powerup.Type.THROW] as Array[Powerup.Type], "only what no other copy has")
+	assert_eq(player.has_kick, kicks)
+	assert_false(player.has_throw, "not handed on")
+
+
 # --- In a game ------------------------------------------------------------------------
 
 func _start_xl() -> Game:
@@ -208,3 +345,13 @@ func test_the_screen_can_split() -> void:
 	body.kill()
 	game._follow(0.0)
 	assert_false(game.is_split(), "one again once the clone's gone")
+
+
+func test_players_can_start_with_clones() -> void:
+	GameSettings.starting_clones = 1
+	GameSettings.start_item = Powerup.Type.ITEM_MINE
+	var game := _start_xl()
+	game._start_round()
+	var mine := game.players[0]
+	assert_eq(mine.clones.size(), 1, "made at GO")
+	assert_eq(mine.clones[0].items.held, Player.ItemType.MINE, "with what everyone starts with")

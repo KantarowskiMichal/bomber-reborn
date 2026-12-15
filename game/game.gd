@@ -712,21 +712,25 @@ func _start_round() -> void:
 
 ## Host, at GO: every player gets what the match rules say they start the
 ## round with (GameSettings.start_curse, start_blessing, start_item) - that
-## one, or a random one by the crates' chances - and its time starts now.
+## one, or a random one by the crates' chances - and its time starts now;
+## and their clones (GameSettings.starting_clones), who get the same.
 func _give_starting_pickups() -> void:
 	for player in players:
 		if not is_instance_valid(player) or not player.is_alive:
 			continue
-		for setting: String in ["start_curse", "start_blessing", "start_item"]:
-			var type := _starting_pickup(setting)
-			if type < 0:
-				continue
-			if Powerup.is_curse(type):
-				player.apply_curse(Powerup.curse_of(type))
-			elif Powerup.is_blessing(type):
-				player.apply_blessing(Powerup.blessing_of(type))
-			elif Powerup.is_item(type):
-				player.items.take(Powerup.item_of(type))
+		for i in mini(GameSettings.starting_clones, maxi(GameSettings.clone_max, 1)):
+			_arena.clone_player(player)
+		for body in player.bodies():
+			for setting: String in ["start_curse", "start_blessing", "start_item"]:
+				var type := _starting_pickup(setting)
+				if type < 0:
+					continue
+				if Powerup.is_curse(type):
+					body.apply_curse(Powerup.curse_of(type))
+				elif Powerup.is_blessing(type):
+					body.apply_blessing(Powerup.blessing_of(type))
+				elif Powerup.is_item(type):
+					body.items.take(Powerup.item_of(type))
 
 
 ## The pickup a start_* setting gives: its Powerup.Type, a random one of

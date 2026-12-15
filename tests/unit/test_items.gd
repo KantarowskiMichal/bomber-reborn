@@ -369,6 +369,35 @@ func test_a_decoy_appears_on_you_and_wanders_until_it_pops() -> void:
 	assert_true(arena.gadgets.decoys().is_empty(), "popped")
 
 
+func test_a_decoy_carries_its_owners_hud() -> void:
+	GameSettings.show_player_hud = true
+	GameSettings.player_hud_position = GameSettings.HudPosition.ABOVE_PLAYER
+	_build()
+	_give(Player.ItemType.DECOY)
+	player.use_interact()
+	var decoy: Decoy = arena.gadgets.decoys()[0]
+	var hud: PlayerHud = decoy.get_node("Hud")
+	assert_eq(hud.player, player, "their numbers")
+	await get_tree().process_frame
+	assert_true(hud.visible)
+	GameSettings.player_hud_position = GameSettings.HudPosition.SCREEN_CORNERS
+	await get_tree().process_frame
+	assert_false(hud.visible, "only with the HUD above players")
+
+
+func test_a_decoy_is_see_through_to_its_owner_alone() -> void:
+	_build()
+	var other := _add_player(Vector2i(5, 3), 2)
+	other.peer = 2  # (on a machine of its own)
+	_give(Player.ItemType.DECOY)
+	player.use_interact()
+	var decoy: Decoy = arena.gadgets.decoys()[0]
+	assert_true(decoy.is_seen_through(), "their own screen: see-through")
+	assert_almost_eq(decoy._look.modulate.a, Decoy.OWN_ALPHA)
+	other.peer = player.peer  # (now the screen's shared)
+	assert_false(decoy.is_seen_through(), "the other player would see it too")
+
+
 func test_fire_pops_a_decoy() -> void:
 	_build()
 	_give(Player.ItemType.DECOY)

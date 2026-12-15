@@ -267,6 +267,7 @@ func register_player(player: Player) -> void:
 	if player not in players:
 		players.append(player)
 		player.died.connect(_drop_powerups_of)
+		player.body_lost.connect(_on_body_lost)
 
 
 ## Host: the clone power-up - another body of `source`'s player, on a
@@ -322,6 +323,9 @@ func _add_clone(source: Player, cell: Vector2i, id: int) -> Player:
 			"has_pierce", "has_superbomb", "has_max_fire", "facing_direction"]:
 		body.set(stat, source.get(stat))
 	body.controls_enabled = source.controls_enabled
+	if GameSettings.clone_shared_pickups:  # (sharing everything: their items too)
+		for item in source.items.all_items():
+			body.items.take(item)
 	body.bomb_placed.connect(func(at: Vector2i) -> void:
 		var bomb := place_player_bomb(body, at)
 		if bomb and not body.has_blessing(Player.BlessingType.FRENZY):
@@ -1295,6 +1299,52 @@ func _drop_powerups_of(player: Player) -> void:
 		throw_powerup(type, from, target)
 		if target == NO_EXIT:
 			return  # nowhere left to land (the rest are lost too)
+
+
+## Host: a body lost while another of theirs plays on (see Player.clones):
+## the power-ups it had beyond the others' go to one of them, fly off, or
+## are lost (GameSettings.clone_lost_powers).
+func _on_body_lost(body: Player) -> void:
+	if not authority or GameSettings.clone_lost_powers == GameSettings.CloneLostPowers.LOST:
+		return
+	var others := body.bodies().filter(func(other: Player) -> bool: return other != body and other.is_alive)
+	if others.is_empty():
+		return
+	if GameSettings.clone_lost_powers == GameSettings.CloneLostPowers.OTHER_COPY:
+		var heir: Player = others[rng.randi_range(0, others.size() - 1)]
+		var handed := powers_beyond(body, [heir])
+		for type in handed:
+			heir.gain_powerup(type)
+		if not handed.is_empty():
+			Audio.play(Powerup.pickup_sound(handed[0]))
+			Log.info(LOG_TAG, "Player %d's lost body handed %d power-ups on" % [body.root().get_player_id(), handed.size()])
+		return
+	var from := body.position
+	for type in powers_beyond(body, others):
+		var target := _pick_landing_spot_near(Grid.world_to_grid(from), NO_EXIT, GameSettings.death_drop_radius)
+		throw_powerup(type, from, target)
+		if target == NO_EXIT:
+			return  # nowhere left to land
+
+
+## The power-ups `body` has (Player.collected_powerups) that none of
+## `others` has: each kind as many times as it has more of it than the one
+## of them with the most.
+static func powers_beyond(body: Player, others: Array) -> Array[Powerup.Type]:
+	var most := {}
+	for other: Player in others:
+		var counts := {}
+		for type in other.collected_powerups():
+			counts[type] = counts.get(type, 0) + 1
+		for type: Powerup.Type in counts:
+			most[type] = maxi(most.get(type, 0), counts[type])
+	var result: Array[Powerup.Type] = []
+	for type in body.collected_powerups():
+		if most.get(type, 0) > 0:
+			most[type] -= 1
+		else:
+			result.append(type)
+	return result
 
 
 ## Host: the leaky curse - power-up `type` pops out of `player` onto a free

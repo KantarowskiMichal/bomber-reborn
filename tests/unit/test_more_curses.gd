@@ -136,6 +136,7 @@ func test_sluggish_sets_a_slow_fixed_speed() -> void:
 
 
 func test_slippery_makes_every_floor_ice() -> void:
+	GameSettings.hold_to_move = false  # (a tap: one press sends them sliding)
 	_setup(["1.....#"])
 	player.apply_curse(Player.CurseType.SLIPPERY)
 	player.grid_move(Vector2.ZERO, Vector2i.RIGHT)

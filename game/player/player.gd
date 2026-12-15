@@ -390,9 +390,15 @@ func _process(delta: float) -> void:
 	if controls_enabled:
 		# Our own controls, or (online, on the host) another machine's inputs.
 		# Aiming an item, or steering its laser, they stand still: the
-		# controls are the item's (see ItemUser).
+		# controls are the item's (see ItemUser). So do their other bodies
+		# (see clones) - on the same controls, they'd wander about meanwhile -
+		# and their buttons wait too (the aiming one's fire or put it away).
 		if items.holds_still():
-			items.steer(_read_input_vector(), delta)
+			_held_still_frame = Engine.get_process_frames()
+		var waiting := _body_holds_still()
+		if items.holds_still() or waiting:
+			if items.holds_still():
+				items.steer(_read_input_vector(), delta)
 			if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
 				free_move(Vector2.ZERO, delta)
 			else:
@@ -402,12 +408,12 @@ func _process(delta: float) -> void:
 		else:
 			grid_move(_read_input_vector(), _read_pressed_direction())
 
-		if _is_bomb_just_pressed():
+		if _is_bomb_just_pressed() and not waiting:
 			if items.is_aiming():
 				items.cancel_aim()
 			else:
 				use_bomb_action()
-		if _is_interact_just_pressed():
+		if _is_interact_just_pressed() and not waiting:
 			use_interact()
 		items.update(delta)
 
@@ -600,19 +606,19 @@ func collected_powerups() -> Array[Powerup.Type]:
 	for i in maxi(bomb_range - GameSettings.starting_bomb_range, 0):
 		result.append(Powerup.Type.FIRE_RANGE)
 	if GameSettings.speed_powerup_bonus > 0.0:
-		for i in roundi(speed_bonus / GameSettings.speed_powerup_bonus):
+		for i in maxi(roundi(speed_bonus / GameSettings.speed_powerup_bonus) - GameSettings.starting_speed_powerups, 0):
 			result.append(Powerup.Type.SPEED)
 	if has_kick and not GameSettings.starting_has_kick:
 		result.append(Powerup.Type.KICK)
 	if has_throw and not GameSettings.starting_has_throw:
 		result.append(Powerup.Type.THROW)
-	if has_radar:
+	if has_radar and not GameSettings.starting_has_radar:
 		result.append(Powerup.Type.RADAR)
-	if has_pierce:
+	if has_pierce and not GameSettings.starting_has_pierce:
 		result.append(Powerup.Type.PIERCE)
-	if has_superbomb:
+	if has_superbomb and not GameSettings.starting_has_superbomb:
 		result.append(Powerup.Type.SUPERBOMB)
-	if has_max_fire:
+	if has_max_fire and not GameSettings.starting_has_max_fire:
 		result.append(Powerup.Type.MAX_FIRE)
 	return result
 
@@ -622,10 +628,11 @@ func apply_starting_stats() -> void:
 	bomb_range = GameSettings.starting_bomb_range
 	has_kick = GameSettings.starting_has_kick
 	has_throw = GameSettings.starting_has_throw
-	has_radar = false
-	has_pierce = false
-	has_superbomb = false
-	has_max_fire = false
+	speed_bonus = GameSettings.starting_speed_powerups * GameSettings.speed_powerup_bonus
+	has_radar = GameSettings.starting_has_radar
+	has_pierce = GameSettings.starting_has_pierce
+	has_superbomb = GameSettings.starting_has_superbomb
+	has_max_fire = GameSettings.starting_has_max_fire
 	lives = maxi(GameSettings.starting_lives, 1)
 
 
@@ -734,6 +741,23 @@ func _lose_life(by_falling: bool) -> void:
 		get_tree().create_timer(GameSettings.lives_respawn_delay, false).timeout.connect(func() -> void:
 			if is_instance_valid(arena):
 				arena.respawn_player(self))
+
+
+## The frame this body last stood still for its item (see _body_holds_still).
+var _held_still_frame := -1
+
+
+## Another body of theirs is aiming an item or steering its laser (or was,
+## at the start of this frame - before it fired): this one waits.
+func _body_holds_still() -> bool:
+	if clones.is_empty() and not is_clone():
+		return false
+	var frame := Engine.get_process_frames()
+	for body in bodies():
+		if body != self and body.is_alive and body.items \
+				and (body.items.holds_still() or body._held_still_frame == frame):
+			return true
+	return false
 
 
 ## The original body (itself, if it's no clone - see clones).
@@ -1267,6 +1291,31 @@ func get_bomb_range() -> int:
 
 ## Leaky curse: a power-up popped out of them - they don't have it any more
 ## (see collected_powerups).
+## Takes power-up `type` (a plain one - see collected_powerups), as if
+## picked up - with no caps (see Powerup.apply_effect): handed down, not
+## found.
+func gain_powerup(type: Powerup.Type) -> void:
+	match type:
+		Powerup.Type.EXTRA_BOMB:
+			max_bombs += 1
+		Powerup.Type.FIRE_RANGE:
+			bomb_range += 1
+		Powerup.Type.SPEED:
+			speed_bonus += GameSettings.speed_powerup_bonus
+		Powerup.Type.KICK:
+			has_kick = true
+		Powerup.Type.THROW:
+			has_throw = true
+		Powerup.Type.RADAR:
+			has_radar = true
+		Powerup.Type.PIERCE:
+			has_pierce = true
+		Powerup.Type.SUPERBOMB:
+			has_superbomb = true
+		Powerup.Type.MAX_FIRE:
+			has_max_fire = true
+
+
 func lose_powerup(type: Powerup.Type) -> void:
 	match type:
 		Powerup.Type.EXTRA_BOMB:

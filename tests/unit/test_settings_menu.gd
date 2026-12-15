@@ -409,9 +409,9 @@ func test_typing_a_linked_value_leaves_the_rest() -> void:
 	var screen := _open_pickups()
 	_type(screen, "curse_drop_chance", "30")
 	assert_eq(GameSettings.curse_drop_chance, 30)
-	assert_eq(GameSettings.powerup_share, 55, "not recalculated")
+	assert_eq(GameSettings.powerup_share, 60, "not recalculated")
 	assert_eq(screen.unbalanced_groups(), ["kinds"] as Array[String])
-	assert_true((screen._linked_totals["kinds"] as Label).text.contains("105%"), (screen._linked_totals["kinds"] as Label).text)
+	assert_true((screen._linked_totals["kinds"] as Label).text.contains("120%"), (screen._linked_totals["kinds"] as Label).text)
 
 
 func test_going_back_unbalanced_asks_and_can_put_them_back() -> void:
@@ -420,11 +420,11 @@ func test_going_back_unbalanced_asks_and_can_put_them_back() -> void:
 	screen._on_back_pressed()
 	var dialog: ConfirmationDialog = screen.get_node_or_null("UnbalancedDialog")
 	assert_not_null(dialog, "asks")
-	assert_true(dialog.dialog_text.contains("105%"), dialog.dialog_text)
+	assert_true(dialog.dialog_text.contains("120%"), dialog.dialog_text)
 	dialog.confirmed.emit()  # "Fix them": stays
 	assert_eq(GameSettings.curse_drop_chance, 30, "still there to fix")
 	screen.put_back(screen.unbalanced_groups())
-	assert_eq(GameSettings.curse_drop_chance, 25, "as it was")
+	assert_eq(GameSettings.curse_drop_chance, 10, "as it was")
 	assert_true(screen.unbalanced_groups().is_empty())
 
 
@@ -441,7 +441,7 @@ func test_typed_values_are_kept_in_range_and_bad_ones_ignored() -> void:
 
 func test_the_crate_chance_is_shown_and_typed_as_a_percentage() -> void:
 	var screen := _open_pickups()
-	assert_eq((screen._numbers["powerup_drop_chance"][2] as LineEdit).text, "30")
+	assert_eq((screen._numbers["powerup_drop_chance"][2] as LineEdit).text, "60")
 	_type(screen, "powerup_drop_chance", "45%")
 	assert_almost_eq(GameSettings.powerup_drop_chance, 0.45, 0.0001)
 	assert_eq(SettingsCatalog.describe("powerup_drop_chance", 0.45), "Crates that drop something (%): 45.0%")
@@ -477,7 +477,7 @@ func test_old_weights_are_scaled_to_100_when_loaded() -> void:
 	for entry: Dictionary in Powerup.blessing_weights():
 		total += int(entry["weight"])
 	assert_eq(total, 100, "12 blessings, equal")
-	assert_eq(GameSettings.powerup_share, 50, "what the others left")
+	assert_eq(GameSettings.powerup_share, 40, "what the others left")
 	assert_eq(GameSettings.to_percentages([1, 1, 1]), [34, 33, 33] as Array[int])
 	assert_eq(GameSettings.to_percentages([0, 0], 10), [5, 5] as Array[int])
 

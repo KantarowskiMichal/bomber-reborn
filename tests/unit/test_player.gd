@@ -594,11 +594,12 @@ func _end_cooldown() -> void:
 	player._move_timer = 0.0
 
 
-func test_tap_to_move_is_default() -> void:
-	assert_false(GameSettings.hold_to_move)
+func test_hold_to_move_is_default() -> void:
+	assert_true(GameSettings.hold_to_move)
 
 
 func test_tap_moves_one_step_per_press() -> void:
+	GameSettings.hold_to_move = false
 	_setup(["1....."])
 	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
 	assert_eq(player.grid_pos, Vector2i(1, 0))
@@ -610,6 +611,7 @@ func test_tap_moves_one_step_per_press() -> void:
 
 
 func test_tap_during_cooldown_is_not_lost() -> void:
+	GameSettings.hold_to_move = false
 	_setup(["1....."])
 	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
 	player.grid_move(Vector2.ZERO, Vector2i.RIGHT)  # pressed again too early

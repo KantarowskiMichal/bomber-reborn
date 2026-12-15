@@ -582,6 +582,11 @@ func try_collect(player: Player) -> bool:
 		return false
 	_is_collected = true
 	apply_effect(player)
+	if type != Type.CLONE and type != Type.LIFE:  # (once for the player, whoever takes them)
+		for body in _sharers(player):
+			if is_item(type) and body.items.is_full():
+				continue
+			apply_effect(body)
 	Audio.play(pickup_sound(type))
 	Log.info(LOG_TAG, "%s collected by Player %d" % [get_type_name(), player.get_player_id()])
 	collected.emit()
@@ -596,17 +601,19 @@ func collect_curse(player: Player, stack: bool) -> void:
 	if _is_collected or _is_destroyed or _is_flying:
 		return
 	_is_collected = true
-	if is_item(type):
-		player.items.take(_ITEMS[type])
-	elif is_blessing(type):
-		if stack:
-			player.add_blessing(_BLESSINGS[type])
+	for body in [player] + _sharers(player):
+		if is_item(type):
+			if body == player or not body.items.is_full():
+				body.items.take(_ITEMS[type])
+		elif is_blessing(type):
+			if stack:
+				body.add_blessing(_BLESSINGS[type])
+			else:
+				body.apply_blessing(_BLESSINGS[type])
+		elif stack:
+			body.add_curse(_CURSES[type])
 		else:
-			player.apply_blessing(_BLESSINGS[type])
-	elif stack:
-		player.add_curse(_CURSES[type])
-	else:
-		player.apply_curse(_CURSES[type])
+			body.apply_curse(_CURSES[type])
 	Audio.play(pickup_sound(type))
 	Log.info(LOG_TAG, "%s collected by Player %d" % [get_type_name(), player.get_player_id()])
 	collected.emit()
@@ -687,6 +694,17 @@ func fly_to(cell: Vector2i) -> void:
 ## What it does for `player` - a plain power-up no more than the match
 ## rules' most (GameSettings.max_bombs_cap, bomb_range_cap,
 ## speed_powerups_cap): beyond that, it's picked up for nothing.
+## The player's other bodies, still in, that get what they pick up too
+## (GameSettings.clone_shared_pickups - see Player.clones).
+static func _sharers(player: Player) -> Array[Player]:
+	var result: Array[Player] = []
+	if GameSettings.clone_shared_pickups:
+		for body in player.bodies():
+			if body != player and body.is_alive:
+				result.append(body)
+	return result
+
+
 func apply_effect(player: Player) -> void:
 	match type:
 		Type.EXTRA_BOMB:
