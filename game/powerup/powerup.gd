@@ -87,6 +87,8 @@ enum Type {
 	BLESS_FORCE_FIELD,
 	# More items - last, so saved levels keep their numbers.
 	ITEM_SUPPLY_DROP,
+	# More plain power-ups - last, so saved levels keep their numbers.
+	CLONE,        ## A second body, on the same controls (see Arena.clone_player)
 }
 
 const LOG_TAG := "Powerup"
@@ -129,6 +131,7 @@ const INFO := {
 	Type.SUPERBOMB: { "color": Color(0.85, 0.3, 1.0), "icon": preload("res://game/powerup/icons/bless_superbomb.svg"), "name": "Superbomb" },
 	Type.MAX_FIRE: { "color": Color(1.0, 0.35, 0.15), "icon": preload("res://game/powerup/icons/bless_max_fire.svg"), "name": "Max Fire" },
 	Type.LIFE: { "color": Color(1.0, 0.3, 0.45), "icon": preload("res://game/powerup/icons/life.svg"), "name": "Extra Life" },
+	Type.CLONE: { "color": Color(0.55, 0.5, 1.0), "icon": preload("res://game/powerup/icons/clone.svg"), "name": "Clone" },
 	Type.CURSE_SPEED: { "color": Color(0.8, 0.0, 0.0), "icon": preload("res://game/powerup/icons/curse_speed.svg"), "name": "Curse: Speed" },
 	Type.CURSE_INVERT: { "color": Color(0.5, 0.0, 0.5), "icon": preload("res://game/powerup/icons/curse_invert.svg"), "name": "Curse: Invert" },
 	Type.CURSE_BOMBS: { "color": Color(0.4, 0.4, 0.4), "icon": preload("res://game/powerup/icons/curse_bombs.svg"), "name": "Curse: Bombs" },
@@ -350,7 +353,7 @@ static var on_extra_large_level := false
 
 ## The plain power-ups (as the settings and the editor list them).
 const POWERS: Array[Type] = [Type.EXTRA_BOMB, Type.FIRE_RANGE, Type.SPEED, Type.KICK, Type.THROW, Type.RADAR,
-	Type.PIERCE, Type.SUPERBOMB, Type.MAX_FIRE, Type.LIFE]
+	Type.PIERCE, Type.SUPERBOMB, Type.MAX_FIRE, Type.LIFE, Type.CLONE]
 
 
 ## The plain power-ups with their chances (GameSettings.powerup_<name>_weight)
@@ -709,8 +712,12 @@ func apply_effect(player: Player) -> void:
 		Type.MAX_FIRE:
 			player.has_max_fire = true
 		Type.LIFE:
-			if GameSettings.max_lives <= 0 or player.lives < GameSettings.max_lives:
-				player.lives += 1
+			var root := player.root()
+			if GameSettings.max_lives <= 0 or root.lives < GameSettings.max_lives:
+				root.lives += 1
+		Type.CLONE:
+			if player.arena:
+				player.arena.clone_player(player)
 		_:
 			if is_curse(type):
 				player.apply_curse(_CURSES[type])

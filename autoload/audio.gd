@@ -129,6 +129,8 @@ const SOUNDS := {
 	&"pickup_superbomb": { "volume": -3.0 },
 	&"pickup_max_fire": { "volume": -3.0 },
 	&"pickup_life": { "volume": -3.0 },
+	&"pickup_clone": { "volume": -3.0 },
+	&"clone_pop": { "volume": -4.0, "pitch": 0.06, "gap": 0.05 },
 	&"player_respawn": { "volume": -4.0, "gap": 0.1 },
 	&"launch_pad": { "volume": -3.0, "pitch": 0.05, "gap": 0.05 },
 	&"player_flung": { "volume": -6.0, "pitch": 0.08, "gap": 0.05 },

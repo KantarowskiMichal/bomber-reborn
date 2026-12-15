@@ -100,6 +100,8 @@ signal happened(kind: String, data: Dictionary)
 ## The ground shakes (a juggernaut's stomp): the Game shakes the screen by
 ## up to `strength` px. Every machine, for itself.
 signal shake_requested(strength: float)
+## A player got a clone (see clone_player) - on clients too.
+signal clone_added(body: Player)
 
 ## Random numbers for what happens in the round (power-up drops). Seeded by
 ## the Game, so a round can be repeated exactly from its seed - online, the
@@ -265,6 +267,73 @@ func register_player(player: Player) -> void:
 	if player not in players:
 		players.append(player)
 		player.died.connect(_drop_powerups_of)
+
+
+## Host: the clone power-up - another body of `source`'s player, on a
+## random free tile next to them, on the same controls: as they are now
+## (power-ups, look), but with no items, curses or blessings of its own.
+## No more than GameSettings.clone_max at once; with no room next to them,
+## none. Returns it (or null).
+func clone_player(source: Player) -> Player:
+	var original := source.root()
+	if original.clones_in_round().size() >= maxi(GameSettings.clone_max, 1):
+		return null
+	var cells: Array[Vector2i] = []
+	for offset: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT,
+			Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+		var cell := source.grid_pos + offset
+		if _is_free_floor(cell) and not _has_player_at(cell) and get_teleporter_id(cell) < 0 \
+				and not is_launcher(cell) and not is_player_launcher(cell) and not is_in_bomb_reach(cell):
+			cells.append(cell)
+	if cells.is_empty():
+		Log.info(LOG_TAG, "No room next to Player %d for a clone" % source.get_player_id())
+		return null
+	var cell := cells[rng.randi_range(0, cells.size() - 1)]
+	var id := original.player_id * 100 + original.clones.size() + 1
+	var body := _add_clone(source, cell, id)
+	report("clone", { "source": source.get_player_id(), "cell": cell, "id": id })
+	return body
+
+
+func _add_clone(source: Player, cell: Vector2i, id: int) -> Player:
+	var original := source.root()
+	var body: Player = load("res://game/player/player.tscn").instantiate()
+	body.player_id = id
+	body.clone_of = original
+	body.device = original.device
+	body.peer = original.peer
+	body.session = original.session
+	body.replicated = original.replicated
+	body.custom_name = original.custom_name
+	body.name = "%sClone%d" % [original.name, original.clones.size() + 1]
+	body.arena = self
+	original.clones.append(body)
+	source.get_parent().add_child(body)
+	body.spawn_at(cell)
+	body.set_model(original.model)
+	body.set_color(original.player_color)
+	body.set_outfit(original.outfit)
+	tree_exiting.connect(func() -> void:  # (gone with the arena it plays in)
+		if is_instance_valid(body) and not body.is_queued_for_deletion():
+			body.process_mode = Node.PROCESS_MODE_DISABLED
+			body.queue_free())
+	body.apply_starting_stats()
+	for stat: String in ["max_bombs", "bomb_range", "has_kick", "has_throw", "has_radar", "speed_bonus",
+			"has_pierce", "has_superbomb", "has_max_fire", "facing_direction"]:
+		body.set(stat, source.get(stat))
+	body.controls_enabled = source.controls_enabled
+	body.bomb_placed.connect(func(at: Vector2i) -> void:
+		var bomb := place_player_bomb(body, at)
+		if bomb and not body.has_blessing(Player.BlessingType.FRENZY):
+			body.increment_bomb_count())
+	register_player(body)
+	var flash := TeleportFlash.new()
+	flash.setup(Vector2.ZERO, original.player_color.lightened(0.3), true)
+	body.add_child(flash)
+	Audio.play(&"clone_pop")
+	Log.info(LOG_TAG, "Player %d cloned at %s" % [original.get_player_id(), cell])
+	clone_added.emit(body)
+	return body
 
 
 ## Size of the arena in pixels.
@@ -1429,7 +1498,7 @@ func _defuse_for_sappers() -> void:
 			continue
 		var free := GameSettings.movement_mode == GameSettings.MovementMode.FREE
 		for bomb in ground_bombs():
-			if bomb.owner_id == sapper.get_player_id() or bomb.is_defused():
+			if sapper.is_own_id(bomb.owner_id) or bomb.is_defused():
 				continue
 			if sapper.overlaps_rect(bomb.get_hitbox_rect()) if free else bomb.grid_pos == sapper.grid_pos:
 				defuse_bomb(bomb)
@@ -2233,7 +2302,7 @@ func _repel_bombs() -> void:
 		return
 	for player in fields:
 		for bomb in ground_bombs():
-			if bomb.owner_id == player.get_player_id() or bomb.is_flying or bomb.has_exploded():
+			if player.is_own_id(bomb.owner_id) or bomb.is_flying or bomb.has_exploded():
 				continue
 			var offset := bomb.grid_pos - player.grid_pos
 			if absi(offset.x) > 1 or absi(offset.y) > 1:
@@ -2644,6 +2713,10 @@ func apply_event(kind: String, data: Dictionary) -> void:
 				player.show_force_field_push()
 		"airdrop":
 			airdrops.apply_event(data)
+		"clone":
+			var source := get_player_by_id(data["source"])
+			if source and not get_player_by_id(data["id"]):
+				_add_clone(source, data["cell"], data["id"])
 		"player_launch":
 			var player := get_player_by_id(data["player"])
 			if player:

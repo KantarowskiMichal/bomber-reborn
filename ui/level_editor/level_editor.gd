@@ -51,7 +51,7 @@ const SHORTCUTS := [
 ## Power-up types by kind, for the Tiles page's sections.
 const POWERUPS: Array[int] = [Powerup.Type.EXTRA_BOMB, Powerup.Type.FIRE_RANGE, Powerup.Type.SPEED,
 	Powerup.Type.KICK, Powerup.Type.THROW, Powerup.Type.RADAR, Powerup.Type.PIERCE, Powerup.Type.SUPERBOMB,
-	Powerup.Type.MAX_FIRE, Powerup.Type.LIFE]
+	Powerup.Type.MAX_FIRE, Powerup.Type.LIFE, Powerup.Type.CLONE]
 const CURSES: Array[int] = [Powerup.Type.CURSE_SPEED, Powerup.Type.CURSE_INVERT, Powerup.Type.CURSE_BOMBS,
 	Powerup.Type.CURSE_BLIND, Powerup.Type.CURSE_EMP, Powerup.Type.CURSE_SLUGGISH, Powerup.Type.CURSE_SLIPPERY,
 	Powerup.Type.CURSE_AUTORUN, Powerup.Type.CURSE_SLOW_RELOAD, Powerup.Type.CURSE_LEAKY, Powerup.Type.CURSE_PARANOIA]

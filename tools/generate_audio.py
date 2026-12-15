@@ -764,6 +764,20 @@ def supply_flare():
     return normalize(mix((fizz, 0, 0.6), (lowpass(beeps, 5000), 0.3, 0.5)), 0.8)
 
 
+def pickup_clone():
+    # The same little tune twice, the second an echo a step higher.
+    tune = blip_seq(["C5", "E5", "G5"], 0.05, wave_type="square", decay=0.05)
+    echo = blip_seq(["D5", "F#5", "A5"], 0.05, wave_type="square", decay=0.05)
+    return normalize(mix((lowpass(tune, 5000), 0, 0.6), (lowpass(echo, 5000), 0.17, 0.45), (_sparkle(213), 0.3)), 0.8)
+
+
+def clone_pop():
+    # A wobbly "bloop" splitting in two.
+    a = env(osc(sweep(400, 900, 0.18), 0.2, "sine"), attack=0.002, decay=0.1)
+    b = env(osc(sweep(420, 1100, 0.18), 0.2, "sine"), attack=0.002, decay=0.1)
+    return normalize(mix((a, 0, 0.6), (b, 0.06, 0.5)), 0.8)
+
+
 # --- Curses: all share a low, dissonant drone, then show what they do --------
 
 def _curse_drone(dur, seed):
@@ -1414,6 +1428,8 @@ SFX = {
     "airdrop_land": airdrop_land,
     "pickup_item_supply_drop": pickup_item_supply_drop,
     "supply_flare": supply_flare,
+    "pickup_clone": pickup_clone,
+    "clone_pop": clone_pop,
     "pickup_curse_speed": pickup_curse_speed,
     "pickup_curse_invert": pickup_curse_invert,
     "pickup_curse_bombs": pickup_curse_bombs,

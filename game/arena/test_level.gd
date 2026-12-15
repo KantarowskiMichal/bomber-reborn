@@ -83,6 +83,7 @@ const ALL_POWERUPS: Array[Powerup.Type] = [
 	Powerup.Type.SUPERBOMB,
 	Powerup.Type.MAX_FIRE,
 	Powerup.Type.LIFE,
+	Powerup.Type.CLONE,
 ]
 
 const ALL_CURSES: Array[Powerup.Type] = [
@@ -154,17 +155,18 @@ static func spawn_powerups(arena: Arena) -> void:
 
 ## One of each of `types`, every other tile, centered, on each row in `rows`
 ## - one that would be on a player's start tile, or a tile taken (a
-## launcher), goes a tile further in.
+## launcher), goes a tile further in (or, taken too, beside it).
 static func _spawn_row(arena: Arena, types: Array[Powerup.Type], rows: Array) -> void:
 	var first := (WIDTH - types.size() * 2) / 2 + 1
 	var starts := arena.get_spawn_cells(8)
 	for y: int in rows:
 		for i in types.size():
 			var pos := Vector2i(first + i * 2, y)
-			if pos in starts or arena.get_cell_type(pos) != Arena.CellType.EMPTY:
-				pos.y += 1 if y < HEIGHT / 2 else -1
-			if arena.get_cell_type(pos) == Arena.CellType.EMPTY and pos not in starts:
-				arena.spawn_powerup(pos, types[i])
+			var inward := Vector2i(0, 1 if y < HEIGHT / 2 else -1)
+			for spot: Vector2i in [pos, pos + inward, pos + Vector2i.RIGHT, pos + Vector2i.LEFT]:
+				if arena.get_cell_type(spot) == Arena.CellType.EMPTY and spot not in starts:
+					arena.spawn_powerup(spot, types[i])
+					break
 
 
 # =============================================================================

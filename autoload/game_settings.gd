@@ -95,6 +95,14 @@ enum ShockwavePush {
 	LOB,    ## Shot high, over everything, onto the farthest free tile away within bomb_throw_distance.
 }
 
+## Extra large levels, a player with clones (see Game._follow): what the
+## camera following them does.
+enum CloneCamera {
+	FRAME_BOTH,       ## Keeps every body on the screen, zooming out (so far, then favours the original).
+	FOLLOW_ORIGINAL,  ## Stays on the original (an arrow at the edge points to each clone off it).
+	SPLIT_SCREEN,     ## The screen splits: the original on the left, a clone on the right.
+}
+
 enum HudPosition {
 	ABOVE_PLAYER,    ## Follows each player around the arena.
 	SCREEN_CORNERS,  ## A fixed panel per player beside the arena.
@@ -363,16 +371,19 @@ const DEFAULTS := {
 	# shares of power-ups, curses, blessings and items add up to 100)
 	"powerup_drop_chance": 0.3,
 	"powerup_share": 55,
-	"powerup_extra_bomb_weight": 25,
-	"powerup_fire_range_weight": 25,
-	"powerup_speed_weight": 18,
+	"powerup_extra_bomb_weight": 24,
+	"powerup_fire_range_weight": 24,
+	"powerup_speed_weight": 17,
 	"powerup_kick_weight": 13,
-	"powerup_throw_weight": 13,
+	"powerup_throw_weight": 12,
 	"powerup_radar_weight": 6,
 	"powerup_pierce_weight": 0,
 	"powerup_superbomb_weight": 0,
 	"powerup_max_fire_weight": 0,
 	"powerup_life_weight": 0,
+	"powerup_clone_weight": 4,
+	"clone_max": 1,
+	"clone_camera": CloneCamera.FRAME_BOTH,
 	# Pickups dropped in by parachute during the round (see Airdrops)
 	"airdrop_interval": 25.0,
 	"airdrop_randomness": 10.0,
@@ -795,6 +806,12 @@ var powerup_superbomb_weight: int = DEFAULTS.powerup_superbomb_weight
 var powerup_max_fire_weight: int = DEFAULTS.powerup_max_fire_weight
 ## Extra life (see starting_lives): none by default.
 var powerup_life_weight: int = DEFAULTS.powerup_life_weight
+## Clone: a second body on the player's controls (see Arena.clone_player) -
+## at most clone_max of them at once - and on extra large levels, what the
+## camera following the player does with them (clone_camera).
+var powerup_clone_weight: int = DEFAULTS.powerup_clone_weight
+var clone_max: int = DEFAULTS.clone_max
+var clone_camera: CloneCamera = DEFAULTS.clone_camera
 ## Parachute drops (see Airdrops): one comes down onto a random free tile
 ## about every airdrop_interval seconds (0 = never), give or take
 ## airdrop_randomness - with what crates drop (power-ups, blessings, items;

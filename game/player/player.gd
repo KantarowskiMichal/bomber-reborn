@@ -28,6 +28,8 @@ signal died(player: Player)
 ## (respawn_at) - `died` is only for the last one.
 signal life_lost(player: Player)
 signal respawned(player: Player)
+## Killed with another body still in play (see clones): just this one's gone.
+signal body_lost(player: Player)
 
 ## Types of curses (negative power-ups):
 enum CurseType {
@@ -182,6 +184,12 @@ var is_respawning := false
 ## Flung by a launch pad (launch_to): up in the air till they land - out of
 ## reach of everything, and no controls. They still count as in the round.
 var is_airborne := false
+## Clones (Powerup.Type.CLONE - see Arena.clone_player): another body of
+## the same player, on the same controls, with its own power-ups and items.
+## The original keeps the list (clones); each clone knows the original
+## (clone_of). The player's out only once every body is.
+var clone_of: Player = null
+var clones: Array[Player] = []
 ## Launch pads: seconds on the way onto the pad (squashing), and in the air
 ## (plus a little per pixel), and how high (plus a little per pixel).
 const LAUNCH_WIND_UP := 0.2
@@ -667,6 +675,9 @@ func get_move_cooldown_left() -> float:
 ## Out of the round without dying - no animation or sound (their controller
 ## or machine is gone, and the others chose to continue without them).
 func leave_round() -> void:
+	for body in clones:
+		if is_instance_valid(body):
+			body.leave_round()
 	if not is_in_round():
 		return
 	has_left = true
@@ -680,11 +691,15 @@ func leave_round() -> void:
 
 
 ## Out of the round. by_falling: fell into a hole (a different sound).
-## With a life to spare: out for a moment (see _lose_life) instead.
+## With a life to spare: out for a moment (see _lose_life) instead. With
+## another body still in play (see clones), just this body's gone.
 func kill(by_falling := false) -> void:
 	if not is_alive:
 		return
-	if lives > 1:
+	if bodies().any(func(body: Player) -> bool: return body != self and body.is_in_round()):
+		_lose_body(by_falling)
+		return
+	if root().lives > 1:
 		_lose_life(by_falling)
 		return
 	if items:
@@ -701,7 +716,7 @@ func kill(by_falling := false) -> void:
 ## and blessings are over. The host brings them back after
 ## GameSettings.lives_respawn_delay (Arena.respawn_player).
 func _lose_life(by_falling: bool) -> void:
-	lives -= 1
+	root().lives -= 1
 	is_alive = false
 	is_respawning = true
 	visible = false
@@ -713,12 +728,56 @@ func _lose_life(by_falling: bool) -> void:
 	speed_boost_time = 0.0
 	velocity = Vector2.ZERO
 	Audio.play(&"player_fall" if by_falling else &"player_death")
-	Log.info(_tag(), "Lost a life - %d left" % lives)
+	Log.info(_tag(), "Lost a life - %d left" % root().lives)
 	life_lost.emit(self)
 	if arena and arena.authority:
 		get_tree().create_timer(GameSettings.lives_respawn_delay, false).timeout.connect(func() -> void:
 			if is_instance_valid(arena):
 				arena.respawn_player(self))
+
+
+## The original body (itself, if it's no clone - see clones).
+func root() -> Player:
+	return clone_of if is_instance_valid(clone_of) else self
+
+
+func is_clone() -> bool:
+	return is_instance_valid(clone_of)
+
+
+## Every body of this player: the original, then the clones.
+func bodies() -> Array[Player]:
+	var original := root()
+	var result: Array[Player] = [original]
+	for body in original.clones:
+		if is_instance_valid(body):
+			result.append(body)
+	return result
+
+
+## Clones still in play (not dead).
+func clones_in_round() -> Array[Player]:
+	return root().clones.filter(func(body: Player) -> bool:
+		return is_instance_valid(body) and body.is_in_round())
+
+
+## The player is still in the round: some body of theirs is.
+func team_in_round() -> bool:
+	return bodies().any(func(body: Player) -> bool: return body.is_in_round())
+
+
+## The body that stands for them (HUD, camera): the original while it's in,
+## else the first clone that is.
+func active_body() -> Player:
+	for body in bodies():
+		if body.is_in_round():
+			return body
+	return root()
+
+
+## `id` is one of this player's bodies' (their bombs are their own).
+func is_own_id(id: int) -> bool:
+	return bodies().any(func(body: Player) -> bool: return body.player_id == id)
 
 
 ## Still in the round: alive - or for now out of sight, coming back from a
@@ -802,6 +861,19 @@ func _land_launch(target: Vector2i) -> void:
 func show_force_field_push() -> void:
 	if _sprite:
 		_sprite.push_force_field()
+
+
+## Killed with another body still in play (see clones): this one's gone -
+## nothing it had drops, and the player plays on with the others.
+func _lose_body(by_falling: bool) -> void:
+	if items:
+		items.on_death()
+		items.dropped.clear()
+	is_alive = false
+	visible = false
+	Audio.play(&"player_fall" if by_falling else &"player_death")
+	Log.info(_tag(), "Lost a body - playing on with the others")
+	body_lost.emit(self)
 
 
 ## Back after losing a life (see _lose_life), on `cell`, safe from harm
@@ -1220,7 +1292,7 @@ func lose_powerup(type: Powerup.Type) -> void:
 ## Sapper: defuses every bomb on `cell` that isn't ours.
 func _defuse_bombs_at(cell: Vector2i) -> void:
 	for bomb in arena.bombs_at(cell):
-		if bomb.owner_id != player_id:
+		if not is_own_id(bomb.owner_id):
 			arena.defuse_bomb(bomb)
 
 
@@ -1813,7 +1885,7 @@ func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 	var result := new_pos
 	var sapper := has_blessing(BlessingType.SAPPER)
 	for bomb: Bomb in arena.ground_bombs():
-		if bomb in _passable_bombs or (sapper and bomb.owner_id != player_id) or eats_bombs():
+		if bomb in _passable_bombs or (sapper and not is_own_id(bomb.owner_id)) or eats_bombs():
 			continue  # (a sapper walks over others' bombs, a chomper eats them - see Arena)
 		if bomb in _overlapping_bombs:
 			var toward := to_cardinal(bomb.position - position)

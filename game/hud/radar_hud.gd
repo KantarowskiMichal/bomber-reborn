@@ -2,7 +2,8 @@ class_name RadarHud
 extends CanvasLayer
 ## The radar power-up (Player.has_radar): while a player on this machine has
 ## it working, an arrow at the edge of the screen points to each player still
-## in who's off it, in their color - nearer ones bigger. (Players on the
+## in who's off it, in their color - nearer ones bigger. Radar or not, a
+## player's own clones (Player.clones) off the screen get arrows too. (Players on the
 ## screen need no arrow - so it only shows anything on extra large levels,
 ## where the camera follows - see Game.follows_players.)
 
@@ -45,14 +46,19 @@ func is_on() -> bool:
 ## player still in whose position is off the screen.
 func arrows() -> Array:
 	var result := []
-	if not is_on():
-		return result
+	var radar := is_on()
 	var view := _canvas.get_viewport_rect().size
 	var top: float = top_of_room.call()
 	var room := Rect2(Vector2(0.0, top), Vector2(view.x, view.y - top))
 	var to_screen := _canvas.get_viewport().get_canvas_transform()
 	for player in players:
 		if not is_instance_valid(player) or not player.is_alive:
+			continue
+		# Without the radar: only a local player's own bodies, when they've clones.
+		var own_body := player.is_local() and player.root().clones.size() > 0
+		if own_body and GameSettings.clone_camera == GameSettings.CloneCamera.SPLIT_SCREEN:
+			continue  # (on their own half already)
+		if not radar and not own_body:
 			continue
 		var at := to_screen * player.position
 		if room.has_point(at):

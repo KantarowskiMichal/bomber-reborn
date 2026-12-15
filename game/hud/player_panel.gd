@@ -27,8 +27,10 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if not is_instance_valid(player):
 		return
-	var alive := player.is_alive
-	modulate.a = 1.0 if player.is_in_round() else 0.45
+	# Their stats: the original's - or, once it's out, a clone's still in.
+	var body := player.active_body()
+	var alive := body.is_alive
+	modulate.a = 1.0 if player.team_in_round() else 0.45
 	HudDrawing.panel(self, Rect2(Vector2.ZERO, size), player.player_color, 10.0)
 
 	# Player shape.
@@ -43,17 +45,17 @@ func _draw() -> void:
 
 	# Name.
 	var font := get_theme_default_font()
-	var name_text := player.get_display_name() if player.is_in_round() else "%s  -  out" % player.get_display_name()
+	var name_text := player.get_display_name() if player.team_in_round() else "%s  -  out" % player.get_display_name()
 	draw_string(font, Vector2(56, 26), name_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 100, 16,
 		player.player_color.lightened(0.35))
 
 	# Lives, under the shape.
-	if alive or player.is_respawning:
+	if player.team_in_round():
 		HudDrawing.lives(self, Vector2(22, size.y - 9), 6.0, player.lives, font)
 
 	# Bombs.
-	var count := maxi(player.get_max_bombs(), player.current_bombs)
-	HudDrawing.bombs(self, Vector2(56 + BOMB_RADIUS, 47), count, player.get_bomb_reload_progress(),
+	var count := maxi(body.get_max_bombs(), body.current_bombs)
+	HudDrawing.bombs(self, Vector2(56 + BOMB_RADIUS, 47), count, body.get_bomb_reload_progress(),
 		player.player_color.lightened(0.2), BOMB_RADIUS, BOMB_SPACING)
 
 	# Curses, then blessings, with seconds left - from the right, the newest
@@ -61,20 +63,20 @@ func _draw() -> void:
 	# blessing_when_blessed).
 	if alive:
 		var slot := 0
-		var newest_first: Array = player.curses.keys()
+		var newest_first: Array = body.curses.keys()
 		newest_first.reverse()
 		for curse_type: Player.CurseType in newest_first:
-			var time_left := player.get_curse_time_left(curse_type)
+			var time_left := body.get_curse_time_left(curse_type)
 			var center := _badge_center(slot)
 			HudDrawing.curse_badge(self, center, CURSE_RADIUS, curse_type,
 				minf(time_left / maxf(Player.curse_duration(curse_type), 0.001), 1.0))
 			draw_string(font, center + Vector2(-20, CURSE_RADIUS + 13), "%.0fs" % ceilf(time_left),
 				HORIZONTAL_ALIGNMENT_CENTER, 40, 12, HudDrawing.CURSE_COLOR)
 			slot += 1
-		newest_first = player.blessings.keys()
+		newest_first = body.blessings.keys()
 		newest_first.reverse()
 		for blessing_type: Player.BlessingType in newest_first:
-			var time_left := player.get_blessing_time_left(blessing_type)
+			var time_left := body.get_blessing_time_left(blessing_type)
 			var center := _badge_center(slot)
 			HudDrawing.blessing_badge(self, center, CURSE_RADIUS, blessing_type,
 				minf(time_left / maxf(Player.blessing_duration(blessing_type), 0.001), 1.0))
@@ -83,13 +85,13 @@ func _draw() -> void:
 			slot += 1
 
 	# The item they hold, by the bombs.
-	if alive and player.items.held != Player.ItemType.NONE:
-		var count_width := HudDrawing.bombs_width(maxi(player.get_max_bombs(), player.current_bombs), BOMB_RADIUS, BOMB_SPACING)
-		HudDrawing.item_badges(self, Vector2(56 + count_width + 8.0 + ITEM_RADIUS, 47), ITEM_RADIUS, player.items)
+	if alive and body.items.held != Player.ItemType.NONE:
+		var count_width := HudDrawing.bombs_width(maxi(body.get_max_bombs(), body.current_bombs), BOMB_RADIUS, BOMB_SPACING)
+		HudDrawing.item_badges(self, Vector2(56 + count_width + 8.0 + ITEM_RADIUS, 47), ITEM_RADIUS, body.items)
 
 	# Step cooldown along the bottom edge.
 	if alive and GameSettings.movement_mode == GameSettings.MovementMode.SNAP:
-		var left := player.get_move_cooldown_left()
+		var left := body.get_move_cooldown_left()
 		if left > 0.0:
 			HudDrawing.bar(self, Rect2(10, size.y - 7, size.x - 20, 2.5), left, Color(1, 1, 1, 0.85))
 

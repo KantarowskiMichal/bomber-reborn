@@ -121,6 +121,7 @@ func _ready() -> void:
 		GameSettings.apply_level_rules(_level.settings if _plays_by_level_rules() else {})
 	_arena.build(_level)
 	_arena.shake_requested.connect(_shake_screen)
+	_arena.clone_added.connect(_on_clone_added)
 	if test_mode:
 		if large_test:
 			TestLevel.spawn_large_powerups(_arena)
@@ -137,7 +138,7 @@ func _ready() -> void:
 
 	var radar := RadarHud.new()
 	radar.name = "RadarHud"
-	radar.players = players
+	radar.players = players.duplicate()  # (and the clones, as they come - see _on_clone_added)
 	radar.top_of_room = _hud_top
 	add_child(radar)
 
@@ -351,7 +352,7 @@ func round_data_for_rejoin() -> Dictionary:
 				"color": child.get_color(), "fuse": child.fuse_left() })
 	data["state"] = {
 		"started": round_started,
-		"out": players.filter(func(p: Player) -> bool: return not p.is_in_round()).map(func(p: Player) -> int: return p.get_player_id()),
+		"out": players.filter(func(p: Player) -> bool: return not p.team_in_round()).map(func(p: Player) -> int: return p.get_player_id()),
 		"powerups": _arena.powerups.keys().map(func(cell: Vector2i) -> Array: return [cell, _arena.powerups[cell].type]),
 		"bombs": bombs,
 		"sudden_death": [_sudden_death.time_left, _sudden_death.scenario] if _sudden_death else [],
@@ -517,30 +518,87 @@ var _following_what := ""
 
 
 ## Following: puts the camera on the followed player - or on what they're
-## aiming (see _follow_point) - see camera_center.
+## aiming (see _follow_point) - see camera_center. A player with clones is
+## shown as GameSettings.clone_camera says: every body on the screen (zoomed
+## out as far as MIN_FRAME_ZOOM - further apart, it stays on the original),
+## the original alone, or split screen (SplitView: a clone on the right).
 func _follow(delta: float) -> void:
-	var target := _follow_target()
+	var team := _follow_target()
+	var in_play: Array[Player] = []
+	if team:
+		in_play.assign(team.bodies().filter(func(body: Player) -> bool: return body.is_in_round()))
+	var target: Player = in_play[0] if not in_play.is_empty() else team
 	if target != _followed:
 		_gliding = _followed != null  # (the first one: straight there)
 		_glide_rate = GLIDE_RATE
 		_followed = target
+	var mode := GameSettings.clone_camera if in_play.size() > 1 else -1
+	_show_split(mode == GameSettings.CloneCamera.SPLIT_SCREEN)
 	if _followed == null:
 		return
 	var point := _follow_point(_followed)
+	var view_size := get_viewport_rect().size
+	var top := _hud_top()
+	var zoom := 1.0
+	if mode == GameSettings.CloneCamera.FRAME_BOTH:
+		var frame := Rect2(point[1], Vector2.ZERO)
+		for body in in_play:
+			frame = frame.expand(body.position)
+		frame = frame.grow(FRAME_MARGIN)
+		var room := Vector2(view_size.x, view_size.y - top)
+		var fit := minf(room.x / frame.size.x, room.y / frame.size.y)
+		zoom = clampf(fit, MIN_FRAME_ZOOM, 1.0)
+		if fit >= MIN_FRAME_ZOOM:
+			point = ["frame", frame.get_center()]
+	elif mode == GameSettings.CloneCamera.SPLIT_SCREEN:
+		view_size.x *= 0.5
 	if point[0] != _following_what:
 		if _following_what != "" and not _gliding:
 			_gliding = true
 			_glide_rate = FAST_GLIDE_RATE
 		_following_what = point[0]
-	var view_size := get_viewport_rect().size
-	var center := camera_center(point[1], _arena.get_pixel_size(), view_size,
-		_camera.zoom.x, _hud_top())
+	var new_zoom := zoom if delta <= 0.0 or absf(_camera.zoom.x - zoom) < 0.002 \
+		else lerpf(_camera.zoom.x, zoom, 1.0 - exp(-ZOOM_RATE * delta))
+	if not is_equal_approx(new_zoom, _camera.zoom.x):  # (setting it moves the view at once)
+		_camera.zoom = Vector2.ONE * new_zoom
+	var center := camera_center(point[1], _arena.get_pixel_size(), view_size, _camera.zoom.x, top)
+	if mode == GameSettings.CloneCamera.SPLIT_SCREEN:
+		center.x += view_size.x * 0.5 / _camera.zoom.x  # (the left half's middle, not the screen's)
+		_split.camera.position = camera_center(in_play[1].position, _arena.get_pixel_size(), view_size,
+			_camera.zoom.x, top)
+		_split.camera.zoom = _camera.zoom
 	if _gliding:
 		var glided := _camera.position.lerp(center, 1.0 - exp(-_glide_rate * delta))
 		_gliding = glided.distance_to(center) > 2.0
 		if _gliding:
 			center = glided
 	_camera.position = center
+
+
+## Clones on screen together (GameSettings.CloneCamera.FRAME_BOTH): room
+## kept round them (px), the furthest out the camera zooms, and how quickly
+## the zoom follows (1/s).
+const FRAME_MARGIN := 160.0
+const MIN_FRAME_ZOOM := 0.55
+const ZOOM_RATE := 4.0
+## Split screen (GameSettings.CloneCamera.SPLIT_SCREEN) while it shows.
+var _split: SplitView = null
+
+
+func _show_split(on: bool) -> void:
+	if on and _split == null:
+		_split = SplitView.new()
+		_split.name = "SplitView"
+		add_child(_split)
+	elif not on and _split != null:
+		_split.queue_free()
+		_split = null
+		_camera.make_current()
+
+
+## Split screen is showing (see _follow).
+func is_split() -> bool:
+	return _split != null
 
 
 ## What the camera follows of `player`: [what, where (arena px)] - the
@@ -555,16 +613,17 @@ func _follow_point(player: Player) -> Array:
 	return ["player", player.position]
 
 
-## This machine's player while they're in; then the one followed already,
-## while they're in; then the first player still in (null: nobody).
+## This machine's player while they're in (any body of theirs - see
+## Player.clones); then the one followed already, while they're in; then
+## the first player still in (null: nobody). The player, not the body.
 func _follow_target() -> Player:
 	for player in players:
-		if is_instance_valid(player) and player.is_local() and player.is_in_round():
+		if is_instance_valid(player) and player.is_local() and player.team_in_round():
 			return player
-	if is_instance_valid(_followed) and _followed.is_in_round():
-		return _followed
+	if is_instance_valid(_followed) and _followed.root().team_in_round():
+		return _followed.root()
 	for player in players:
-		if is_instance_valid(player) and player.is_alive:
+		if is_instance_valid(player) and player.team_in_round():
 			return player
 	return null
 
@@ -948,10 +1007,19 @@ func _on_player_bomb_placed(grid_pos: Vector2i, player: Player) -> void:
 		player.increment_bomb_count()
 
 
+## A clone (see Arena.clone_player): it counts for its player (the round's
+## over for them once every body is out), and the radar points to it.
+func _on_clone_added(body: Player) -> void:
+	body.died.connect(_on_player_died)
+	var radar := get_node_or_null("RadarHud") as RadarHud
+	if radar:
+		radar.players.append(body)
+
+
 func _on_player_died(dead_player: Player) -> void:
 	if game_over or is_client():  # the host decides how the round ends
 		return
-	_death_times[dead_player] = _elapsed
+	_death_times[dead_player.root()] = _elapsed
 	var alive := _alive_players()
 	if alive.size() > 1:
 		return
@@ -1018,7 +1086,7 @@ func _finish_death_animations() -> void:
 func _alive_players() -> Array[Player]:
 	var alive: Array[Player] = []
 	for player in players:
-		if player.is_in_round():
+		if player.team_in_round():
 			alive.append(player)
 	return alive
 
