@@ -225,7 +225,7 @@ func _on_delete_pressed() -> void:
 	var dialog := ConfirmationDialog.new()
 	dialog.name = "DeleteDialog"
 	dialog.title = "Delete Character"
-	dialog.dialog_text = "Delete %s?" % Characters.find(_selected).get("name", "")
+	dialog.dialog_text = tr("Delete %s?") % Characters.find(_selected).get("name", "")
 	dialog.ok_button_text = "Delete"
 	dialog.cancel_button_text = "Keep"
 	dialog.confirmed.connect(func() -> void:

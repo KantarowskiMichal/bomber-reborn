@@ -222,7 +222,7 @@ static func _machine_name(peer: int) -> String:
 	if peer == NetSession.HOST_PEER:
 		return "On the host's machine"
 	var index := Net.machines().find(peer)
-	return "On friend %d's machine" % maxi(index, 1)
+	return TranslationServer.translate("On friend %d's machine") % maxi(index, 1)
 
 
 ## The player as they'll look: color and outfit.
@@ -333,22 +333,22 @@ func _update_devices_label() -> void:
 	var names: Array[String] = []
 	for index in joypads:
 		names.append(Controls.device_name(Controls.joypad_device(index)))
-	_devices_label.text = "%d controller%s connected:  %s" % [
-		joypads.size(), "" if joypads.size() == 1 else "s", ",  ".join(names)]
+	_devices_label.text = tr_n("%d controller connected:  %s", "%d controllers connected:  %s", joypads.size()) % [
+		joypads.size(), ",  ".join(names)]
 
 
 ## Online: "Hosting on port 25565 - 2 machines - ..." or "Joined ... - ..."
 func _party_status() -> String:
 	var machines := Net.machines().size()
-	var count := "%d machine%s" % [machines, "" if machines == 1 else "s"]
+	var count := tr_n("%d machine", "%d machines", machines) % machines
 	var ready := Net.machines().filter(Net.is_ready).size()
-	var progress := "the host is creating the match" if Net.locked \
-		else "everyone is ready" if ready == machines else "%d / %d ready" % [ready, machines]
+	var progress := tr("the host is creating the match") if Net.locked \
+		else tr("everyone is ready") if ready == machines else tr("%d / %d ready") % [ready, machines]
 	match Net.state:
 		NetSession.State.HOSTING:
-			return "Online lobby  -  hosting on port %d (UDP)  -  %s  -  %s" % [Net.hosted_port, count, progress]
+			return tr("Online lobby  -  hosting on port %d (UDP)  -  %s  -  %s") % [Net.hosted_port, count, progress]
 		NetSession.State.JOINED:
-			return "Online lobby  -  joined %s  -  %s  -  %s" % [Net.joined_address, count, progress]
+			return tr("Online lobby  -  joined %s  -  %s  -  %s") % [Net.joined_address, count, progress]
 	return ""
 
 
@@ -374,28 +374,29 @@ func _update_footer() -> void:
 		_continue_button.text = "Create Match..."
 	else:
 		var waiting := Net.machines().filter(func(peer: int) -> bool: return not Net.is_ready(peer)).size()
-		_continue_button.text = "Waiting for %d not ready" % waiting
+		_continue_button.text = tr("Waiting for %d not ready") % waiting
 	_match_settings_button.disabled = not Net.is_host()
 	_match_settings_button.tooltip_text = "" if Net.is_host() else "Only the host sets the match rules."
 	var full := Lobby.player_count() >= Lobby.MAX_PLAYERS
 	_add_button.disabled = full or Net.locked
-	_add_button.text = "Lobby full  (%d players)" % Lobby.MAX_PLAYERS if full \
-		else "+  Add Player  (%d / %d)" % [Lobby.player_count(), Lobby.MAX_PLAYERS]
+	_add_button.text = tr("Lobby full  (%d players)") % Lobby.MAX_PLAYERS if full \
+		else tr("+  Add Player  (%d / %d)") % [Lobby.player_count(), Lobby.MAX_PLAYERS]
 
 	var missing := Lobby.players_without_device()
 	var unassigned := Lobby.unassigned_players()
 	if Lobby.player_count() < Lobby.MIN_PLAYERS:
-		_problem_label.text = "At least %d players are needed to play." % Lobby.MIN_PLAYERS
+		_problem_label.text = tr("At least %d players are needed to play.") % Lobby.MIN_PLAYERS
 	elif not unassigned.is_empty():
-		_problem_label.text = "%s selected - pick one, or remove the player." % _missing_choices(unassigned[0])
+		_problem_label.text = tr("%s selected - pick one, or remove the player.") % _missing_choices(unassigned[0])
 	elif not missing.is_empty():
-		_problem_label.text = "Player %d's controller is not connected - plug it in or pick another device." % (missing[0] + 1)
+		_problem_label.text = tr("Player %d's controller is not connected - plug it in or pick another device.") % (missing[0] + 1)
 	elif not Lobby.keyboard_clashes().is_empty():
 		# (not stopping anyone - just so they know)
 		var clash: Array = Lobby.keyboard_clashes()[0]
 		var keys: Array = clash[2]
-		_problem_label.text = "Heads up: %s and %s share %s %s - change one in Settings > Controls." % [
-			Lobby.display_name(clash[0]), Lobby.display_name(clash[1]), "the key" if keys.size() == 1 else "keys",
+		_problem_label.text = tr_n("Heads up: %s and %s share the key %s - change one in Settings > Controls.",
+			"Heads up: %s and %s share keys %s - change one in Settings > Controls.", keys.size()) % [
+			Lobby.display_name(clash[0]), Lobby.display_name(clash[1]),
 			", ".join(keys.slice(0, 4)) + (" ..." if keys.size() > 4 else "")]
 	else:
 		_problem_label.text = ""
@@ -414,12 +415,11 @@ static func _own_players_set_up() -> bool:
 ## "Player 3 has no color", "... no controls", or "... no color or controls".
 func _missing_choices(index: int) -> String:
 	var slot: Dictionary = Lobby.players[index]
-	var missing: Array[String] = []
-	if slot["model"] == Lobby.NO_MODEL:
-		missing.append("color")
-	if slot["device"] == Lobby.NO_DEVICE:
-		missing.append("controls")
-	return "Player %d has no %s" % [index + 1, " or ".join(missing)]
+	var no_color: bool = slot["model"] == Lobby.NO_MODEL
+	var no_controls: bool = slot["device"] == Lobby.NO_DEVICE
+	if no_color and no_controls:
+		return tr("Player %d has no color or controls") % (index + 1)
+	return (tr("Player %d has no color") if no_color else tr("Player %d has no controls")) % (index + 1)
 
 
 func _on_add_pressed() -> void:
@@ -443,14 +443,14 @@ func _on_back_pressed() -> void:
 		return
 	var names: Array[String] = []
 	for index in unassigned:
-		names.append("Player %d" % (index + 1))
+		names.append(tr("Player %d") % (index + 1))
 	var dialog := ConfirmationDialog.new()
 	dialog.name = "LeaveDialog"
 	dialog.title = "Leave Players"
-	dialog.dialog_text = "%s %s no color or controls selected and will be removed." % [
-		", ".join(names), "has" if names.size() == 1 else "have"]
+	dialog.dialog_text = tr_n("%s has no color or controls selected and will be removed.",
+		"%s have no color or controls selected and will be removed.", names.size()) % ", ".join(names)
 	if Lobby.player_count() - unassigned.size() < Lobby.MIN_PLAYERS:
-		dialog.dialog_text += "\nThat leaves fewer than %d players." % Lobby.MIN_PLAYERS
+		dialog.dialog_text += "\n" + tr("That leaves fewer than %d players.") % Lobby.MIN_PLAYERS
 	dialog.ok_button_text = "Remove & Leave"
 	dialog.cancel_button_text = "Stay"
 	dialog.confirmed.connect(func() -> void:

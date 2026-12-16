@@ -310,11 +310,11 @@ func _create_sudden_death() -> void:
 ## offline), and once a round: returns why it can't, or "" if it started.
 func debug_start_sudden_death(scenario: SuddenDeath.Scenario) -> String:
 	if is_client():
-		return "Only the host can start it."
+		return tr("Only the host can start it.")
 	if game_over:
-		return "The round is over."
+		return tr("The round is over.")
 	if _sudden_death and _sudden_death.scenario >= 0:
-		return "Sudden death has already started this round."
+		return tr("Sudden death has already started this round.")
 	if not _sudden_death:
 		_create_sudden_death()
 	_sudden_death.start_clock()
@@ -392,7 +392,7 @@ func _apply_rejoin_state(state: Dictionary) -> void:
 func _on_session_state_changed() -> void:
 	if session.state == NetSession.State.RECONNECTING:
 		_disconnect_overlay.set_button_text("Leave Lobby")
-		_disconnect_overlay.open("Lost connection to the host - reconnecting...")
+		_disconnect_overlay.open(tr("Lost connection to the host - reconnecting..."))
 
 
 ## Client: the match as the host has it (for the score bar and results).
@@ -952,9 +952,9 @@ func _check_devices() -> void:
 			names.append(player.get_display_name())
 	var message := ""
 	if names.size() == 1:
-		message = "%s's controller is disconnected - plug it back in to carry on." % names[0]
+		message = tr("%s's controller is disconnected - plug it back in to carry on.") % names[0]
 	elif names.size() > 1:
-		message = "The controllers of %s are disconnected - plug them back in to carry on." % ", ".join(names)
+		message = tr("The controllers of %s are disconnected - plug them back in to carry on.") % ", ".join(names)
 	wait_for_players("controllers", unplugged, message)
 
 

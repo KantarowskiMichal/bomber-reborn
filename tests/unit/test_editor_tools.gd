@@ -517,3 +517,23 @@ func test_level_rules_is_a_screen_over_the_editor() -> void:
 	cancel.pressed = true
 	screen._input(cancel)
 	assert_false(screen.visible, "closed")
+
+
+func test_the_shortcuts_open_beside_the_canvas_not_in_a_popup() -> void:
+	await _open()
+	var panel: Control = editor.find_child("ShortcutsPanel", true, false)
+	assert_false(panel.visible, "hidden at first")
+	editor.get_node("%HelpButton").button_pressed = true
+	assert_true(panel.visible, "? opens it")
+	assert_eq(panel.get_parent(), editor.get_node("%CanvasCard").get_parent(), "beside the canvas")
+	assert_true(_key(KEY_F4), "F4 is a shortcut")
+	assert_false(panel.visible, "F4 hides it")
+	assert_false(editor.get_node("%HelpButton").button_pressed, "the ? button follows")
+	_key(KEY_F4)
+	assert_true(panel.visible, "F4 shows it again")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var screen := editor.get_viewport_rect()
+	assert_true(screen.encloses(panel.get_global_rect()), "it stays on the screen")
+	for window in editor.find_children("*", "Window", true, false):
+		assert_false((window as Window).visible, "no popup")

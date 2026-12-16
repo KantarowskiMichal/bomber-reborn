@@ -198,7 +198,7 @@ func display_name(index: int) -> String:
 	if custom != "":
 		return custom
 	var model: int = players[index]["model"]
-	return PlayerModels.get_model_name(model) if model != NO_MODEL else "Player %d" % (index + 1)
+	return PlayerModels.get_model_name(model) if model != NO_MODEL else TranslationServer.translate("Player %d") % (index + 1)
 
 
 static func clean_name(player_name: String) -> String:

@@ -24,7 +24,7 @@ func refresh(players: Array[Player]) -> void:
 		]
 		label.add_theme_color_override("font_color", player.player_color.lightened(0.15))
 
-	_level_label.text = "%s   ·   level %d of %d" % [
+	_level_label.text = tr("%s   ·   level %d of %d") % [
 		LevelLibrary.display_name(MatchState.current_level_path()),
 		MatchState.current_index + 1,
 		MatchState.levels.size(),

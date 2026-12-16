@@ -1,5 +1,5 @@
 extends TestCase
-## The hidden debug menu (F3) and what it shows.
+## The hidden debug menu (~) and what it shows.
 
 const ArenaScene := preload("res://game/arena/arena.tscn")
 
@@ -9,18 +9,18 @@ func after_each() -> void:
 		DebugMenu.toggle()
 
 
-func _f3() -> InputEventKey:
+func _console_key() -> InputEventKey:
 	var key := InputEventKey.new()
-	key.keycode = KEY_F3
+	key.physical_keycode = KEY_QUOTELEFT
 	key.pressed = true
 	return key
 
 
-func test_f3_opens_and_closes_it() -> void:
+func test_the_console_key_opens_and_closes_it() -> void:
 	assert_false(DebugMenu.is_open(), "hidden")
-	DebugMenu._input(_f3())
+	DebugMenu._input(_console_key())
 	assert_true(DebugMenu.is_open())
-	DebugMenu._input(_f3())
+	DebugMenu._input(_console_key())
 	assert_false(DebugMenu.is_open())
 
 
@@ -89,3 +89,14 @@ func test_the_picked_sudden_death_starts_now() -> void:
 	assert_eq(sudden.scenario, SuddenDeath.Scenario.LASER)
 	assert_eq(sudden._lasers.size(), 1, "the beam is on its way")
 	assert_ne(game.debug_start_sudden_death(SuddenDeath.Scenario.SNAIL), "", "once a round")
+
+
+func test_the_console_key_types_in_a_text_box_instead() -> void:
+	var box: LineEdit = add_temp(LineEdit.new())
+	box.grab_focus()
+	DebugMenu._input(_console_key())
+	assert_false(DebugMenu.is_open(), "typing, not opening")
+	box.release_focus()
+	DebugMenu._input(_console_key())
+	assert_true(DebugMenu.is_open(), "opens once nothing is being typed")
+	DebugMenu.toggle()

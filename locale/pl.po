@@ -1,0 +1,3245 @@
+msgid ""
+msgstr ""
+"Language: pl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "   (not connected)"
+msgstr "   (niepodłączony)"
+
+msgid "  ★ own rules"
+msgstr "  ★ własne zasady"
+
+msgid "  ☆ own rules (off)"
+msgstr "  ☆ własne zasady (wył.)"
+
+msgid " - off: all played by the Match Settings"
+msgstr " - wyłączone: wszystkie według ustawień meczu"
+
+msgid "#%s floor"
+msgstr "podłoga #%s"
+
+msgid "%d / %d ready"
+msgstr "gotowi: %d / %d"
+
+msgid "%d × %d  (bigger than this screen)"
+msgstr "%d × %d  (większa niż ten ekran)"
+
+msgid "%s   ·   level %d of %d"
+msgstr "%s   ·   poziom %d z %d"
+
+msgid "%s  -  out"
+msgstr "%s  -  odpada"
+
+msgid "%s & %s"
+msgstr "%s i %s"
+
+msgid "%s can't go there."
+msgstr "Nie można tu przypisać: %s."
+
+msgid "%s copy"
+msgstr "%s - kopia"
+
+msgid "%s is back as it came."
+msgstr "%s - przywrócono ustawienia fabryczne."
+
+msgid "%s lost connection - waiting for them to reconnect."
+msgstr "%s - utracono połączenie, czekamy na ponowne połączenie."
+
+msgid "%s selected - pick one, or remove the player."
+msgstr "%s - wybierz albo usuń gracza."
+
+msgid "%s share the match!"
+msgstr "%s dzielą się zwycięstwem w meczu!"
+
+msgid "%s was %s's - %s has %s now."
+msgstr "%s należało do akcji %s - %s ma teraz: %s."
+
+msgid "%s wins the match!"
+msgstr "%s wygrywa mecz!"
+
+msgid "%s wins the round!"
+msgstr "%s wygrywa rundę!"
+
+msgid "%s wins!"
+msgstr "%s wygrywa!"
+
+msgid "%s's controller is disconnected - plug it back in to carry on."
+msgstr "Kontroler gracza %s jest odłączony - podłącz go ponownie, aby kontynuować."
+
+msgid "%s, %s, repeating until then."
+msgstr "%s, %s, z powtórkami do skutku."
+
+msgid "(during a round)"
+msgstr "(w trakcie rundy)"
+
+msgid "*.json ; Level files"
+msgstr "*.json ; Pliki poziomów"
+
+msgid "+  Add Player"
+msgstr "+  Dodaj gracza"
+
+msgid "+  Add Player  (%d / %d)"
+msgstr "+  Dodaj gracza  (%d / %d)"
+
+msgid "+  New Character"
+msgstr "+  Nowa postać"
+
+msgid "+  New Level"
+msgstr "+  Nowy poziom"
+
+msgid "+1 point each"
+msgstr "+1 punkt dla każdego"
+
+msgid "...and a curse or blessing they touch"
+msgstr "...a klątwa lub błogosławieństwo, których dotkną"
+
+msgid "3-2-1-GO countdown before each round"
+msgstr "Odliczanie 3-2-1-START przed każdą rundą"
+
+msgid "<new>"
+msgstr "<nowa>"
+
+msgid "A / Enter: change    B / Esc: done    LB RB / Q E: switch tabs"
+msgstr "A / Enter: zmień    B / Esc: gotowe    LB RB / Q E: zmiana zakładki"
+
+msgid "A / Enter: change    B / Esc: save & back    LB RB / Q E: switch tabs"
+msgstr "A / Enter: zmień    B / Esc: zapisz i wróć    LB RB / Q E: zmiana zakładki"
+
+msgid "A / Enter: select    B / Esc: back    LB RB / Q E: switch tabs"
+msgstr "A / Enter: wybierz    B / Esc: wstecz    LB RB / Q E: zmiana zakładki"
+
+msgid "A blessing flickers before it ends for (s)"
+msgstr "Błogosławieństwo miga przed końcem przez (s)"
+
+msgid "A faint outline"
+msgstr "Słaby zarys"
+
+msgid "A fake bomb every (s)"
+msgstr "Fałszywa bomba co (s)"
+
+msgid "A kicked bomb slides at most (tiles, 0 = until stopped)"
+msgstr "Kopnięta bomba sunie najwyżej (pola, 0 = aż się zatrzyma)"
+
+msgid "A pair lasts (s, 0 = the whole round)"
+msgstr "Para trwa (s, 0 = całą rundę)"
+
+msgid "A pickup comes down by parachute every (s, 0 = never)"
+msgstr "Znajdźka spada na spadochronie co (s, 0 = nigdy)"
+
+msgid "A power-up pops out every (s)"
+msgstr "Wzmocnienie wypada co (s)"
+
+msgid "A random one"
+msgstr "Losowy"
+
+msgid "A snail comes for you"
+msgstr "Nadchodzi ślimak"
+
+msgid "A tile fills with poison every (s)"
+msgstr "Pole wypełnia się trucizną co (s)"
+
+msgid "Above each player"
+msgstr "Nad każdym graczem"
+
+msgid "Aiming speed: the beam's top speed (tiles/s)"
+msgstr "Szybkość celowania: największa prędkość promienia (pola/s)"
+
+msgid "Aiming speed: the crosshair (tiles/s)"
+msgstr "Szybkość celowania: celownik (pola/s)"
+
+msgid "Aiming: goes off by itself after (s)"
+msgstr "Celowanie: odpala samo po (s)"
+
+msgid "All levels"
+msgstr "Wszystkie poziomy"
+
+msgid "Alleyways"
+msgstr "Zaułki"
+
+msgid "Already blessed, touching another blessing"
+msgstr "Gdy błogosławiony dotknie innego błogosławieństwa"
+
+msgid "Already cursed, touching another curse"
+msgstr "Gdy przeklęty dotknie innej klątwy"
+
+msgid "Already holding one, touching another"
+msgstr "Gdy trzymasz jeden i dotkniesz innego"
+
+msgid "Angry"
+msgstr "Złość"
+
+msgid "Animate bomb fuses (faster as they burn down)"
+msgstr "Animowane lonty bomb (szybciej, gdy się dopalają)"
+
+msgid "Another beam every (s, 0 = just one)"
+msgstr "Kolejny promień co (s, 0 = tylko jeden)"
+
+msgid "Archipelago"
+msgstr "Archipelag"
+
+msgid "Are lost"
+msgstr "Przepadają"
+
+msgid "Area that falls away"
+msgstr "Obszar, który się zapada"
+
+msgid "Arrow down"
+msgstr "Strzałka w dół"
+
+msgid "Arrow left"
+msgstr "Strzałka w lewo"
+
+msgid "Arrow right"
+msgstr "Strzałka w prawo"
+
+msgid "Arrow up"
+msgstr "Strzałka w górę"
+
+msgid "Arrows"
+msgstr "Strzałki"
+
+msgid "Artillery Duel"
+msgstr "Pojedynek artylerii"
+
+msgid "Aspect ratio"
+msgstr "Proporcje obrazu"
+
+msgid "Assembly Line"
+msgstr "Linia montażowa"
+
+msgid "Asteroid Field"
+msgstr "Pole asteroid"
+
+msgid "At least %d players are needed to play."
+msgstr "Do gry potrzeba co najmniej %d graczy."
+
+msgid "At the start of each round"
+msgstr "Na początku każdej rundy"
+
+msgid "Audio"
+msgstr "Dźwięk"
+
+msgid "Autorun"
+msgstr "Samobieg"
+
+msgid "Autorun: can't stop, only turn"
+msgstr "Samobieg: nie można się zatrzymać, tylko skręcać"
+
+msgid "Axis %d %s"
+msgstr "Oś %d %s"
+
+msgid "BOMBER REBORN"
+msgstr "BOMBER REBORN"
+
+msgid "Back"
+msgstr "Wstecz"
+
+msgid "Back after losing one (s)"
+msgstr "Powrót po utracie życia (s)"
+
+msgid "Back to Lobby"
+msgstr "Powrót do lobby"
+
+msgid "Back to Main Menu"
+msgstr "Powrót do menu głównego"
+
+msgid "Back to Menu"
+msgstr "Powrót do menu"
+
+msgid "Back to Players"
+msgstr "Powrót do graczy"
+
+msgid "Balloon"
+msgstr "Balon"
+
+msgid "Bayou"
+msgstr "Rozlewisko"
+
+msgid "Beanie"
+msgstr "Czapka"
+
+msgid "Belt %s"
+msgstr "Taśma %s"
+
+msgid "Blast off into the sky"
+msgstr "Wystrzelenie w niebo"
+
+msgid "Blessed players can't be cursed"
+msgstr "Błogosławieni gracze nie mogą zostać przeklęci"
+
+msgid "Blessing on the floor hit by an explosion"
+msgstr "Błogosławieństwo na podłodze trafione wybuchem"
+
+msgid "Blessing: Blink"
+msgstr "Błogosławieństwo: Mignięcie"
+
+msgid "Blessing: Chomper"
+msgstr "Błogosławieństwo: Pożeracz"
+
+msgid "Blessing: Force Field"
+msgstr "Błogosławieństwo: Pole siłowe"
+
+msgid "Blessing: Frenzy"
+msgstr "Błogosławieństwo: Szał"
+
+msgid "Blessing: Ghost"
+msgstr "Błogosławieństwo: Duch"
+
+msgid "Blessing: Juggernaut"
+msgstr "Błogosławieństwo: Taran"
+
+msgid "Blessing: Lucky"
+msgstr "Błogosławieństwo: Szczęściarz"
+
+msgid "Blessing: Magnet"
+msgstr "Błogosławieństwo: Magnes"
+
+msgid "Blessing: Max Fire"
+msgstr "Błogosławieństwo: Maksymalny ogień"
+
+msgid "Blessing: Piercing Fire"
+msgstr "Błogosławieństwo: Przebijający ogień"
+
+msgid "Blessing: Sapper"
+msgstr "Błogosławieństwo: Saper"
+
+msgid "Blessing: Superbomb"
+msgstr "Błogosławieństwo: Superbomba"
+
+msgid "Blessing: Time Stop"
+msgstr "Błogosławieństwo: Zatrzymanie czasu"
+
+msgid "Blessings"
+msgstr "Błogosławieństwa"
+
+msgid "Blessings spread to players they touch"
+msgstr "Błogosławieństwa przechodzą na dotkniętych graczy"
+
+msgid "Blind"
+msgstr "Ślepota"
+
+msgid "Blind: only see a little round you (your own screen online)"
+msgstr "Ślepota: widzisz tylko trochę wokół siebie (na własnym ekranie online)"
+
+msgid "Blink"
+msgstr "Mignięcie"
+
+msgid "Blink: fire teleports you to a safe tile instead"
+msgstr "Mignięcie: ogień zamiast tego teleportuje cię na bezpieczne pole"
+
+msgid "Blocks"
+msgstr "Bloki"
+
+msgid "Blocks break when the fire ends (off = instantly)"
+msgstr "Bloki pękają, gdy ogień zgaśnie (wył. = od razu)"
+
+msgid "Blue"
+msgstr "Niebieski"
+
+msgid "Bodies"
+msgstr "Ciała"
+
+msgid "Bodies stay until hit again (then an animation plays)"
+msgstr "Ciała zostają, aż znów zostaną trafione (wtedy gra animacja)"
+
+msgid "Body"
+msgstr "Ciało"
+
+msgid "Bomb"
+msgstr "Bomba"
+
+msgid "Bomb Launcher"
+msgstr "Wyrzutnia bomb"
+
+msgid "Bomb Launcher %d"
+msgstr "Wyrzutnia bomb %d"
+
+msgid "Bomb helmet"
+msgstr "Hełm-bomba"
+
+msgid "Bomb launcher"
+msgstr "Wyrzutnia bomb"
+
+msgid "Bomb reload time (s)"
+msgstr "Czas przeładowania bomby (s)"
+
+msgid "Bomb suit"
+msgstr "Kombinezon saperski"
+
+msgid "Bombs"
+msgstr "Bomby"
+
+msgid "Bombs come back this many times slower"
+msgstr "Bomby wracają tyle razy wolniej"
+
+msgid "Bombs everyone starts with"
+msgstr "Bomby na start dla wszystkich"
+
+msgid "Bombs fall from the sky"
+msgstr "Bomby spadają z nieba"
+
+msgid "Bombs from the sky"
+msgstr "Bomby z nieba"
+
+msgid "Bombs from the sky!"
+msgstr "Bomby z nieba!"
+
+msgid "Bombs go through them too"
+msgstr "Bomby też przez nie przechodzą"
+
+msgid "Bombs land in the landing zone\nwith this ID - none: anywhere."
+msgstr "Bomby lądują w strefie lądowania\nz tym ID - brak: gdziekolwiek."
+
+msgid "Bombs land in the landing zone with this ID (none painted: anywhere)"
+msgstr "Bomby lądują w strefie lądowania z tym ID (brak strefy: gdziekolwiek)"
+
+msgid "Bombs per drop at first"
+msgstr "Bomby na zrzut na początku"
+
+msgid "Bombs show where their fire will reach"
+msgstr "Bomby pokazują, dokąd sięgnie ich ogień"
+
+msgid "Bombs: drops bombs non-stop"
+msgstr "Bomby: kładzie bomby bez przerwy"
+
+msgid "Both can't be hurt after it for (s)"
+msgstr "Obaj są nietykalni po niej przez (s)"
+
+msgid "Bow tie"
+msgstr "Muszka"
+
+msgid "Bowling Alley"
+msgstr "Kręgielnia"
+
+msgid "Bricks"
+msgstr "Cegły"
+
+msgid "Broom Closet"
+msgstr "Schowek na miotły"
+
+msgid "Built-in levels"
+msgstr "Wbudowane poziomy"
+
+msgid "Bunker"
+msgstr "Bunkier"
+
+msgid "Burns for (s)"
+msgstr "Pali przez (s)"
+
+msgid "Burns up"
+msgstr "Spala się"
+
+msgid "Button %d"
+msgstr "Przycisk %d"
+
+msgid "CONTROLLER BINDINGS - %s"
+msgstr "PRZYPISANIA KONTROLERA - %s"
+
+msgid "Cage"
+msgstr "Klatka"
+
+msgid "Caldera"
+msgstr "Kaldera"
+
+msgid "Can end it early with the interact button"
+msgstr "Może zakończyć wcześniej przyciskiem akcji"
+
+msgid "Can place bombs too"
+msgstr "Może też kłaść bomby"
+
+msgid "Can't be hurt after the jump for (s)"
+msgstr "Nietykalność po skoku (s)"
+
+msgid "Can't be hurt for (s) when back"
+msgstr "Nietykalność po powrocie (s)"
+
+msgid "Cancel"
+msgstr "Anuluj"
+
+msgid "Canyon"
+msgstr "Kanion"
+
+msgid "Cap"
+msgstr "Czapka z daszkiem"
+
+msgid "Cape"
+msgstr "Peleryna"
+
+msgid "Carousel"
+msgstr "Karuzela"
+
+msgid "Casino"
+msgstr "Kasyno"
+
+msgid "Chance of each one more, past the first (%)"
+msgstr "Szansa na każdą kolejną, po pierwszej (%)"
+
+msgid "Chances Don't Add Up"
+msgstr "Szanse nie sumują się"
+
+msgid "Character %d"
+msgstr "Postać %d"
+
+msgid "Characters"
+msgstr "Postacie"
+
+msgid "Checkers"
+msgstr "Szachownica"
+
+msgid "Chessboard"
+msgstr "Szachownica"
+
+msgid "Chevrons"
+msgstr "Jodełka"
+
+msgid "Chomper"
+msgstr "Pożeracz"
+
+msgid "Chomper: walk into players to eat them (no bombs)"
+msgstr "Pożeracz: wejdź w graczy, aby ich zjeść (bez bomb)"
+
+msgid "Circle"
+msgstr "Koło"
+
+msgid "Circuit Board"
+msgstr "Płytka drukowana"
+
+msgid "Classic"
+msgstr "Klasyka"
+
+msgid "Classic   ·   level 1 of 3"
+msgstr "Klasyka   ·   poziom 1 z 3"
+
+msgid "Clear"
+msgstr "Wyczyść"
+
+msgid "Clear All"
+msgstr "Wyczyść wszystko"
+
+msgid "Clear every tile"
+msgstr "Wyczyść wszystkie pola"
+
+msgid "Clear the selection"
+msgstr "Wyczyść zaznaczenie"
+
+msgid "Clear whole cells"
+msgstr "Czyść całe komórki"
+
+msgid "Clears the whole cell"
+msgstr "Czyści całą komórkę"
+
+msgid "Clone"
+msgstr "Klon"
+
+msgid "Clone: a second you, on the same controls"
+msgstr "Klon: drugi ty, na tym samym sterowaniu"
+
+msgid "Clones everyone starts with (up to the most clones anyone can have)"
+msgstr "Klony na start dla wszystkich (maksymalnie tyle, ile wolno mieć)"
+
+msgid "Clones share everything: what one picks up, all get"
+msgstr "Klony dzielą się wszystkim: co podniesie jeden, dostają wszystkie"
+
+msgid "Close Lobby"
+msgstr "Zamknij lobby"
+
+msgid "Close the lobby? Everyone else will be disconnected."
+msgstr "Zamknąć lobby? Wszyscy pozostali zostaną rozłączeni."
+
+msgid "Cloud size (tiles)"
+msgstr "Rozmiar chmury (pola)"
+
+msgid "Colosseum"
+msgstr "Koloseum"
+
+msgid "Compass"
+msgstr "Kompas"
+
+msgid "Connecting to %s..."
+msgstr "Łączenie z %s..."
+
+msgid "Content"
+msgstr "Treści"
+
+msgid "Continue"
+msgstr "Dalej"
+
+msgid "Continue without them"
+msgstr "Kontynuuj bez nich"
+
+msgid "Control"
+msgstr "Sterowanie"
+
+msgid "Controller"
+msgstr "Kontroler"
+
+msgid "Controller %d%s"
+msgstr "Kontroler %d%s"
+
+msgid "Controller profile (make your own in Settings > Controls)"
+msgstr "Profil kontrolera (własne stworzysz w Ustawienia > Sterowanie)"
+
+msgid "Controls"
+msgstr "Sterowanie"
+
+msgid "Conveyor ←"
+msgstr "Taśmociąg ←"
+
+msgid "Conveyor ↑"
+msgstr "Taśmociąg ↑"
+
+msgid "Conveyor →"
+msgstr "Taśmociąg →"
+
+msgid "Conveyor ↓"
+msgstr "Taśmociąg ↓"
+
+msgid "Conveyors"
+msgstr "Taśmociągi"
+
+msgid "Cool"
+msgstr "Luz"
+
+msgid "Copied \"%s\" - enter a new name, then save."
+msgstr "Skopiowano „%s” - wpisz nową nazwę i zapisz."
+
+msgid "Copied %d × %d. %s"
+msgstr "Skopiowano %d × %d. %s"
+
+msgid "Copy"
+msgstr "Kopiuj"
+
+msgid "Copy / cut the selection - or the cell under the mouse"
+msgstr "Kopiuj / wytnij zaznaczenie - lub komórkę pod myszą"
+
+msgid "Copy of %s"
+msgstr "Kopia: %s"
+
+msgid "Could not connect to %s (error %d)."
+msgstr "Nie można połączyć z %s (błąd %d)."
+
+msgid "Could not export to %s (error %d)"
+msgstr "Nie można wyeksportować do %s (błąd %d)"
+
+msgid "Could not host on port %d - is something else using it? (error %d)"
+msgstr "Nie można założyć lobby na porcie %d - czy coś innego go używa? (błąd %d)"
+
+msgid "Could not open %s"
+msgstr "Nie można otworzyć %s"
+
+msgid "Could not reach the host - check the address, and that the host's port is open."
+msgstr "Nie udało się połączyć z hostem - sprawdź adres i czy port hosta jest otwarty."
+
+msgid "Could not read a level from %s"
+msgstr "Nie można odczytać poziomu z %s"
+
+msgid "Could not save %s (error %d)"
+msgstr "Nie można zapisać %s (błąd %d)"
+
+msgid "Cowboy hat"
+msgstr "Kapelusz kowbojski"
+
+msgid "Crates that drop something (%)"
+msgstr "Skrzynki, z których coś wypada (%)"
+
+msgid "Create Match..."
+msgstr "Utwórz mecz..."
+
+msgid "Cross"
+msgstr "Krzyż"
+
+msgid "Crosses"
+msgstr "Krzyżyki"
+
+msgid "Crosshair warning before each lands (s)"
+msgstr "Ostrzeżenie celownikiem przed każdym lądowaniem (s)"
+
+msgid "Crossroads"
+msgstr "Skrzyżowanie"
+
+msgid "Crown"
+msgstr "Korona"
+
+msgid "Cry"
+msgstr "Płacz"
+
+msgid "Crystal Cave"
+msgstr "Kryształowa jaskinia"
+
+msgid "Curse Grenade"
+msgstr "Granat klątwy"
+
+msgid "Curse grenade: curses the nearest player"
+msgstr "Granat klątwy: przeklina najbliższego gracza"
+
+msgid "Curse on the floor hit by an explosion"
+msgstr "Klątwa na podłodze trafiona wybuchem"
+
+msgid "Curse: Autorun"
+msgstr "Klątwa: Samobieg"
+
+msgid "Curse: Blind"
+msgstr "Klątwa: Ślepota"
+
+msgid "Curse: Bombs"
+msgstr "Klątwa: Bomby"
+
+msgid "Curse: EMP"
+msgstr "Klątwa: EMP"
+
+msgid "Curse: Invert"
+msgstr "Klątwa: Odwrócenie"
+
+msgid "Curse: Leaky Pockets"
+msgstr "Klątwa: Dziurawe kieszenie"
+
+msgid "Curse: Paranoia"
+msgstr "Klątwa: Paranoja"
+
+msgid "Curse: Slippery"
+msgstr "Klątwa: Śliskość"
+
+msgid "Curse: Slow Reload"
+msgstr "Klątwa: Wolne przeładowanie"
+
+msgid "Curse: Sluggish"
+msgstr "Klątwa: Ospałość"
+
+msgid "Curse: Speed"
+msgstr "Klątwa: Szybkość"
+
+msgid "Cursed players can't be blessed"
+msgstr "Przeklęci gracze nie mogą otrzymać błogosławieństwa"
+
+msgid "Curses"
+msgstr "Klątwy"
+
+msgid "Curses can come down too (else power-ups, blessings and items)"
+msgstr "Mogą spadać też klątwy (inaczej wzmocnienia, błogosławieństwa i przedmioty)"
+
+msgid "Curses spread to players they touch"
+msgstr "Klątwy przechodzą na dotkniętych graczy"
+
+msgid "Custom color..."
+msgstr "Własny kolor..."
+
+msgid "Cut %d × %d. %s"
+msgstr "Wycięto %d × %d. %s"
+
+msgid "Cyan"
+msgstr "Turkusowy"
+
+msgid "D-pad down"
+msgstr "Krzyżak w dół"
+
+msgid "D-pad left"
+msgstr "Krzyżak w lewo"
+
+msgid "D-pad right"
+msgstr "Krzyżak w prawo"
+
+msgid "D-pad up"
+msgstr "Krzyżak w górę"
+
+msgid "DEBUG  (~)"
+msgstr "DEBUG  (~)"
+
+msgid "Darkness comes and goes at (per s)"
+msgstr "Ciemność przychodzi i odchodzi z częstotliwością (na s)"
+
+msgid "Dartboard"
+msgstr "Tarcza do rzutek"
+
+msgid "Deadly fog"
+msgstr "Zabójcza mgła"
+
+msgid "Deadly fog closes in"
+msgstr "Zbliża się zabójcza mgła"
+
+msgid "Deadly fog closes in!"
+msgstr "Zbliża się zabójcza mgła!"
+
+msgid "Death animation chances"
+msgstr "Szanse animacji śmierci"
+
+msgid "Decoy"
+msgstr "Wabik"
+
+msgid "Decoy: a fake you wanders off"
+msgstr "Wabik: fałszywy ty odchodzi w swoją stronę"
+
+msgid "Delete"
+msgstr "Usuń"
+
+msgid "Delete \"%s\"? This cannot be undone."
+msgstr "Usunąć „%s”? Tego nie da się cofnąć."
+
+msgid "Delete %s?"
+msgstr "Usunąć %s?"
+
+msgid "Delete Character"
+msgstr "Usuń postać"
+
+msgid "Delete Level"
+msgstr "Usuń poziom"
+
+msgid "Delete the top tile in a cell, then its paint, then landing zones - drag to delete more"
+msgstr "Usuń wierzchnie pole w komórce, potem jej farbę, potem strefy lądowania - przeciągnij, aby usuwać więcej"
+
+msgid "Destroyed"
+msgstr "Zniszczone"
+
+msgid "Devices · right-click one to set it up"
+msgstr "Urządzenia · prawy klik, aby ustawić"
+
+msgid "Diagonal lines"
+msgstr "Ukośne linie"
+
+msgid "Diamond"
+msgstr "Romb"
+
+msgid "Diamonds"
+msgstr "Romby"
+
+msgid "Disappear"
+msgstr "Znikają"
+
+msgid "Display"
+msgstr "Ekran"
+
+msgid "Display Settings"
+msgstr "Ustawienia ekranu"
+
+msgid "Display mode"
+msgstr "Tryb wyświetlania"
+
+msgid "Done"
+msgstr "Gotowe"
+
+msgid "Donut"
+msgstr "Pączek"
+
+msgid "Dots"
+msgstr "Kropki"
+
+msgid "Down"
+msgstr "W dół"
+
+msgid "Downtown"
+msgstr "Śródmieście"
+
+msgid "Drag"
+msgstr "Przeciągnij"
+
+msgid "Draw window (s, 0 = random winner on ties)"
+msgstr "Okno remisu (s, 0 = losowy zwycięzca przy remisie)"
+
+msgid "Draw!"
+msgstr "Remis!"
+
+msgid "Draw: %s  -  %s"
+msgstr "Remis: %s  -  %s"
+
+msgid "Draw: %s!"
+msgstr "Remis: %s!"
+
+msgid "Draws give each drawn player a point."
+msgstr "Przy remisie każdy remisujący gracz dostaje punkt."
+
+msgid "Draws give every drawn player a point"
+msgstr "Remis daje punkt każdemu remisującemu graczowi"
+
+msgid "Draws give no points."
+msgstr "Remis nie daje punktów."
+
+msgid "Drill"
+msgstr "Wiertarka"
+
+msgid "Drop chances"
+msgstr "Szanse wypadnięcia"
+
+msgid "Drops a bomb every (s)"
+msgstr "Kładzie bombę co (s)"
+
+msgid "Drops come faster by (% each drop)"
+msgstr "Zrzuty przyspieszają o (% na zrzut)"
+
+msgid "Dummy %d"
+msgstr "Manekin %d"
+
+msgid "Dunes"
+msgstr "Wydmy"
+
+msgid "Duplicate"
+msgstr "Duplikuj"
+
+msgid "EMP"
+msgstr "EMP"
+
+msgid "EMP: your power-ups switched off"
+msgstr "EMP: twoje wzmocnienia są wyłączone"
+
+msgid "Each missile's crosshair shows for (s)"
+msgstr "Celownik każdej rakiety widać przez (s)"
+
+msgid "Each missile's fire range"
+msgstr "Zasięg ognia każdej rakiety"
+
+msgid "Eats bombs they walk into"
+msgstr "Zjada bomby, w które wejdzie"
+
+msgid "Edit"
+msgstr "Edytuj"
+
+msgid "Editing"
+msgstr "Edycja"
+
+msgid "Editing \"%s\""
+msgstr "Edycja: „%s”"
+
+msgid "Emote"
+msgstr "Emotka"
+
+msgid "Empty"
+msgstr "Puste"
+
+msgid "Enter a level name first."
+msgstr "Najpierw wpisz nazwę poziomu."
+
+msgid "Enter the host's address, e.g. 203.0.113.5 or 203.0.113.5:25565."
+msgstr "Wpisz adres hosta, np. 203.0.113.5 lub 203.0.113.5:25565."
+
+msgid "Eraser\nClears whole cells"
+msgstr "Gumka\nCzyści całe komórki"
+
+msgid "Eraser - clears whole cells"
+msgstr "Gumka - czyści całe komórki"
+
+msgid "Esc / Start to resume"
+msgstr "Esc / Start, aby wznowić"
+
+msgid "Escapes before it ends (0 = no limit)"
+msgstr "Ucieczki przed końcem (0 = bez limitu)"
+
+msgid "Everyone on their own machine: blind and paranoia show on everyone's screen (shared screens: always)"
+msgstr "Każdy na własnym komputerze: ślepota i paranoja widoczne na ekranie każdego (wspólne ekrany: zawsze)"
+
+msgid "Everyone starts blessed with"
+msgstr "Wszyscy zaczynają z błogosławieństwem"
+
+msgid "Everyone starts cursed with"
+msgstr "Wszyscy zaczynają z klątwą"
+
+msgid "Everyone starts holding"
+msgstr "Wszyscy zaczynają z przedmiotem"
+
+msgid "Everyone starts with kick"
+msgstr "Wszyscy zaczynają z kopnięciem"
+
+msgid "Everyone starts with max fire"
+msgstr "Wszyscy zaczynają z maksymalnym ogniem"
+
+msgid "Everyone starts with piercing fire"
+msgstr "Wszyscy zaczynają z przebijającym ogniem"
+
+msgid "Everyone starts with radar"
+msgstr "Wszyscy zaczynają z radarem"
+
+msgid "Everyone starts with superbomb"
+msgstr "Wszyscy zaczynają z superbombą"
+
+msgid "Everyone starts with throw"
+msgstr "Wszyscy zaczynają z rzutem"
+
+msgid "Everyone tagged dies after (s)"
+msgstr "Każdy berek ginie po (s)"
+
+msgid "Exclamation mark"
+msgstr "Wykrzyknik"
+
+msgid "Expanse"
+msgstr "Przestrzeń"
+
+msgid "Explosion duration (s)"
+msgstr "Czas trwania wybuchu (s)"
+
+msgid "Export Level"
+msgstr "Eksportuj poziom"
+
+msgid "Export..."
+msgstr "Eksportuj..."
+
+msgid "Exported to %s"
+msgstr "Wyeksportowano do %s"
+
+msgid "Extra Bomb"
+msgstr "Dodatkowa bomba"
+
+msgid "Extra Life"
+msgstr "Dodatkowe życie"
+
+msgid "Extra bomb"
+msgstr "Dodatkowa bomba"
+
+msgid "Extra bombs (0 = no limit)"
+msgstr "Dodatkowe bomby (0 = bez limitu)"
+
+msgid "Extra fire range (0 = across the arena)"
+msgstr "Dodatkowy zasięg ognia (0 = przez całą arenę)"
+
+msgid "Extra large (camera follows)"
+msgstr "Bardzo duży (kamera podąża)"
+
+msgid "Extra large levels: the camera"
+msgstr "Bardzo duże poziomy: kamera"
+
+msgid "Extra large, solo: the camera follows you."
+msgstr "Bardzo duża, w pojedynkę: kamera podąża za tobą."
+
+msgid "Extra large: the camera follows each player - played only when everyone has a machine of their own"
+msgstr "Bardzo duży: kamera podąża za każdym graczem - gra się na nim tylko, gdy każdy ma własny komputer"
+
+msgid "Extra life"
+msgstr "Dodatkowe życie"
+
+msgid "Eye patch"
+msgstr "Opaska na oko"
+
+msgid "Eyes"
+msgstr "Oczy"
+
+msgid "Factory Floor"
+msgstr "Hala fabryczna"
+
+msgid "Fake bombs appear up to (tiles away)"
+msgstr "Fałszywe bomby pojawiają się do (pól dalej)"
+
+msgid "Family-friendly gore (rainbows, glitter and candy)"
+msgstr "Krwawe efekty dla całej rodziny (tęcze, brokat i cukierki)"
+
+msgid "Farm"
+msgstr "Farma"
+
+msgid "Faster by (tiles/s, each)"
+msgstr "Szybciej o (pola/s, każde)"
+
+msgid "Fill the screen"
+msgstr "Wypełnij ekran"
+
+msgid "Fire Range"
+msgstr "Zasięg ognia"
+
+msgid "Fire can't burn any new pickup for (s)"
+msgstr "Ogień nie może spalić nowej znajdźki przez (s)"
+
+msgid "Fire range"
+msgstr "Zasięg ognia"
+
+msgid "Fire range (0 = the player's own)"
+msgstr "Zasięg ognia (0 = jak gracza)"
+
+msgid "Fire range everyone starts with"
+msgstr "Zasięg ognia na start dla wszystkich"
+
+msgid "Fix them"
+msgstr "Popraw"
+
+msgid "Flag"
+msgstr "Flaga"
+
+msgid "Floor"
+msgstr "Podłoga"
+
+msgid "Floor - flings players who step on it into its landing zone (none: anywhere)"
+msgstr "Podłoga - wyrzuca graczy, którzy na nią wejdą, do swojej strefy lądowania (brak: gdziekolwiek)"
+
+msgid "Floor - lobs bombs dropped in it into its landing zone (none: anywhere)"
+msgstr "Podłoga - posyła położone na niej bomby do swojej strefy lądowania (brak: gdziekolwiek)"
+
+msgid "Floor - something can stand on it, a mist hang over it. R turns it."
+msgstr "Podłoga - coś może na niej stać, a mgła nad nią wisieć. R ją obraca."
+
+msgid "Floor - something solid and a mist can go on top"
+msgstr "Podłoga - może na niej być coś stałego i mgła"
+
+msgid "Floor color"
+msgstr "Kolor podłogi"
+
+msgid "Floor nothing can stand on - a mist can hang over it. R turns it."
+msgstr "Podłoga, na której nic nie może stać - może nad nią wisieć mgła. R ją obraca."
+
+msgid "Flower"
+msgstr "Kwiatek"
+
+msgid "Fold"
+msgstr "Zagięcie"
+
+msgid "Force Field"
+msgstr "Pole siłowe"
+
+msgid "Force field"
+msgstr "Pole siłowe"
+
+msgid "Force field: fire can't hurt you, others' bombs next to you are flung away"
+msgstr "Pole siłowe: ogień cię nie rani, cudze bomby obok ciebie zostają odrzucone"
+
+msgid "Fortress"
+msgstr "Forteca"
+
+msgid "Foundry"
+msgstr "Odlewnia"
+
+msgid "Frame"
+msgstr "Ramka"
+
+msgid "Free (pixel movement)"
+msgstr "Swobodny (ruch co piksel)"
+
+msgid "Frenzy"
+msgstr "Szał"
+
+msgid "Frenzy: no bomb limit"
+msgstr "Szał: bez limitu bomb"
+
+msgid "Friends join with your address. Forward this port (UDP) on your router, or use a tunnel that carries UDP."
+msgstr "Znajomi dołączają przez twój adres. Przekieruj ten port (UDP) na routerze albo użyj tunelu obsługującego UDP."
+
+msgid "Front Line"
+msgstr "Linia frontu"
+
+msgid "Frontier"
+msgstr "Pogranicze"
+
+msgid "Frost Garden"
+msgstr "Mroźny ogród"
+
+msgid "Frozen Lake"
+msgstr "Zamarznięte jezioro"
+
+msgid "Full recovery takes (s outside)"
+msgstr "Pełna regeneracja trwa (s na zewnątrz)"
+
+msgid "Fullscreen"
+msgstr "Pełny ekran"
+
+msgid "Funhouse"
+msgstr "Gabinet śmiechu"
+
+msgid "Fuse (s, 0 = the players' bombs')"
+msgstr "Lont (s, 0 = jak bomby graczy)"
+
+msgid "Fuse once landed (s)"
+msgstr "Lont po wylądowaniu (s)"
+
+msgid "Fuse time (s)"
+msgstr "Czas lontu (s)"
+
+msgid "GAME OVER"
+msgstr "KONIEC GRY"
+
+msgid "GO!"
+msgstr "START!"
+
+msgid "GRID"
+msgstr "SIATKA"
+
+msgid "Gets faster by (tiles/s, every second)"
+msgstr "Przyspiesza o (pola/s, co sekundę)"
+
+msgid "Ghost"
+msgstr "Duch"
+
+msgid "Ghost face"
+msgstr "Twarz ducha"
+
+msgid "Ghost rises out"
+msgstr "Wylatuje duch"
+
+msgid "Ghost: through walls, can't be hurt (no bombs, no pickups)"
+msgstr "Duch: przez ściany, nie można cię zranić (bez bomb i znajdziek)"
+
+msgid "Give or take (s)"
+msgstr "Plus minus (s)"
+
+msgid "Glacier Rift"
+msgstr "Szczelina lodowca"
+
+msgid "Go to another copy"
+msgstr "Przechodzą na inną kopię"
+
+msgid "Goes off by itself after (s, 0 = only when set off)"
+msgstr "Wybucha sama po (s, 0 = tylko na sygnał)"
+
+msgid "Goes on straight where it could turn (%)"
+msgstr "Idzie prosto tam, gdzie mógłby skręcić (%)"
+
+msgid "Goggles"
+msgstr "Gogle"
+
+msgid "Gore: body stays, bursts when hit again"
+msgstr "Krwawo: ciało zostaje i pęka przy kolejnym trafieniu"
+
+msgid "Grand Arena"
+msgstr "Wielka arena"
+
+msgid "Grand Carousel"
+msgstr "Wielka karuzela"
+
+msgid "Grand Prix"
+msgstr "Grand Prix"
+
+msgid "Graphics"
+msgstr "Grafika"
+
+msgid "Gravel Pit"
+msgstr "Żwirownia"
+
+msgid "Graveyard"
+msgstr "Cmentarz"
+
+msgid "Green"
+msgstr "Zielony"
+
+msgid "Green Player wins the round!"
+msgstr "Zielony gracz wygrywa rundę!"
+
+msgid "Grid"
+msgstr "Kratka"
+
+msgid "Grid cleared"
+msgstr "Wyczyszczono siatkę"
+
+msgid "Gridiron"
+msgstr "Boisko"
+
+msgid "Grip (lower = drifts more; a player on ice: 2.5)"
+msgstr "Przyczepność (mniej = większy dryf; gracz na lodzie: 2,5)"
+
+msgid "Grip in free movement (lower = slipperier; ice is 2.5)"
+msgstr "Przyczepność w ruchu swobodnym (mniej = bardziej ślisko; lód to 2,5)"
+
+msgid "Guest  (called by color)"
+msgstr "Gość  (nazwany kolorem)"
+
+msgid "HOST A LOBBY"
+msgstr "ZAŁÓŻ LOBBY"
+
+msgid "Half and half"
+msgstr "Pół na pół"
+
+msgid "Hallway"
+msgstr "Korytarz"
+
+msgid "Halo"
+msgstr "Aureola"
+
+msgid "Hand"
+msgstr "Ręka"
+
+msgid "Hangar"
+msgstr "Hangar"
+
+msgid "Hangs for (s)"
+msgstr "Utrzymuje się przez (s)"
+
+msgid "Hangs over the cell - can go over any floor and anything on it"
+msgstr "Wisi nad komórką - może być nad każdą podłogą i wszystkim, co na niej"
+
+msgid "Harbor"
+msgstr "Port"
+
+msgid "Hard Block"
+msgstr "Twardy blok"
+
+msgid "Hat"
+msgstr "Kapelusz"
+
+msgid "Hazard stripes"
+msgstr "Pasy ostrzegawcze"
+
+msgid "Heart"
+msgstr "Serce"
+
+msgid "Hedge Maze"
+msgstr "Labirynt z żywopłotu"
+
+msgid "Here comes the snail!"
+msgstr "Nadchodzi ślimak!"
+
+msgid "Hexagon"
+msgstr "Sześciokąt"
+
+msgid "Hide the shortcuts (F4)"
+msgstr "Ukryj skróty (F4)"
+
+msgid "Highway"
+msgstr "Autostrada"
+
+msgid "Hold a direction to keep moving (grid movement)"
+msgstr "Przytrzymaj kierunek, aby iść dalej (ruch po siatce)"
+
+msgid "Hole"
+msgstr "Dziura"
+
+msgid "Host Lobby"
+msgstr "Załóż lobby"
+
+msgid "Host a lobby for your friends, or join theirs."
+msgstr "Załóż lobby dla znajomych albo dołącz do ich lobby."
+
+msgid "Host's address, e.g. 203.0.113.5:25565"
+msgstr "Adres hosta, np. 203.0.113.5:25565"
+
+msgid "Hourglass"
+msgstr "Klepsydra"
+
+msgid "How far you see (tiles)"
+msgstr "Jak daleko widzisz (pola)"
+
+msgid "How unevenly it closes in (%)"
+msgstr "Jak nierówno się zbliża (%)"
+
+msgid "Ice"
+msgstr "Lód"
+
+msgid "Ice Rink"
+msgstr "Lodowisko"
+
+msgid "Icon color"
+msgstr "Kolor ikony"
+
+msgid "Icon on top"
+msgstr "Ikona na wierzchu"
+
+msgid "Import Level"
+msgstr "Importuj poziom"
+
+msgid "Import..."
+msgstr "Importuj..."
+
+msgid "Imported %s - save to add it to your levels"
+msgstr "Zaimportowano %s - zapisz, aby dodać do swoich poziomów"
+
+msgid "Invert"
+msgstr "Odwrócenie"
+
+msgid "Invert: controls turned around"
+msgstr "Odwrócenie: odwrócone sterowanie"
+
+msgid "Invincible players (no death by fire or holes)"
+msgstr "Niezniszczalni gracze (bez śmierci od ognia i dziur)"
+
+msgid "Is knocked away"
+msgstr "Zostaje odrzucone"
+
+msgid "Item on the floor hit by an explosion"
+msgstr "Przedmiot na podłodze trafiony wybuchem"
+
+msgid "Item: Curse Grenade"
+msgstr "Przedmiot: Granat klątwy"
+
+msgid "Item: Decoy"
+msgstr "Przedmiot: Wabik"
+
+msgid "Item: Land Mine"
+msgstr "Przedmiot: Mina"
+
+msgid "Item: Laser"
+msgstr "Przedmiot: Laser"
+
+msgid "Item: Mega Bomb"
+msgstr "Przedmiot: Megabomba"
+
+msgid "Item: Orbital Strike"
+msgstr "Przedmiot: Uderzenie orbitalne"
+
+msgid "Item: Panic Button"
+msgstr "Przedmiot: Przycisk paniki"
+
+msgid "Item: Portals"
+msgstr "Przedmiot: Portale"
+
+msgid "Item: Remote Bomb"
+msgstr "Przedmiot: Zdalna bomba"
+
+msgid "Item: Shockwave"
+msgstr "Przedmiot: Fala uderzeniowa"
+
+msgid "Item: Smoke Bomb"
+msgstr "Przedmiot: Bomba dymna"
+
+msgid "Item: Supply Drop"
+msgstr "Przedmiot: Zrzut zaopatrzenia"
+
+msgid "Item: Swap Ray"
+msgstr "Przedmiot: Promień zamiany"
+
+msgid "Item: Teleport"
+msgstr "Przedmiot: Teleport"
+
+msgid "Item: Void Bomb"
+msgstr "Przedmiot: Bomba otchłani"
+
+msgid "Items"
+msgstr "Przedmioty"
+
+msgid "Items (used with the interact button)"
+msgstr "Przedmioty (używane przyciskiem akcji)"
+
+msgid "Items a player can carry (used oldest first)"
+msgstr "Przedmioty, które gracz może nieść (najstarszy używany pierwszy)"
+
+msgid "Its owner sets it off too, once they've stepped off it"
+msgstr "Właściciel też ją odpala, gdy już z niej zejdzie"
+
+msgid "JOIN A LOBBY"
+msgstr "DOŁĄCZ DO LOBBY"
+
+msgid "Join"
+msgstr "Dołącz"
+
+msgid "Juggernaut"
+msgstr "Taran"
+
+msgid "Juggernaut: walk into crates to smash them, kick bombs"
+msgstr "Taran: wejdź w skrzynki, aby je rozbić, kopiesz bomby"
+
+msgid "Jungle"
+msgstr "Dżungla"
+
+msgid "Just its own tile"
+msgstr "Tylko jej pole"
+
+msgid "KEYBOARD BINDINGS - %s"
+msgstr "PRZYPISANIA KLAWIATURY - %s"
+
+msgid "Keep"
+msgstr "Zachowaj"
+
+msgid "Keeps you and your clones on the screen (zooming out)"
+msgstr "Trzyma ciebie i twoje klony na ekranie (oddalając się)"
+
+msgid "Key %d"
+msgstr "Klawisz %d"
+
+msgid "Keyboard"
+msgstr "Klawiatura"
+
+msgid "Keyboard  %s"
+msgstr "Klawiatura  %s"
+
+msgid "Keyboard profiles are picked as a player's device in the lobby. A controller plays with the controller profile picked next to it there. Emote on a stick: tilt it to open the wheel and point. On a key or button: hold it and point with the movement inputs."
+msgstr "Profile klawiatury wybiera się w lobby jako urządzenie gracza. Kontroler działa według profilu kontrolera wybranego obok niego. Emotka na gałce: wychyl ją, aby otworzyć koło, i wskaż. Na klawiszu lub przycisku: przytrzymaj go i wskaż klawiszami ruchu."
+
+msgid "Kick"
+msgstr "Kopnięcie"
+
+msgid "Kick Arrow %s"
+msgstr "Strzałka kopnięcia %s"
+
+msgid "Kick Arrow ←"
+msgstr "Strzałka kopnięcia ←"
+
+msgid "Kick Arrow ↑"
+msgstr "Strzałka kopnięcia ↑"
+
+msgid "Kick Arrow →"
+msgstr "Strzałka kopnięcia →"
+
+msgid "Kick Arrow ↓"
+msgstr "Strzałka kopnięcia ↓"
+
+msgid "Kicked"
+msgstr "Kopnięte"
+
+msgid "Kicked bomb step time (s)"
+msgstr "Czas kroku kopniętej bomby (s)"
+
+msgid "Kicked bombs slide on under players (rather than stop)"
+msgstr "Kopnięte bomby suną dalej pod graczami (zamiast się zatrzymać)"
+
+msgid "Kills after (s inside)"
+msgstr "Zabija po (s w środku)"
+
+msgid "Kitchen"
+msgstr "Kuchnia"
+
+msgid "Knock it away"
+msgstr "Odrzuć ją"
+
+msgid "Knocked away"
+msgstr "Odrzucone"
+
+msgid "Knocked off the screen"
+msgstr "Wybicie poza ekran"
+
+msgid "Labyrinth"
+msgstr "Labirynt"
+
+msgid "Land Mine"
+msgstr "Mina"
+
+msgid "Land mine"
+msgstr "Mina"
+
+msgid "Land mine: goes off when stepped on"
+msgstr "Mina: wybucha po nadepnięciu"
+
+msgid "Land players somewhere safe, with room to bomb and get away (off = anywhere)"
+msgstr "Lądowanie w bezpiecznym miejscu, z miejscem na bombę i ucieczkę (wył. = gdziekolwiek)"
+
+msgid "Landing zone %d"
+msgstr "Strefa lądowania %d"
+
+msgid "Landing zone of launcher %d\nIts bombs land only here. Middle-click takes a cell out."
+msgstr "Strefa lądowania wyrzutni %d\nJej bomby lądują tylko tutaj. Środkowy klik wyjmuje komórkę."
+
+msgid "Language"
+msgstr "Język"
+
+msgid "Language of the game"
+msgstr "Język gry"
+
+msgid "Large Test Arena"
+msgstr "Duża arena testowa"
+
+msgid "Laser"
+msgstr "Laser"
+
+msgid "Laser beams"
+msgstr "Promienie laserowe"
+
+msgid "Laser beams from the sky"
+msgstr "Promienie laserowe z nieba"
+
+msgid "Laser beams!"
+msgstr "Promienie laserowe!"
+
+msgid "Laser: a beam you steer"
+msgstr "Laser: promień, którym sterujesz"
+
+msgid "Lasts (s)"
+msgstr "Trwa (s)"
+
+msgid "Laugh"
+msgstr "Śmiech"
+
+msgid "Launcher landing zone"
+msgstr "Strefa lądowania wyrzutni"
+
+msgid "Leaky Pockets"
+msgstr "Dziurawe kieszenie"
+
+msgid "Leaky pockets"
+msgstr "Dziurawe kieszenie"
+
+msgid "Leaky pockets: your power-ups pop out one by one"
+msgstr "Dziurawe kieszenie: twoje wzmocnienia wypadają jedno po drugim"
+
+msgid "Leave"
+msgstr "Wyjdź"
+
+msgid "Leave Lobby"
+msgstr "Opuść lobby"
+
+msgid "Leave Players"
+msgstr "Opuść graczy"
+
+msgid "Leave it there"
+msgstr "Zostaw ją"
+
+msgid "Leave the lobby?"
+msgstr "Opuścić lobby?"
+
+msgid "Left"
+msgstr "W lewo"
+
+msgid "Left %s"
+msgstr "Lewy %s"
+
+msgid "Left click"
+msgstr "Lewy klik"
+
+msgid "Left stick"
+msgstr "Lewa gałka"
+
+msgid "Left stick %s"
+msgstr "Lewa gałka %s"
+
+msgid "Left: paint"
+msgstr "Lewy: maluj"
+
+msgid "Left: paint · Shift+drag: select · Middle: delete · Right: tile settings · R: rotate"
+msgstr "Lewy: maluj · Shift+przeciągnij: zaznacz · Środkowy: usuń · Prawy: ustawienia pola · R: obróć"
+
+msgid "Let death animations finish before the results"
+msgstr "Pozwól animacjom śmierci skończyć się przed wynikami"
+
+msgid "Level"
+msgstr "Poziom"
+
+msgid "Level Editor"
+msgstr "Edytor poziomów"
+
+msgid "Level Rules"
+msgstr "Zasady poziomu"
+
+msgid "Level Rules (%d)..."
+msgstr "Zasady poziomu (%d)..."
+
+msgid "Level Rules..."
+msgstr "Zasady poziomu..."
+
+msgid "Level name..."
+msgstr "Nazwa poziomu..."
+
+msgid "Levels"
+msgstr "Poziomy"
+
+msgid "Levels' own rules"
+msgstr "Własne zasady poziomów"
+
+msgid "Library"
+msgstr "Biblioteka"
+
+msgid "Lightning bolt"
+msgstr "Błyskawica"
+
+msgid "Lives everyone starts with (1 = one hit and you're out)"
+msgstr "Życia na start dla wszystkich (1 = jedno trafienie i odpadasz)"
+
+msgid "Load Level"
+msgstr "Wczytaj poziom"
+
+msgid "Loading Dock"
+msgstr "Rampa załadunkowa"
+
+msgid "Lobbed"
+msgstr "Wystrzelone łukiem"
+
+msgid "Lobby full  (%d players)"
+msgstr "Lobby pełne  (%d graczy)"
+
+msgid "Local Play"
+msgstr "Gra lokalna"
+
+msgid "Local Play  -  Players"
+msgstr "Gra lokalna  -  Gracze"
+
+msgid "Lollipop"
+msgstr "Lizak"
+
+msgid "Look"
+msgstr "Wygląd"
+
+msgid "Lost connection to the host - reconnecting..."
+msgstr "Utracono połączenie z hostem - łączenie ponownie..."
+
+msgid "Lost connection to the host."
+msgstr "Utracono połączenie z hostem."
+
+msgid "Love"
+msgstr "Miłość"
+
+msgid "Lucky"
+msgstr "Szczęściarz"
+
+msgid "Lucky: crates you blow up always drop a power-up"
+msgstr "Szczęściarz: z wysadzonych przez ciebie skrzynek zawsze coś wypada"
+
+msgid "MATCH OVER"
+msgstr "KONIEC MECZU"
+
+msgid "MY LEVELS"
+msgstr "MOJE POZIOMY"
+
+msgid "Magnet"
+msgstr "Magnes"
+
+msgid "Magnet: power-ups nearby fly to you"
+msgstr "Magnes: pobliskie wzmocnienia lecą do ciebie"
+
+msgid "Make characters - a name, a shape and an outfit - on the Characters screen."
+msgstr "Stwórz postacie - imię, kształt i strój - na ekranie Postacie."
+
+msgid "Make characters..."
+msgstr "Stwórz postacie..."
+
+msgid "Make the characters you play as - pick one for each player in the lobby (the color is picked there)."
+msgstr "Stwórz postacie, którymi grasz - w lobby wybierz jedną dla każdego gracza (kolor wybiera się tam)."
+
+msgid "Makes players faster by (%)"
+msgstr "Przyspiesza graczy o (%)"
+
+msgid "Master volume (%)"
+msgstr "Głośność ogólna (%)"
+
+msgid "Match Settings"
+msgstr "Ustawienia meczu"
+
+msgid "Match Settings..."
+msgstr "Ustawienia meczu..."
+
+msgid "Match Setup"
+msgstr "Ustawienia meczu"
+
+msgid "Match rules this level brings along - e.g. everyone starts with kick."
+msgstr "Zasady meczu, które ten poziom wnosi - np. wszyscy zaczynają z kopnięciem."
+
+msgid "Max Fire"
+msgstr "Maksymalny ogień"
+
+msgid "Max fire"
+msgstr "Maksymalny ogień"
+
+msgid "Max fire: your bombs reach across the arena"
+msgstr "Maksymalny ogień: twoje bomby sięgają przez całą arenę"
+
+msgid "Max fire: your fire reaches across the arena, for good"
+msgstr "Maksymalny ogień: twój ogień sięga przez całą arenę, na stałe"
+
+msgid "Meadow"
+msgstr "Łąka"
+
+msgid "Medal"
+msgstr "Medal"
+
+msgid "Mega Bomb"
+msgstr "Megabomba"
+
+msgid "Mega bomb"
+msgstr "Megabomba"
+
+msgid "Mega bomb: full-range fire through everything"
+msgstr "Megabomba: ogień o pełnym zasięgu przez wszystko"
+
+msgid "Melt into a puddle"
+msgstr "Roztopienie w kałużę"
+
+msgid "Metro"
+msgstr "Metro"
+
+msgid "Miasma"
+msgstr "Miazmat"
+
+msgid "Middle click"
+msgstr "Środkowy klik"
+
+msgid "Mine Shaft"
+msgstr "Szyb kopalni"
+
+msgid "Minefield"
+msgstr "Pole minowe"
+
+msgid "Mini Golf"
+msgstr "Minigolf"
+
+msgid "Missile strike!"
+msgstr "Atak rakietowy!"
+
+msgid "Missiles"
+msgstr "Rakiety"
+
+msgid "Missiles from the sky"
+msgstr "Rakiety z nieba"
+
+msgid "Missiles per drop at first"
+msgstr "Rakiety na zrzut na początku"
+
+msgid "Missiles rain down"
+msgstr "Deszcz rakiet"
+
+msgid "Mists · over the cell"
+msgstr "Mgły · nad polem"
+
+msgid "Moat"
+msgstr "Fosa"
+
+msgid "Monocle"
+msgstr "Monokl"
+
+msgid "Most bombs anyone can have (0 = no limit)"
+msgstr "Najwięcej bomb na gracza (0 = bez limitu)"
+
+msgid "Most clones anyone can have at once"
+msgstr "Najwięcej klonów naraz na gracza"
+
+msgid "Most fire range anyone can have (0 = no limit)"
+msgstr "Największy zasięg ognia na gracza (0 = bez limitu)"
+
+msgid "Most lives anyone can have with extra lives (0 = no limit)"
+msgstr "Najwięcej żyć na gracza z dodatkowymi życiami (0 = bez limitu)"
+
+msgid "Most pickups in a crate"
+msgstr "Najwięcej znajdziek w skrzynce"
+
+msgid "Most speed power-ups anyone can have (0 = no limit)"
+msgstr "Najwięcej wzmocnień szybkości na gracza (0 = bez limitu)"
+
+msgid "Mouse"
+msgstr "Mysz"
+
+msgid "Mouse and keyboard shortcuts"
+msgstr "Skróty myszy i klawiatury"
+
+msgid "Mouse and keyboard shortcuts (F4)"
+msgstr "Skróty myszy i klawiatury (F4)"
+
+msgid "Movement"
+msgstr "Ruch"
+
+msgid "Movement mode"
+msgstr "Tryb ruchu"
+
+msgid "Movers · R turns them"
+msgstr "Przesuwacze · R je obraca"
+
+msgid "Music volume (%)"
+msgstr "Głośność muzyki (%)"
+
+msgid "My Levels"
+msgstr "Moje poziomy"
+
+msgid "My levels"
+msgstr "Moje poziomy"
+
+msgid "Name"
+msgstr "Nazwa"
+
+msgid "Native  (%d × %d)"
+msgstr "Natywna  (%d × %d)"
+
+msgid "Native  (%s)"
+msgstr "Natywne  (%s)"
+
+msgid "Needs %d players"
+msgstr "Potrzeba %d graczy"
+
+msgid "Neon Grid"
+msgstr "Neonowa siatka"
+
+msgid "Never"
+msgstr "Nigdy"
+
+msgid "New Level"
+msgstr "Nowy poziom"
+
+msgid "New controller profile"
+msgstr "Nowy profil kontrolera"
+
+msgid "New keyboard profile"
+msgstr "Nowy profil klawiatury"
+
+msgid "No characters yet - press New Character to make one."
+msgstr "Nie masz jeszcze postaci - naciśnij Nowa postać, aby ją stworzyć."
+
+msgid "No controllers connected"
+msgstr "Brak podłączonych kontrolerów"
+
+msgid "No controllers connected  -  plug one in to add a controller player."
+msgstr "Brak podłączonych kontrolerów  -  podłącz jeden, aby dodać gracza na kontrolerze."
+
+msgid "No levels yet - press \"New Level\" to build one."
+msgstr "Nie masz jeszcze poziomów - naciśnij „Nowy poziom”, aby jakiś zbudować."
+
+msgid "No tag-backs for (s)"
+msgstr "Bez odbijania berka przez (s)"
+
+msgid "None"
+msgstr "Brak"
+
+msgid "None - the usual floor"
+msgstr "Brak - zwykła podłoga"
+
+msgid "None yet - build some under Levels."
+msgstr "Jeszcze żadnych - zbuduj jakieś w zakładce Poziomy."
+
+msgid "Not affected"
+msgstr "Bez zmian"
+
+msgid "Not bound"
+msgstr "Nieprzypisane"
+
+msgid "Not everyone is ready"
+msgstr "Nie wszyscy są gotowi"
+
+msgid "Not extra large: the whole level shows, zoomed out if need be"
+msgstr "Nie bardzo duży: widać cały poziom, w razie potrzeby oddalony"
+
+msgid "Not ready"
+msgstr "Niegotowy"
+
+msgid "Not selected"
+msgstr "Nie wybrano"
+
+msgid "Nothing"
+msgstr "Nic"
+
+msgid "Nothing copied yet (Ctrl+C)"
+msgstr "Jeszcze nic nie skopiowano (Ctrl+C)"
+
+msgid "Nothing to redo"
+msgstr "Nie ma czego ponowić"
+
+msgid "Nothing to set up here - right-click a teleporter pad, a launcher or a power-up"
+msgstr "Nie ma tu czego ustawiać - kliknij prawym teleporter, wyrzutnię lub wzmocnienie"
+
+msgid "Nothing to undo"
+msgstr "Nie ma czego cofnąć"
+
+msgid "Number %d"
+msgstr "Cyfra %d"
+
+msgid "Number 1"
+msgstr "Cyfra 1"
+
+msgid "Number 2"
+msgstr "Cyfra 2"
+
+msgid "Number 3"
+msgstr "Cyfra 3"
+
+msgid "Number 4"
+msgstr "Cyfra 4"
+
+msgid "Number 5"
+msgstr "Cyfra 5"
+
+msgid "Number 6"
+msgstr "Cyfra 6"
+
+msgid "Number 7"
+msgstr "Cyfra 7"
+
+msgid "Number 8"
+msgstr "Cyfra 8"
+
+msgid "Number 9"
+msgstr "Cyfra 9"
+
+msgid "OR START FROM A COPY OF"
+msgstr "ALBO ZACZNIJ OD KOPII"
+
+msgid "Oasis"
+msgstr "Oaza"
+
+msgid "Of the blessings"
+msgstr "Spośród błogosławieństw"
+
+msgid "Of the curses"
+msgstr "Spośród klątw"
+
+msgid "Of the items"
+msgstr "Spośród przedmiotów"
+
+msgid "Of the power-ups"
+msgstr "Spośród wzmocnień"
+
+msgid "On every level"
+msgstr "Na każdym poziomie"
+
+msgid "On extra large levels"
+msgstr "Na bardzo dużych poziomach"
+
+msgid "On extra large levels everyone has it from the start, and can't lose it (so it doesn't drop there)"
+msgstr "Na bardzo dużych poziomach każdy ma go od początku i nie może go stracić (więc tam nie wypada)"
+
+msgid "On friend %d's machine"
+msgstr "Na komputerze znajomego %d"
+
+msgid "On the host's machine"
+msgstr "Na komputerze hosta"
+
+msgid "On this machine"
+msgstr "Na tym komputerze"
+
+msgid "One dies: the power-ups it had that the others don't"
+msgstr "Gdy jeden zginie: wzmocnienia, których inne nie mają"
+
+msgid "One left on the floor vanishes after (s, 0 = never)"
+msgstr "Leżące na podłodze znika po (s, 0 = nigdy)"
+
+msgid "One more per drop every (s, 0 = never)"
+msgstr "Jedna więcej na zrzut co (s, 0 = nigdy)"
+
+msgid "Online Lobby"
+msgstr "Lobby online"
+
+msgid "Online Play"
+msgstr "Gra online"
+
+msgid "Online lobby  -  hosting on port %d (UDP)  -  %s  -  %s"
+msgstr "Lobby online  -  host na porcie %d (UDP)  -  %s  -  %s"
+
+msgid "Online lobby  -  joined %s  -  %s  -  %s"
+msgstr "Lobby online  -  dołączono do %s  -  %s  -  %s"
+
+msgid "Only drops on extra large levels (elsewhere everyone's on the screen)"
+msgstr "Wypada tylko na bardzo dużych poziomach (gdzie indziej wszyscy są na ekranie)"
+
+msgid "Only plain floor can be painted - not ice, goo, belts, pads, ..."
+msgstr "Malować można tylko zwykłą podłogę - nie lód, maź, taśmy, platformy..."
+
+msgid "Only the host can start it."
+msgstr "Tylko host może to rozpocząć."
+
+msgid "Only the host sets the match rules."
+msgstr "Tylko host ustala zasady meczu."
+
+msgid "Open Arena"
+msgstr "Otwarta arena"
+
+msgid "Open Pit"
+msgstr "Otwarta jama"
+
+msgid "Open a level file from anywhere on this computer"
+msgstr "Otwórz plik poziomu z dowolnego miejsca na tym komputerze"
+
+msgid "Open..."
+msgstr "Otwórz..."
+
+msgid "Orange"
+msgstr "Pomarańczowy"
+
+msgid "Orbital Ring"
+msgstr "Pierścień orbitalny"
+
+msgid "Orbital Strike"
+msgstr "Uderzenie orbitalne"
+
+msgid "Orbital strike"
+msgstr "Uderzenie orbitalne"
+
+msgid "Orbital strike: missiles where you aim"
+msgstr "Uderzenie orbitalne: rakiety tam, gdzie celujesz"
+
+msgid "Others slower by (%)"
+msgstr "Inni wolniejsi o (%)"
+
+msgid "Others' mines on a screen several players share"
+msgstr "Cudze miny na ekranie dzielonym przez kilku graczy"
+
+msgid "PLAYERS"
+msgstr "GRACZE"
+
+msgid "PRESETS"
+msgstr "GOTOWE"
+
+msgid "PRESETS (OPENED AS COPY)"
+msgstr "GOTOWE (OTWIERANE JAKO KOPIA)"
+
+msgid "PROFILES"
+msgstr "PROFILE"
+
+msgid "Pad color"
+msgstr "Kolor teleportera"
+
+msgid "Paddle 1"
+msgstr "Łopatka 1"
+
+msgid "Paddle 2"
+msgstr "Łopatka 2"
+
+msgid "Paddle 3"
+msgstr "Łopatka 3"
+
+msgid "Paddle 4"
+msgstr "Łopatka 4"
+
+msgid "Pads with the same ID\nlead to each other."
+msgstr "Teleportery z tym samym ID\nprowadzą do siebie nawzajem."
+
+msgid "Pads with the same ID lead to each other (more than two: to a random one)"
+msgstr "Teleportery z tym samym ID prowadzą do siebie nawzajem (więcej niż dwa: do losowego)"
+
+msgid "Paint"
+msgstr "Malowanie"
+
+msgid "Paint the selected tile - drag to paint more"
+msgstr "Maluj wybranym polem - przeciągnij, aby malować więcej"
+
+msgid "Paint: %s\nPlain floor only - plays like any floor"
+msgstr "Farba: %s\nTylko zwykła podłoga - działa jak każda podłoga"
+
+msgid "Painting: picks up the tile's paint"
+msgstr "Przy malowaniu: pobiera farbę pola"
+
+msgid "Paints plain floor only - it plays like any floor. Right-click a painted tile to pick up its paint."
+msgstr "Maluje tylko zwykłą podłogę - działa jak każda podłoga. Kliknij prawym pomalowane pole, aby pobrać jego farbę."
+
+msgid "Panic Button"
+msgstr "Przycisk paniki"
+
+msgid "Panic button"
+msgstr "Przycisk paniki"
+
+msgid "Panic button: jump to safety"
+msgstr "Przycisk paniki: skok w bezpieczne miejsce"
+
+msgid "Parachute drops"
+msgstr "Zrzuty na spadochronach"
+
+msgid "Paranoia"
+msgstr "Paranoja"
+
+msgid "Paranoia: fake bombs go off round you (your own screen online)"
+msgstr "Paranoja: wokół ciebie wybuchają fałszywe bomby (na własnym ekranie online)"
+
+msgid "Parking Lot"
+msgstr "Parking"
+
+msgid "Party hat"
+msgstr "Czapeczka imprezowa"
+
+msgid "Paste again"
+msgstr "Wklej ponownie"
+
+msgid "Pasting - left-click: paste here · R / Shift+R: rotate · right-click or Esc: done"
+msgstr "Wklejanie - lewy klik: wklej tutaj · R / Shift+R: obróć · prawy klik lub Esc: koniec"
+
+msgid "Pattern"
+msgstr "Wzór"
+
+msgid "Pattern color"
+msgstr "Kolor wzoru"
+
+msgid "Paused"
+msgstr "Pauza"
+
+msgid "Pearls"
+msgstr "Perły"
+
+msgid "Pentagon"
+msgstr "Pięciokąt"
+
+msgid "Pick a level"
+msgstr "Wybierz poziom"
+
+msgid "Picked up that tile's paint"
+msgstr "Pobrano farbę z tego pola"
+
+msgid "Picks things up"
+msgstr "Podnosi znajdźki"
+
+msgid "Pickups"
+msgstr "Znajdźki"
+
+msgid "Pickups that come down"
+msgstr "Ile znajdziek spada"
+
+msgid "Piercing Fire"
+msgstr "Przebijający ogień"
+
+msgid "Piercing fire"
+msgstr "Przebijający ogień"
+
+msgid "Piercing fire: your fire goes through crates"
+msgstr "Przebijający ogień: twój ogień przechodzi przez skrzynki"
+
+msgid "Piercing fire: your fire goes through crates, for good"
+msgstr "Przebijający ogień: twój ogień przechodzi przez skrzynki, na stałe"
+
+msgid "Pinball"
+msgstr "Pinball"
+
+msgid "Pink"
+msgstr "Różowy"
+
+msgid "Place bomb"
+msgstr "Połóż bombę"
+
+msgid "Plain to see"
+msgstr "Dobrze widoczne"
+
+msgid "Play Online"
+msgstr "Graj online"
+
+msgid "Player %d"
+msgstr "Gracz %d"
+
+msgid "Player %d has no color"
+msgstr "Gracz %d nie ma wybranego koloru"
+
+msgid "Player %d has no color or controls"
+msgstr "Gracz %d nie ma wybranego koloru ani sterowania"
+
+msgid "Player %d has no controls"
+msgstr "Gracz %d nie ma wybranego sterowania"
+
+msgid "Player %d's controller is not connected - plug it in or pick another device."
+msgstr "Kontroler gracza %d nie jest podłączony - podłącz go albo wybierz inne urządzenie."
+
+msgid "Player HUD"
+msgstr "Interfejs gracza"
+
+msgid "Player HUD position"
+msgstr "Położenie interfejsu gracza"
+
+msgid "Player Launch Pad"
+msgstr "Katapulta graczy"
+
+msgid "Player Launch Pad %d"
+msgstr "Katapulta graczy %d"
+
+msgid "Player hitbox size (px)"
+msgstr "Rozmiar hitboxa gracza (px)"
+
+msgid "Player launch pad"
+msgstr "Katapulta graczy"
+
+msgid "Player launch pads"
+msgstr "Katapulty graczy"
+
+msgid "Player speed (tiles/s)"
+msgstr "Prędkość gracza (pola/s)"
+
+msgid "Players"
+msgstr "Gracze"
+
+msgid "Players land in the landing zone\nwith this ID - none: anywhere."
+msgstr "Gracze lądują w strefie lądowania\nz tym ID - brak: gdziekolwiek."
+
+msgid "Players land in the landing zone with this ID (none painted: anywhere)"
+msgstr "Gracze lądują w strefie lądowania z tym ID (brak strefy: gdziekolwiek)"
+
+msgid "Pliers"
+msgstr "Kombinerki"
+
+msgid "Plus"
+msgstr "Plus"
+
+msgid "Poison Mist"
+msgstr "Trująca mgła"
+
+msgid "Poison Mist (over)"
+msgstr "Trująca mgła (nad)"
+
+msgid "Poison mist"
+msgstr "Trująca mgła"
+
+msgid "Pool Hall"
+msgstr "Sala bilardowa"
+
+msgid "Port (UDP)"
+msgstr "Port (UDP)"
+
+msgid "Portals"
+msgstr "Portale"
+
+msgid "Portals: a pair of your own"
+msgstr "Portale: twoja własna para"
+
+msgid "Power Plant"
+msgstr "Elektrownia"
+
+msgid "Power-up / Curse"
+msgstr "Wzmocnienie / klątwa"
+
+msgid "Power-up / curse / blessing"
+msgstr "Wzmocnienie / klątwa / błogosławieństwo"
+
+msgid "Power-up on the floor hit by an explosion"
+msgstr "Wzmocnienie na podłodze trafione wybuchem"
+
+msgid "Power-ups"
+msgstr "Wzmocnienia"
+
+msgid "Presets"
+msgstr "Gotowe"
+
+msgid "Press Space or A to play again   ·   Esc or Start for menu"
+msgstr "Spacja lub A: zagraj ponownie   ·   Esc lub Start: menu"
+
+msgid "Press a key... (Esc: cancel)"
+msgstr "Naciśnij klawisz... (Esc: anuluj)"
+
+msgid "Press any button to continue"
+msgstr "Naciśnij dowolny przycisk, aby kontynuować"
+
+msgid "Press any button to continue%s   ·   Esc / Start: menu"
+msgstr "Naciśnij dowolny przycisk, aby kontynuować%s   ·   Esc / Start: menu"
+
+msgid "Press or tilt... (Esc: cancel)"
+msgstr "Naciśnij lub wychyl... (Esc: anuluj)"
+
+msgid "Problem"
+msgstr "Problem"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Purple"
+msgstr "Fioletowy"
+
+msgid "Push on players and bodies (tiles/s)"
+msgstr "Pchanie graczy i ciał (pola/s)"
+
+msgid "Put them back"
+msgstr "Przywróć"
+
+msgid "Pyramid"
+msgstr "Piramida"
+
+msgid "Quarry"
+msgstr "Kamieniołom"
+
+msgid "Quick colors"
+msgstr "Szybkie kolory"
+
+msgid "Quit"
+msgstr "Wyjdź"
+
+msgid "Quit to Lobby"
+msgstr "Wyjdź do lobby"
+
+msgid "ROUND OVER"
+msgstr "KONIEC RUNDY"
+
+msgid "RULES"
+msgstr "ZASADY"
+
+msgid "Radar"
+msgstr "Radar"
+
+msgid "Radar: points to players off the screen (only drops where the Radar rules below allow - with both on, never)"
+msgstr "Radar: wskazuje graczy poza ekranem (wypada tylko tam, gdzie pozwalają zasady radaru poniżej - przy obu włączonych nigdy)"
+
+msgid "Reach (tiles)"
+msgstr "Zasięg (pola)"
+
+msgid "Reactor"
+msgstr "Reaktor"
+
+msgid "Ready"
+msgstr "Gotowy"
+
+msgid "Ready!"
+msgstr "Gotowy!"
+
+msgid "Recycling Plant"
+msgstr "Sortownia"
+
+msgid "Red"
+msgstr "Czerwony"
+
+msgid "Redone"
+msgstr "Ponowiono"
+
+msgid "Remote Bomb"
+msgstr "Zdalna bomba"
+
+msgid "Remote bomb"
+msgstr "Zdalna bomba"
+
+msgid "Remote bomb: goes off when you say"
+msgstr "Zdalna bomba: wybucha na twój sygnał"
+
+msgid "Remove"
+msgstr "Usuń"
+
+msgid "Remove & Leave"
+msgstr "Usuń i wyjdź"
+
+msgid "Remove paint"
+msgstr "Usuń farbę"
+
+msgid "Remove paint\nTakes the paint off plain floor"
+msgstr "Usuń farbę\nZdejmuje farbę ze zwykłej podłogi"
+
+msgid "Replace - the old one is knocked away"
+msgstr "Zastąp - stara zostaje odrzucona"
+
+msgid "Replace the old curse"
+msgstr "Zastąp starą klątwę"
+
+msgid "Replace: the old one burns up"
+msgstr "Zastąp: stare się spala"
+
+msgid "Reset to Defaults"
+msgstr "Przywróć domyślne"
+
+msgid "Reset to default"
+msgstr "Przywróć domyślne"
+
+msgid "Resize"
+msgstr "Zmień rozmiar"
+
+msgid "Resized to %d × %d"
+msgstr "Zmieniono rozmiar na %d × %d"
+
+msgid "Resume"
+msgstr "Wznów"
+
+msgid "Revert"
+msgstr "Cofnij"
+
+msgid "Right"
+msgstr "W prawo"
+
+msgid "Right %s"
+msgstr "Prawy %s"
+
+msgid "Right click"
+msgstr "Prawy klik"
+
+msgid "Right stick"
+msgstr "Prawa gałka"
+
+msgid "Right stick %s"
+msgstr "Prawa gałka %s"
+
+msgid "Ring"
+msgstr "Pierścień"
+
+msgid "Rings"
+msgstr "Pierścienie"
+
+msgid "Ritual Circle"
+msgstr "Krąg rytualny"
+
+msgid "River Crossing"
+msgstr "Przeprawa"
+
+msgid "Rooftops"
+msgstr "Dachy"
+
+msgid "Rotate clockwise / anticlockwise"
+msgstr "Obróć zgodnie / przeciwnie do ruchu wskazówek zegara"
+
+msgid "Round"
+msgstr "Runda"
+
+msgid "Round glasses"
+msgstr "Okrągłe okulary"
+
+msgid "Round wins to take the match"
+msgstr "Wygrane rundy potrzebne do zwycięstwa w meczu"
+
+msgid "Roundabout"
+msgstr "Rondo"
+
+msgid "Rules"
+msgstr "Zasady"
+
+msgid "SIZE"
+msgstr "ROZMIAR"
+
+msgid "SUDDEN DEATH"
+msgstr "NAGŁA ŚMIERĆ"
+
+msgid "SUDDEN DEATH  -  %s"
+msgstr "NAGŁA ŚMIERĆ  -  %s"
+
+msgid "Sapper"
+msgstr "Saper"
+
+msgid "Sapper: walk over other players' bombs to defuse them"
+msgstr "Saper: przejdź po bombach innych graczy, aby je rozbroić"
+
+msgid "Save"
+msgstr "Zapisz"
+
+msgid "Save & Back"
+msgstr "Zapisz i wróć"
+
+msgid "Save & Play"
+msgstr "Zapisz i graj"
+
+msgid "Save this level as a file anywhere on this computer"
+msgstr "Zapisz ten poziom jako plik w dowolnym miejscu na tym komputerze"
+
+msgid "Saved \"%s\""
+msgstr "Zapisano „%s”"
+
+msgid "Scarf"
+msgstr "Szalik"
+
+msgid "Scatter"
+msgstr "Rozsypują się"
+
+msgid "Scatter within (tiles, 0 = anywhere in the arena)"
+msgstr "Rozsypują się w promieniu (pola, 0 = gdziekolwiek na arenie)"
+
+msgid "Scenario chances"
+msgstr "Szanse scenariuszy"
+
+msgid "Score"
+msgstr "Wynik"
+
+msgid "Scoring"
+msgstr "Punktacja"
+
+msgid "Screen corners"
+msgstr "W rogach ekranu"
+
+msgid "Search icons...  (Ctrl+F)"
+msgstr "Szukaj ikon...  (Ctrl+F)"
+
+msgid "Search the tiles - or, painting, the icons"
+msgstr "Szukaj pól - lub, przy malowaniu, ikon"
+
+msgid "Search tiles...  (Ctrl+F)"
+msgstr "Szukaj pól...  (Ctrl+F)"
+
+msgid "Select an area"
+msgstr "Zaznacz obszar"
+
+msgid "Select everything"
+msgstr "Zaznacz wszystko"
+
+msgid "Select something to copy first (Shift+drag)"
+msgstr "Najpierw zaznacz coś do skopiowania (Shift+przeciągnij)"
+
+msgid "Select something to cut first (Shift+drag)"
+msgstr "Najpierw zaznacz coś do wycięcia (Shift+przeciągnij)"
+
+msgid "Selecting & clipboard"
+msgstr "Zaznaczanie i schowek"
+
+msgid "Settings"
+msgstr "Ustawienia"
+
+msgid "Shades"
+msgstr "Okulary przeciwsłoneczne"
+
+msgid "Shape"
+msgstr "Kształt"
+
+msgid "Share of them that scatter (%)"
+msgstr "Część, która się rozsypuje (%)"
+
+msgid "Shatter into pieces"
+msgstr "Rozbicie na kawałki"
+
+msgid "Shockwave"
+msgstr "Fala uderzeniowa"
+
+msgid "Shockwave: kicks nearby bombs away"
+msgstr "Fala uderzeniowa: odpycha pobliskie bomby"
+
+msgid "Shortcuts"
+msgstr "Skróty"
+
+msgid "Show advanced"
+msgstr "Pokaż zaawansowane"
+
+msgid "Show or hide these shortcuts"
+msgstr "Pokaż lub ukryj te skróty"
+
+msgid "Show player HUD (bombs, reload, curses)"
+msgstr "Pokazuj interfejs gracza (bomby, przeładowanie, klątwy)"
+
+msgid "Show the round clock (time until sudden death)"
+msgstr "Pokazuj zegar rundy (czas do nagłej śmierci)"
+
+msgid "Show the tile each bomb counts as being on"
+msgstr "Pokaż pole, na którym liczy się każda bomba"
+
+msgid "Shuffle level order"
+msgstr "Losowa kolejność poziomów"
+
+msgid "Sidebar & files"
+msgstr "Panel boczny i pliki"
+
+msgid "Sidebar: Tiles / Paint / Level"
+msgstr "Panel boczny: Pola / Malowanie / Poziom"
+
+msgid "Siege"
+msgstr "Oblężenie"
+
+msgid "Sinkholes"
+msgstr "Zapadliska"
+
+msgid "Skull"
+msgstr "Czaszka"
+
+msgid "Slippery"
+msgstr "Śliskość"
+
+msgid "Slippery: every floor is ice"
+msgstr "Śliskość: każda podłoga to lód"
+
+msgid "Slow Reload"
+msgstr "Wolne przeładowanie"
+
+msgid "Slow reload"
+msgstr "Wolne przeładowanie"
+
+msgid "Slow reload: bombs come back much slower"
+msgstr "Wolne przeładowanie: bomby wracają dużo wolniej"
+
+msgid "Slows kicked bombs by (%, 100 = stops them)"
+msgstr "Spowalnia kopnięte bomby o (%, 100 = zatrzymuje je)"
+
+msgid "Slows players by (%)"
+msgstr "Spowalnia graczy o (%)"
+
+msgid "Sluggish"
+msgstr "Ospałość"
+
+msgid "Sluggish: very slow"
+msgstr "Ospałość: bardzo wolno"
+
+msgid "Smoke Bomb"
+msgstr "Bomba dymna"
+
+msgid "Smoke bomb"
+msgstr "Bomba dymna"
+
+msgid "Smoke bomb: hides everyone in a cloud"
+msgstr "Bomba dymna: chowa wszystkich w chmurze"
+
+msgid "Smooth (grid, animated)"
+msgstr "Płynny (siatka, animowany)"
+
+msgid "Snap (grid, instant)"
+msgstr "Skokowy (siatka, natychmiast)"
+
+msgid "Snowball Fight"
+msgstr "Bitwa na śnieżki"
+
+msgid "Soft Block"
+msgstr "Skrzynka"
+
+msgid "Soft edge of the light (tiles)"
+msgstr "Miękka krawędź światła (pola)"
+
+msgid "Some levels bring their own rules (marked in the list). Off: every level is played by the Match Settings."
+msgstr "Niektóre poziomy mają własne zasady (oznaczone na liście). Wyłączone: każdy poziom gra się według ustawień meczu."
+
+msgid "Sound effects volume (%)"
+msgstr "Głośność efektów (%)"
+
+msgid "Space Station"
+msgstr "Stacja kosmiczna"
+
+msgid "Spawn P1"
+msgstr "Start G1"
+
+msgid "Spawn P2"
+msgstr "Start G2"
+
+msgid "Spawn P3"
+msgstr "Start G3"
+
+msgid "Spawn P4"
+msgstr "Start G4"
+
+msgid "Spawn P5"
+msgstr "Start G5"
+
+msgid "Spawn P6"
+msgstr "Start G6"
+
+msgid "Spawn P7"
+msgstr "Start G7"
+
+msgid "Spawn P8"
+msgstr "Start G8"
+
+msgid "Spawns"
+msgstr "Starty"
+
+msgid "Speed"
+msgstr "Szybkość"
+
+msgid "Speed (tiles/s)"
+msgstr "Szybkość (pola/s)"
+
+msgid "Speed Mist"
+msgstr "Mgła przyspieszenia"
+
+msgid "Speed Mist (over)"
+msgstr "Mgła przyspieszenia (nad)"
+
+msgid "Speed at first (tiles/s)"
+msgstr "Szybkość na początku (pola/s)"
+
+msgid "Speed mist"
+msgstr "Mgła przyspieszenia"
+
+msgid "Speed power-ups everyone starts with"
+msgstr "Wzmocnienia szybkości na start dla wszystkich"
+
+msgid "Speed: very fast, can't slow down"
+msgstr "Szybkość: bardzo szybko, bez możliwości zwolnienia"
+
+msgid "Speedway"
+msgstr "Tor wyścigowy"
+
+msgid "Spiral"
+msgstr "Spirala"
+
+msgid "Spire"
+msgstr "Iglica"
+
+msgid "Splits the screen: you and your clone"
+msgstr "Dzieli ekran: ty i twój klon"
+
+msgid "Spread (tiles)"
+msgstr "Rozrzut (pola)"
+
+msgid "Square"
+msgstr "Kwadrat"
+
+msgid "Stack: both blessings at once"
+msgstr "Sumuj: oba błogosławieństwa naraz"
+
+msgid "Stack: both curses at once"
+msgstr "Sumuj: obie klątwy naraz"
+
+msgid "Standing on one sends you again after (s, 0 = never)"
+msgstr "Stanie na nim przenosi ponownie po (s, 0 = nigdy)"
+
+msgid "Stands on the floor - can go on ice, goo, pads, ..."
+msgstr "Stoi na podłodze - może być na lodzie, mazi, platformach..."
+
+msgid "Star"
+msgstr "Gwiazda"
+
+msgid "Star glasses"
+msgstr "Okulary-gwiazdy"
+
+msgid "Start Match"
+msgstr "Rozpocznij mecz"
+
+msgid "Start blank  (%d × %d)"
+msgstr "Zacznij od pustego  (%d × %d)"
+
+msgid "Start now"
+msgstr "Rozpocznij teraz"
+
+msgid "Started: %s"
+msgstr "Rozpoczęto: %s"
+
+msgid "Stay"
+msgstr "Zostań"
+
+msgid "Stays on you (arrows point to your clones)"
+msgstr "Zostaje przy tobie (strzałki wskazują klony)"
+
+msgid "Stays there"
+msgstr "Zostaje"
+
+msgid "Step time for bombs (s)"
+msgstr "Czas kroku dla bomb (s)"
+
+msgid "Sticky Goo"
+msgstr "Lepka maź"
+
+msgid "Sticky goo"
+msgstr "Lepka maź"
+
+msgid "Stop pasting / clear the selection"
+msgstr "Przerwij wklejanie / wyczyść zaznaczenie"
+
+msgid "Strip Mine"
+msgstr "Kopalnia odkrywkowa"
+
+msgid "Subway"
+msgstr "Podziemie"
+
+msgid "Sudden Death"
+msgstr "Nagła śmierć"
+
+msgid "Sudden death"
+msgstr "Nagła śmierć"
+
+msgid "Sudden death after (s, 0 = never)"
+msgstr "Nagła śmierć po (s, 0 = nigdy)"
+
+msgid "Sudden death has already started this round."
+msgstr "Nagła śmierć już się zaczęła w tej rundzie."
+
+msgid "Summary"
+msgstr "Podsumowanie"
+
+msgid "Superbomb"
+msgstr "Superbomba"
+
+msgid "Superbomb: your fire destroys everything but the void"
+msgstr "Superbomba: twój ogień niszczy wszystko poza otchłanią"
+
+msgid "Superbomb: your fire destroys everything but the void, for good"
+msgstr "Superbomba: twój ogień niszczy wszystko poza otchłanią, na stałe"
+
+msgid "Supply Drop"
+msgstr "Zrzut zaopatrzenia"
+
+msgid "Supply drop"
+msgstr "Zrzut zaopatrzenia"
+
+msgid "Supply drop: pickups come down by parachute next to you"
+msgstr "Zrzut zaopatrzenia: znajdźki spadają na spadochronach obok ciebie"
+
+msgid "Swamp"
+msgstr "Bagno"
+
+msgid "Swap Ray"
+msgstr "Promień zamiany"
+
+msgid "Swap ray"
+msgstr "Promień zamiany"
+
+msgid "Swap ray: trade places with someone in front"
+msgstr "Promień zamiany: zamień się miejscami z kimś przed tobą"
+
+msgid "Switchboard"
+msgstr "Centrala"
+
+msgid "Switches off blessings (but a ghost's) and items too"
+msgstr "Wyłącza też błogosławieństwa (oprócz ducha) i przedmioty"
+
+msgid "TILE SETTINGS  (%d, %d)"
+msgstr "USTAWIENIA POLA  (%d, %d)"
+
+msgid "Tag"
+msgstr "Berek"
+
+msgid "Tag! Don't be it when time's up!"
+msgstr "Berek! Nie bądź berkiem, gdy skończy się czas!"
+
+msgid "Tag: whoever's tagged at the end dies"
+msgstr "Berek: kto na końcu jest berkiem, ginie"
+
+msgid "Take it - the old one is knocked away"
+msgstr "Weź go - stary zostaje odrzucony"
+
+msgid "Take it - the old one's gone"
+msgstr "Weź go - stary przepada"
+
+msgid "Takes the whole cell - nothing can stand on it or hang over it"
+msgstr "Zajmuje całą komórkę - nic nie może na niej stać ani nad nią wisieć"
+
+msgid "Tar Pit"
+msgstr "Smolisko"
+
+msgid "Taunt"
+msgstr "Drwina"
+
+msgid "Teleport"
+msgstr "Teleport"
+
+msgid "Teleport Lab"
+msgstr "Laboratorium teleportacji"
+
+msgid "Teleport: jump where you aim"
+msgstr "Teleport: skok tam, gdzie celujesz"
+
+msgid "Teleporter"
+msgstr "Teleporter"
+
+msgid "Teleporter %d"
+msgstr "Teleporter %d"
+
+msgid "Teleporters"
+msgstr "Teleportery"
+
+msgid "Temple"
+msgstr "Świątynia"
+
+msgid "Tennis Court"
+msgstr "Kort tenisowy"
+
+msgid "Test Arena"
+msgstr "Arena testowa"
+
+msgid "That leaves fewer than %d players."
+msgstr "Zostanie mniej niż %d graczy."
+
+msgid "The arena falls into the void"
+msgstr "Arena zapada się w otchłań"
+
+msgid "The arena is falling apart!"
+msgstr "Arena się rozpada!"
+
+msgid "The bombs are"
+msgstr "Bomby zostają"
+
+msgid "The boost lasts after leaving the mist (s)"
+msgstr "Przyspieszenie trwa po wyjściu z mgły (s)"
+
+msgid "The computer's language"
+msgstr "Język komputera"
+
+msgid "The controllers of %s are disconnected - plug them back in to carry on."
+msgstr "Kontrolery graczy %s są odłączone - podłącz je ponownie, aby kontynuować."
+
+msgid "The host closed the lobby."
+msgstr "Host zamknął lobby."
+
+msgid "The host has game version %s, you have %s - you need the same version."
+msgstr "Host ma wersję gry %s, a ty %s - potrzebna jest ta sama wersja."
+
+msgid "The host has started a match - try again once it's over."
+msgstr "Host rozpoczął mecz - spróbuj ponownie, gdy się skończy."
+
+msgid "The items they carried scatter too"
+msgstr "Niesione przedmioty też się rozsypują"
+
+msgid "The launcher's ID - its landing zone goes by it"
+msgstr "ID wyrzutni - według niego działa jej strefa lądowania"
+
+msgid "The lobby is full (%d players)."
+msgstr "Lobby jest pełne (%d graczy)."
+
+msgid "The port can be left out if it's 25565."
+msgstr "Port można pominąć, jeśli to 25565."
+
+msgid "The round is over."
+msgstr "Runda się skończyła."
+
+msgid "The snail"
+msgstr "Ślimak"
+
+msgid "The swap takes (s)"
+msgstr "Zamiana trwa (s)"
+
+msgid "The void"
+msgstr "Otchłań"
+
+msgid "Their crates can drop blessings"
+msgstr "Z ich skrzynek mogą wypadać błogosławieństwa"
+
+msgid "Their crates can drop curses"
+msgstr "Z ich skrzynek mogą wypadać klątwy"
+
+msgid "Their crates can drop items"
+msgstr "Z ich skrzynek mogą wypadać przedmioty"
+
+msgid "Their crates can drop power-ups"
+msgstr "Z ich skrzynek mogą wypadać wzmocnienia"
+
+msgid "Their fire reaches up to (tiles)"
+msgstr "Ich ogień sięga do (pola)"
+
+msgid "Their power-ups"
+msgstr "Jego wzmocnienia"
+
+msgid "Then left-click to paste"
+msgstr "Potem lewy klik, aby wkleić"
+
+msgid "These chances must add up to 100%%:\n%s\n\nFix them, or they will be put back to what they were."
+msgstr "Te szanse muszą sumować się do 100%%:\n%s\n\nPopraw je albo zostaną przywrócone poprzednie wartości."
+
+msgid "They land within (tiles)"
+msgstr "Lądują w promieniu (pola)"
+
+msgid "This level brings its own rules:"
+msgstr "Ten poziom ma własne zasady:"
+
+msgid "Throw"
+msgstr "Rzut"
+
+msgid "Throw distance (tiles)"
+msgstr "Odległość rzutu (pola)"
+
+msgid "Thrown"
+msgstr "Rzucone"
+
+msgid "Thrown bomb step time (s)"
+msgstr "Czas kroku rzuconej bomby (s)"
+
+msgid "Thrown off the arena's edge, bombs come in on the other side"
+msgstr "Bomby rzucone za krawędź areny wracają z drugiej strony"
+
+msgid "Throws each bomb as soon as it's dropped (with throw)"
+msgstr "Rzuca każdą bombę zaraz po położeniu (z rzutem)"
+
+msgid "Ticked rules are used whenever this level is played - in a match too, unless the match setup turns levels' own rules off. The rest are the match's own."
+msgstr "Zaznaczone zasady obowiązują zawsze, gdy gra się na tym poziomie - w meczu też, chyba że ustawienia meczu wyłączają własne zasady poziomów. Pozostałe są takie jak w meczu."
+
+msgid "Tile settings: a teleporter's ID and color, a launcher's ID, a power-up's type"
+msgstr "Ustawienia pola: ID i kolor teleportera, ID wyrzutni, rodzaj wzmocnienia"
+
+msgid "Tiles"
+msgstr "Pola"
+
+msgid "Tiles fall away faster by (% each tile)"
+msgstr "Pola zapadają się szybciej o (% na pole)"
+
+msgid "Time Stop"
+msgstr "Zatrzymanie czasu"
+
+msgid "Time between drops at first (s)"
+msgstr "Czas między zrzutami na początku (s)"
+
+msgid "Time between missiles (s)"
+msgstr "Czas między rakietami (s)"
+
+msgid "Time between tiles falling away at first (s)"
+msgstr "Czas między zapadaniem się pól na początku (s)"
+
+msgid "Time stop"
+msgstr "Zatrzymanie czasu"
+
+msgid "Time stop: other bombs stop ticking, others slow down"
+msgstr "Zatrzymanie czasu: inne bomby przestają tykać, inni zwalniają"
+
+msgid "Time to step off a tile falling away under you (s)"
+msgstr "Czas na zejście z zapadającego się pola (s)"
+
+msgid "Timing"
+msgstr "Czasy"
+
+msgid "Tomb"
+msgstr "Grobowiec"
+
+msgid "Too big to show whole: each player's camera follows them.\nOnly offered in a match when every player has a machine of their own."
+msgstr "Za duży, by pokazać go w całości: kamera każdego gracza podąża za nim.\nDostępny w meczu tylko, gdy każdy gracz ma własny komputer."
+
+msgid "Top hat"
+msgstr "Cylinder"
+
+msgid "Total"
+msgstr "Razem"
+
+msgid "Total %d%%"
+msgstr "Razem %d%%"
+
+msgid "Total %d%% - must be 100%%"
+msgstr "Razem %d%% - musi być 100%%"
+
+msgid "Touchpad"
+msgstr "Touchpad"
+
+msgid "Tower"
+msgstr "Wieża"
+
+msgid "Train Yard"
+msgstr "Bocznica"
+
+msgid "Trench"
+msgstr "Rów"
+
+msgid "Trenches"
+msgstr "Okopy"
+
+msgid "Triangle"
+msgstr "Trójkąt"
+
+msgid "Turn to dust and blow away"
+msgstr "Rozsypanie w pył i zdmuchnięcie"
+
+msgid "Undo / redo"
+msgstr "Cofnij / ponów"
+
+msgid "Undone"
+msgstr "Cofnięto"
+
+msgid "Up"
+msgstr "W górę"
+
+msgid "Use item"
+msgstr "Użyj przedmiotu"
+
+msgid "Uses per item"
+msgstr "Użycia na przedmiot"
+
+msgid "Visor"
+msgstr "Wizjer"
+
+msgid "Void Bomb"
+msgstr "Bomba otchłani"
+
+msgid "Void bomb"
+msgstr "Bomba otchłani"
+
+msgid "Void bomb: the tiles round it fall into the void"
+msgstr "Bomba otchłani: pola wokół niej zapadają się w otchłań"
+
+msgid "Volcano"
+msgstr "Wulkan"
+
+msgid "Volume"
+msgstr "Głośność"
+
+msgid "Wait before it hits (s)"
+msgstr "Czekanie przed uderzeniem (s)"
+
+msgid "Waiting for %d not ready"
+msgstr "Czekamy na niegotowych: %d"
+
+msgid "Waiting for a player"
+msgstr "Czekamy na gracza"
+
+msgid "Waiting for the host to go back to the lobby   ·   Esc / Start: menu"
+msgstr "Czekamy, aż host wróci do lobby   ·   Esc / Start: menu"
+
+msgid "Wand"
+msgstr "Różdżka"
+
+msgid "Wanders at (tiles/s, 0 = as fast as its player)"
+msgstr "Wędruje z prędkością (pola/s, 0 = jak jego gracz)"
+
+msgid "Warehouse"
+msgstr "Magazyn"
+
+msgid "Warning before a beam appears (s)"
+msgstr "Ostrzeżenie przed pojawieniem się promienia (s)"
+
+msgid "Warning before it strikes (s)"
+msgstr "Ostrzeżenie przed uderzeniem (s)"
+
+msgid "Warning sign"
+msgstr "Znak ostrzegawczy"
+
+msgid "Warp Field"
+msgstr "Pole zakrzywienia"
+
+msgid "Waterfall"
+msgstr "Wodospad"
+
+msgid "Waves"
+msgstr "Fale"
+
+msgid "Web"
+msgstr "Sieć"
+
+msgid "What they drop"
+msgstr "Co z nich wypada"
+
+msgid "What you're pasting, the selection, belts and arrows under the mouse, or the selected tile"
+msgstr "To, co wklejasz, zaznaczenie, taśmy i strzałki pod myszą albo wybrane pole"
+
+msgid "When"
+msgstr "Kiedy"
+
+msgid "When a player dies"
+msgstr "Gdy gracz zginie"
+
+msgid "Where the launcher with that ID lobs its bombs (none: anywhere). Zones can overlap."
+msgstr "Tam wyrzutnia z tym ID posyła swoje bomby (brak: gdziekolwiek). Strefy mogą się nakładać."
+
+msgid "Window resolution (windowed mode)"
+msgstr "Rozdzielczość okna (tryb okienkowy)"
+
+msgid "Windowed"
+msgstr "W oknie"
+
+msgid "With a landing zone brush: takes the cell out of that zone"
+msgstr "Z pędzlem strefy lądowania: wyjmuje komórkę z tej strefy"
+
+msgid "Wow"
+msgstr "Wow"
+
+msgid "Yellow"
+msgstr "Żółty"
+
+msgid "by %s"
+msgstr "przez: %s"
+
+msgid "by Blue"
+msgstr "przez: Niebieski"
+
+msgid "down"
+msgstr "w dół"
+
+msgid "everyone is ready"
+msgstr "wszyscy są gotowi"
+
+msgid "in order"
+msgstr "po kolei"
+
+msgid "left"
+msgstr "w lewo"
+
+msgid "no points awarded"
+msgstr "bez punktów"
+
+msgid "nothing"
+msgstr "nic"
+
+msgid "nothing picked yet"
+msgstr "jeszcze nic nie wybrano"
+
+msgid "off"
+msgstr "wył."
+
+msgid "on"
+msgstr "wł."
+
+msgid "on #%s"
+msgstr "na #%s"
+
+msgid "right"
+msgstr "w prawo"
+
+msgid "shuffled"
+msgstr "w losowej kolejności"
+
+msgid "the host is creating the match"
+msgstr "host tworzy mecz"
+
+msgid "up"
+msgstr "w górę"
+
+msgid "with %s"
+msgstr "z: %s"
+
+msgid "%d controller connected:  %s"
+msgid_plural "%d controllers connected:  %s"
+msgstr[0] "Podłączony %d kontroler:  %s"
+msgstr[1] "Podłączone %d kontrolery:  %s"
+msgstr[2] "Podłączonych %d kontrolerów:  %s"
+
+msgid "%d extra large level hidden - only played when every player has a machine of their own."
+msgid_plural "%d extra large levels hidden - only played when every player has a machine of their own."
+msgstr[0] "%d bardzo duży poziom ukryty - gra się na nim tylko, gdy każdy gracz ma własny komputer."
+msgstr[1] "%d bardzo duże poziomy ukryte - gra się na nich tylko, gdy każdy gracz ma własny komputer."
+msgstr[2] "%d bardzo dużych poziomów ukrytych - gra się na nich tylko, gdy każdy gracz ma własny komputer."
+
+msgid "%d level"
+msgid_plural "%d levels"
+msgstr[0] "%d poziom"
+msgstr[1] "%d poziomy"
+msgstr[2] "%d poziomów"
+
+msgid "%d level brings its own rules"
+msgid_plural "%d levels bring their own rules"
+msgstr[0] "%d poziom ma własne zasady"
+msgstr[1] "%d poziomy mają własne zasady"
+msgstr[2] "%d poziomów ma własne zasady"
+
+msgid "%d level hidden - room for fewer than %d players."
+msgid_plural "%d levels hidden - room for fewer than %d players."
+msgstr[0] "%d poziom ukryty - miejsce dla mniej niż %d graczy."
+msgstr[1] "%d poziomy ukryte - miejsce dla mniej niż %d graczy."
+msgstr[2] "%d poziomów ukrytych - miejsce dla mniej niż %d graczy."
+
+msgid "%d machine"
+msgid_plural "%d machines"
+msgstr[0] "%d komputer"
+msgstr[1] "%d komputery"
+msgstr[2] "%d komputerów"
+
+msgid "%s has no color or controls selected and will be removed."
+msgid_plural "%s have no color or controls selected and will be removed."
+msgstr[0] "%s nie ma wybranego koloru ani sterowania i zostanie usunięty."
+msgstr[1] "%s nie mają wybranego koloru ani sterowania i zostaną usunięci."
+msgstr[2] "%s nie mają wybranego koloru ani sterowania i zostaną usunięci."
+
+msgid "First to %d round win takes the match."
+msgid_plural "First to %d round wins takes the match."
+msgstr[0] "Mecz wygrywa, kto pierwszy wygra %d rundę."
+msgstr[1] "Mecz wygrywa, kto pierwszy wygra %d rundy."
+msgstr[2] "Mecz wygrywa, kto pierwszy wygra %d rund."
+
+msgid "Heads up: %s and %s share the key %s - change one in Settings > Controls."
+msgid_plural "Heads up: %s and %s share keys %s - change one in Settings > Controls."
+msgstr[0] "Uwaga: %s i %s mają wspólny klawisz %s - zmień jeden w Ustawienia > Sterowanie."
+msgstr[1] "Uwaga: %s i %s mają wspólne klawisze %s - zmień jeden w Ustawienia > Sterowanie."
+msgstr[2] "Uwaga: %s i %s mają wspólne klawisze %s - zmień jeden w Ustawienia > Sterowanie."
+
+msgid "Keep these display settings?\nGoing back to the old ones in %d second."
+msgid_plural "Keep these display settings?\nGoing back to the old ones in %d seconds."
+msgstr[0] "Zachować te ustawienia ekranu?\nPowrót do poprzednich za %d sekundę."
+msgstr[1] "Zachować te ustawienia ekranu?\nPowrót do poprzednich za %d sekundy."
+msgstr[2] "Zachować te ustawienia ekranu?\nPowrót do poprzednich za %d sekund."
+
+msgid "Start Match  (%d level)"
+msgid_plural "Start Match  (%d levels)"
+msgstr[0] "Rozpocznij mecz  (%d poziom)"
+msgstr[1] "Rozpocznij mecz  (%d poziomy)"
+msgstr[2] "Rozpocznij mecz  (%d poziomów)"

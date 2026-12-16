@@ -85,9 +85,7 @@ func _build() -> void:
 	var hint := Label.new()
 	hint.theme_type_variation = &"MutedLabel"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.text = "Keyboard profiles are picked as a player's device in the lobby. A controller plays with " \
-		+ "the controller profile picked next to it there. Emote on a stick: tilt it to open the wheel " \
-		+ "and point. On a key or button: hold it and point with the movement inputs."
+	hint.text = "Keyboard profiles are picked as a player's device in the lobby. A controller plays with the controller profile picked next to it there. Emote on a stick: tilt it to open the wheel and point. On a key or button: hold it and point with the movement inputs."
 	rows.add_child(hint)
 
 	# --- Bindings ---
@@ -148,7 +146,7 @@ func _on_delete_pressed() -> void:
 	var profile := Controls.find(shown_profile)
 	if Controls.is_builtin(shown_profile):
 		Controls.reset_profile(shown_profile)
-		_status.text = "%s is back as it came." % profile["name"]
+		_status.text = tr("%s is back as it came.") % tr(profile["name"])
 		return
 	Controls.delete_profile(shown_profile)
 	_show("kb_wasd" if profile["kind"] == Controls.KEYBOARD else Controls.DEFAULT_PAD_PROFILE)
@@ -164,8 +162,8 @@ func _refresh() -> void:
 	var profile := Controls.find(shown_profile)
 	_profile_option.clear()
 	for each in Controls.profiles:
-		var kind_name := "Keyboard" if each["kind"] == Controls.KEYBOARD else "Controller"
-		_profile_option.add_item("%s:  %s" % [kind_name, each["name"]])
+		var kind_name := tr("Keyboard") if each["kind"] == Controls.KEYBOARD else tr("Controller")
+		_profile_option.add_item("%s:  %s" % [kind_name, tr(each["name"])])
 		_profile_option.set_item_metadata(_profile_option.item_count - 1, each["id"])
 		if each["id"] == shown_profile:
 			_profile_option.select(_profile_option.item_count - 1)
@@ -174,8 +172,8 @@ func _refresh() -> void:
 	var builtin := Controls.is_builtin(shown_profile)
 	_delete_button.text = "Reset to default" if builtin else "Delete"
 	_delete_button.theme_type_variation = &"" if builtin else &"DangerButton"
-	_bindings_title.text = "%s BINDINGS - %s" % [
-		"KEYBOARD" if profile["kind"] == Controls.KEYBOARD else "CONTROLLER", profile["name"].to_upper()]
+	_bindings_title.text = (tr("KEYBOARD BINDINGS - %s") if profile["kind"] == Controls.KEYBOARD
+		else tr("CONTROLLER BINDINGS - %s")) % tr(profile["name"]).to_upper()
 
 	var focused := get_viewport().gui_get_focus_owner() if get_viewport() else null
 	var focus_key: String = focused.get_meta(&"binding_slot", "") if focused else ""
@@ -281,7 +279,7 @@ func put_input(action_name: String, slot: int, binding: Dictionary) -> void:
 	var before := (profile["bindings"] as Dictionary).duplicate(true)
 	_capture = []
 	if not Controls.bind(shown_profile, action_name, slot, binding):
-		_status.text = "%s can't go there." % Controls.binding_name(binding)
+		_status.text = tr("%s can't go there.") % Controls.binding_name(binding)
 		_queue_refresh()
 		return
 	_status.text = ""
@@ -290,9 +288,9 @@ func put_input(action_name: String, slot: int, binding: Dictionary) -> void:
 			continue
 		var had: bool = before.get(other, []).any(func(b: Dictionary) -> bool: return Controls.same_input(b, binding))
 		if had:
-			_status.text = "%s was %s's - %s has %s now." % [Controls.binding_name(binding),
-				Controls.ACTION_NAMES[other], Controls.ACTION_NAMES[other],
-				_names(profile["bindings"].get(other, [])) if not profile["bindings"].get(other, []).is_empty() else "nothing"]
+			_status.text = tr("%s was %s's - %s has %s now.") % [Controls.binding_name(binding),
+				tr(Controls.ACTION_NAMES[other]), tr(Controls.ACTION_NAMES[other]),
+				_names(profile["bindings"].get(other, [])) if not profile["bindings"].get(other, []).is_empty() else tr("nothing")]
 	Audio.play_ui(&"ui_confirm")
 
 

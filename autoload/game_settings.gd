@@ -111,6 +111,17 @@ enum CloneCamera {
 	SPLIT_SCREEN,     ## The screen splits: the original on the left, a clone on the right.
 }
 
+## The game's language (language). SYSTEM: Polish if the computer is set
+## to it, else English.
+enum Language {
+	SYSTEM,
+	ENGLISH,
+	POLISH,
+}
+
+## The locale each Language is in (SYSTEM: worked out - see locale_for).
+const LANGUAGE_LOCALES := { Language.ENGLISH: "en", Language.POLISH: "pl" }
+
 enum HudPosition {
 	ABOVE_PLAYER,    ## Follows each player around the arena.
 	SCREEN_CORNERS,  ## A fixed panel per player beside the arena.
@@ -331,6 +342,7 @@ const DEFAULTS := {
 	"death_weight_gore": 20,
 	"bodies_stay": false,
 	"gore_family_friendly": false,
+	"language": Language.SYSTEM,
 	# Round start
 	"round_countdown": true,
 	"finish_death_animations": true,
@@ -427,7 +439,7 @@ const DEFAULTS := {
 	"match_shuffle": true,
 	# Play levels by their own rules where they have some (LevelData.settings)
 	"match_level_rules": true,
-	# Debug menu (F3, see DebugMenu)
+	# Debug menu (~, see DebugMenu)
 	"debug_bomb_cells": false,
 	"debug_invincible": false,
 	# Audio, in percent
@@ -447,7 +459,7 @@ const DEFAULTS := {
 
 ## Kept by reset_to_defaults(): choices and personal preferences rather
 ## than gameplay tuning.
-const KEPT_ON_RESET: Array[String] = ["custom_level_path", "master_volume", "music_volume", "sfx_volume",
+const KEPT_ON_RESET: Array[String] = ["custom_level_path", "language", "master_volume", "music_volume", "sfx_volume",
 	"show_advanced_settings", "online_address", "online_port", "match_levels", "match_wins", "match_shuffle", "match_level_rules",
 	"debug_bomb_cells", "debug_invincible"]
 
@@ -968,6 +980,13 @@ var bodies_stay: bool = DEFAULTS.bodies_stay
 ## Gore bursts into rainbow goo, glitter and candy instead of blood and guts.
 var gore_family_friendly: bool = DEFAULTS.gore_family_friendly
 
+## The language the game's text is in (a Language): set, it switches at once
+## (see apply_language).
+var language: int = DEFAULTS.language:
+	set(value):
+		language = value
+		apply_language()
+
 ## Graphics, applied by the Graphics autoload: a Graphics.WindowMode; the
 ## window size ("native" or "WIDTHxHEIGHT"); the aspect ratio ("fill",
 ## "native" or a name from Graphics.ASPECT_RATIOS, e.g. "16:9").
@@ -1016,6 +1035,7 @@ var sfx_volume: int = DEFAULTS.sfx_volume:
 
 func _ready() -> void:
 	load_settings()
+	apply_language()
 
 
 func save_settings(path: String = SETTINGS_PATH) -> Error:
@@ -1087,6 +1107,19 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 	_migrate_shares(cfg)
 	_migrate_death_drops(cfg)
 	_migrate_sky_drops(cfg)
+
+
+## The locale `which` (a Language) means here.
+static func locale_for(which: int) -> String:
+	if LANGUAGE_LOCALES.has(which):
+		return LANGUAGE_LOCALES[which]
+	return "pl" if OS.get_locale_language() == "pl" else "en"
+
+
+## Puts the game's text in the language set (TranslationServer): everything
+## shown from now on - and every Control's text at once.
+func apply_language() -> void:
+	TranslationServer.set_locale(locale_for(language))
 
 
 ## Restores gameplay settings. The selected level and the volumes are kept

@@ -112,7 +112,7 @@ static func parse_size(key: String) -> Vector2i:
 ## always there, even if it doesn't fit (e.g. after moving to a smaller screen).
 func resolution_choices() -> Array[Array]:
 	var native := screen_size()
-	var choices: Array[Array] = [[NATIVE, "Native  (%d × %d)" % [native.x, native.y]]]
+	var choices: Array[Array] = [[NATIVE, tr("Native  (%d × %d)") % [native.x, native.y]]]
 	for size in RESOLUTIONS:
 		if size.x <= native.x and size.y <= native.y and size != native:
 			choices.append([size_key(size), "%d × %d  (%s)" % [size.x, size.y, ratio_name(size)]])
@@ -120,12 +120,12 @@ func resolution_choices() -> Array[Array]:
 	if not choices.any(func(choice: Array) -> bool: return choice[0] == current):
 		var size := parse_size(current)
 		if size != Vector2i.ZERO:
-			choices.append([current, "%d × %d  (bigger than this screen)" % [size.x, size.y]])
+			choices.append([current, tr("%d × %d  (bigger than this screen)") % [size.x, size.y]])
 	return choices
 
 
 func aspect_choices() -> Array[Array]:
-	var choices: Array[Array] = [[FILL, "Fill the screen"], [NATIVE, "Native  (%s)" % ratio_name(screen_size())]]
+	var choices: Array[Array] = [[FILL, "Fill the screen"], [NATIVE, tr("Native  (%s)") % ratio_name(screen_size())]]
 	for ratio_key: String in ASPECT_RATIOS:
 		choices.append([ratio_key, ratio_key])
 	return choices

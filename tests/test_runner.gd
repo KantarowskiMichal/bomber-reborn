@@ -82,6 +82,7 @@ func _reset_global_state() -> void:
 	GameSettings.match_shuffle = false
 	GameSettings.debug_bomb_cells = false
 	GameSettings.debug_invincible = false
+	GameSettings.language = GameSettings.Language.ENGLISH  # (the tests check the English text)
 	MatchState.end()
 	Controls.simulate_joypads([])  # no controllers, whatever is plugged in
 	Controls.reset_profiles()  # the built-in controls, not the player's own

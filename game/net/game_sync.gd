@@ -147,7 +147,7 @@ func _wait_for_machine(peer: int) -> void:
 	if waiting.is_empty():
 		return
 	game.wait_for_players(_reason(peer), waiting,
-		"%s lost connection - waiting for them to reconnect." % ", ".join(names))
+		tr("%s lost connection - waiting for them to reconnect.") % ", ".join(names))
 
 
 ## A dropped machine is back: its players again, and the round as it is now.

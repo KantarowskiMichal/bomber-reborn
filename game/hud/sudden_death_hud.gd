@@ -102,7 +102,7 @@ func show_time(seconds: float) -> void:
 ## It started: the banner, then the clock says what's going on.
 func show_started(scenario: int) -> void:
 	_scenario = scenario
-	_clock.text = "SUDDEN DEATH  -  %s" % SuddenDeath.TITLES[scenario]
+	_clock.text = tr("SUDDEN DEATH  -  %s") % tr(SuddenDeath.TITLES[scenario])
 	_clock.add_theme_color_override("font_color", DANGER_COLOR)
 	_banner_subtitle.text = SuddenDeath.TITLES[scenario]
 	_banner.show()

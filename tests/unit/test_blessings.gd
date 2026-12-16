@@ -358,6 +358,8 @@ func test_piercing_fire_goes_through_crates() -> void:
 func test_lucky_fire_always_gets_a_power_up_from_crates() -> void:
 	GameSettings.powerup_drop_chance = 0.0
 	GameSettings.blocks_break_when_fire_ends = false
+	GameSettings.blessing_lucky_blessings = false  # (power-ups only, so the kind is known)
+	GameSettings.blessing_lucky_items = false
 	_build(["#######", "#.s...#", "#######"])
 	_bless(Player.BlessingType.LUCKY)
 	player.use_bomb_action()

@@ -30,23 +30,40 @@ const HISTORY_LIMIT := 100
 
 const PAINT_HELP := "Left: paint · Shift+drag: select · Middle: delete · Right: tile settings · R: rotate"
 const PASTE_HELP := "Pasting - left-click: paste here · R / Shift+R: rotate · right-click or Esc: done"
+## The shortcuts panel (? or F4): [section, [[keys, what, note], ...]].
+## keys: the alternatives, each a list of key caps; note: a muted second line.
 const SHORTCUTS := [
-	["Left mouse", "Paint the selected tile (drag to paint more)"],
-	["Shift + drag", "Select an area"],
-	["Middle mouse", "Delete the top tile in a cell (drag to delete more) - then its paint, then landing zones. With the landing zone brush: take the cell out of that zone"],
-	["Shift + middle", "Clear whole cells"],
-	["Right mouse", "Tile settings: a teleporter's ID and color, a launcher's ID (and its landing zone shows), a power-up's type (painting: pick up a tile's paint)"],
-	["R / Shift + R", "Rotate clockwise / anticlockwise: what you're pasting, the selection, belts and arrows under the mouse, or the selected tile"],
-	["Ctrl + C / Ctrl + X", "Copy / cut the selection (or the cell under the mouse) - then left-click to paste"],
-	["Ctrl + V", "Paste again"],
-	["Delete", "Clear the selection"],
-	["Ctrl + A", "Select everything"],
-	["Esc", "Stop pasting / clear the selection"],
-	["Ctrl + Z / Ctrl + Y", "Undo / redo"],
-	["Ctrl + S", "Save"],
-	["Ctrl + F", "Search the tiles (or, painting, the icons)"],
-	["F1 / F2 / F3", "Sidebar: Tiles / Paint / Level"],
+	["Mouse", [
+		[[["Left click"]], "Paint the selected tile - drag to paint more", ""],
+		[[["Middle click"]], "Delete the top tile in a cell, then its paint, then landing zones - drag to delete more",
+			"With a landing zone brush: takes the cell out of that zone"],
+		[[["Shift", "Middle click"]], "Clear whole cells", ""],
+		[[["Right click"]], "Tile settings: a teleporter's ID and color, a launcher's ID, a power-up's type",
+			"Painting: picks up the tile's paint"],
+	]],
+	["Selecting & clipboard", [
+		[[["Shift", "Drag"]], "Select an area", ""],
+		[[["Ctrl", "A"]], "Select everything", ""],
+		[[["Ctrl", "C"], ["Ctrl", "X"]], "Copy / cut the selection - or the cell under the mouse", "Then left-click to paste"],
+		[[["Ctrl", "V"]], "Paste again", ""],
+		[[["Delete"]], "Clear the selection", ""],
+		[[["Esc"]], "Stop pasting / clear the selection", ""],
+	]],
+	["Editing", [
+		[[["R"], ["Shift", "R"]], "Rotate clockwise / anticlockwise",
+			"What you're pasting, the selection, belts and arrows under the mouse, or the selected tile"],
+		[[["Ctrl", "Z"], ["Ctrl", "Y"]], "Undo / redo", ""],
+	]],
+	["Sidebar & files", [
+		[[["F1"], ["F2"], ["F3"]], "Sidebar: Tiles / Paint / Level", ""],
+		[[["Ctrl", "F"]], "Search the tiles - or, painting, the icons", ""],
+		[[["Ctrl", "S"]], "Save", ""],
+		[[["F4"], ["?"]], "Show or hide these shortcuts", ""],
+	]],
 ]
+## Key caps that are words, not key labels - these are translated.
+const MOUSE_CAPS := ["Left click", "Middle click", "Right click", "Drag"]
+
 
 ## Power-up types by kind, for the Tiles page's sections.
 const POWERUPS: Array[int] = [Powerup.Type.EXTRA_BOMB, Powerup.Type.FIRE_RANGE, Powerup.Type.SPEED,
@@ -136,6 +153,8 @@ var _brush_id_spin := SpinBox.new()
 var _looks := TileLooks.new()
 var _config_popup := TileConfigPopup.new()
 var _rules_screen := LevelRulesScreen.new()
+## The shortcuts panel, right of the canvas (hidden until ? or F4).
+var _shortcuts_panel: PanelContainer
 
 @onready var _canvas: LevelCanvas = %Canvas
 @onready var _palette: TabContainer = %Palette
@@ -177,7 +196,9 @@ func _ready() -> void:
 	%LoadButton.pressed.connect(_show_load_dialog)
 	%ImportButton.pressed.connect(_show_file_dialog.bind(false))
 	%ExportButton.pressed.connect(_show_file_dialog.bind(true))
-	%HelpButton.pressed.connect(_show_shortcuts)
+	_build_shortcuts_panel()
+	%HelpButton.toggle_mode = true
+	%HelpButton.toggled.connect(set_shortcuts_visible)
 	%PlayButton.pressed.connect(_on_play)
 	%BackButton.pressed.connect(SceneRouter.goto_level_browser)
 
@@ -210,17 +231,17 @@ func _open_level(path: String, as_copy: bool) -> void:
 	var level := LevelData.load_file(path)
 	if level == null:
 		_set_level(LevelData.new())
-		_set_status("Could not open %s" % path)
+		_set_status(tr("Could not open %s") % path)
 		return
 	_set_level(level)
 	var source_name := LevelLibrary.display_name(path)
 	if as_copy or not LevelLibrary.is_user_level(path):
 		_name_edit.text = ""
-		_name_edit.placeholder_text = "Copy of %s" % source_name
-		_set_status("Copied \"%s\" - enter a new name, then save." % source_name)
+		_name_edit.placeholder_text = tr("Copy of %s") % source_name
+		_set_status(tr("Copied \"%s\" - enter a new name, then save.") % source_name)
 	else:
 		_name_edit.text = source_name
-		_set_status("Editing \"%s\"" % source_name)
+		_set_status(tr("Editing \"%s\"") % source_name)
 
 
 ## Fits the canvas into the space it has (see LevelCanvas.fit_size).
@@ -231,7 +252,7 @@ func _fit_canvas() -> void:
 func _on_apply_size() -> void:
 	_record()
 	_set_level(_level.resized(int(_width_spin.value), int(_height_spin.value)))
-	_set_status("Resized to %d × %d" % [_level.width, _level.height])
+	_set_status(tr("Resized to %d × %d") % [_level.width, _level.height])
 
 
 func _on_clear() -> void:
@@ -258,7 +279,7 @@ func _show_rules() -> void:
 ## The button says how many rules the level sets.
 func _update_rules_button() -> void:
 	var count := _level.settings.size()
-	_rules_button.text = "Level Rules (%d)..." % count if count > 0 else "Level Rules..."
+	_rules_button.text = tr("Level Rules (%d)...") % count if count > 0 else "Level Rules..."
 
 
 ## Something changed in the level: show it.
@@ -538,7 +559,7 @@ func copy() -> void:
 		return
 	_clipboard = _read_block(area)
 	_start_pasting()
-	_set_status("Copied %d × %d. %s" % [area.size.x, area.size.y, PASTE_HELP])
+	_set_status(tr("Copied %d × %d. %s") % [area.size.x, area.size.y, tr(PASTE_HELP)])
 
 
 func cut() -> void:
@@ -552,7 +573,7 @@ func cut() -> void:
 	_set_selection(Rect2i())
 	_changed()
 	_start_pasting()
-	_set_status("Cut %d × %d. %s" % [area.size.x, area.size.y, PASTE_HELP])
+	_set_status(tr("Cut %d × %d. %s") % [area.size.x, area.size.y, tr(PASTE_HELP)])
 
 
 func paste() -> void:
@@ -692,6 +713,8 @@ func handle_key(event: InputEvent) -> bool:
 			focus_search()
 		KEY_F1, KEY_F2, KEY_F3:
 			show_page(key.keycode - KEY_F1)
+		KEY_F4:
+			set_shortcuts_visible(not _shortcuts_panel.visible)
 		KEY_DELETE, KEY_BACKSPACE:
 			delete_selection()
 		KEY_ESCAPE:
@@ -721,9 +744,9 @@ func _save() -> String:
 	var path := LevelLibrary.user_level_path(level_name)
 	var err := _level.save_file(path)
 	if err != OK:
-		_set_status("Could not save %s (error %d)" % [path, err])
+		_set_status(tr("Could not save %s (error %d)") % [path, err])
 		return ""
-	_set_status("Saved \"%s\"" % LevelLibrary.display_name(path))
+	_set_status(tr("Saved \"%s\"") % LevelLibrary.display_name(path))
 	return path
 
 
@@ -743,12 +766,12 @@ func _on_play() -> void:
 func import_level(path: String) -> bool:
 	var level := LevelData.load_file(path)
 	if level == null:
-		_set_status("Could not read a level from %s" % path)
+		_set_status(tr("Could not read a level from %s") % path)
 		return false
 	_record()
 	_set_level(level)
 	_name_edit.text = path.get_file().get_basename()
-	_set_status("Imported %s - save to add it to your levels" % path.get_file())
+	_set_status(tr("Imported %s - save to add it to your levels") % path.get_file())
 	return true
 
 
@@ -758,9 +781,9 @@ func export_level(path: String) -> bool:
 		path += ".json"
 	var err := _level.save_file(path)
 	if err != OK:
-		_set_status("Could not export to %s (error %d)" % [path, err])
+		_set_status(tr("Could not export to %s (error %d)") % [path, err])
 		return false
-	_set_status("Exported to %s" % path)
+	_set_status(tr("Exported to %s") % path)
 	return true
 
 
@@ -827,29 +850,115 @@ func _show_load_dialog() -> void:
 	dialog.popup_centered()
 
 
-func _show_shortcuts() -> void:
-	var dialog := AcceptDialog.new()
-	dialog.title = "Editor Shortcuts"
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 6)
-	for entry: Array in SHORTCUTS:
-		var keys := Label.new()
-		keys.text = entry[0]
-		keys.theme_type_variation = &"SectionLabel"
-		var what := Label.new()
-		what.text = entry[1]
-		what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		what.custom_minimum_size = Vector2(420, 0)
-		grid.add_child(keys)
-		grid.add_child(what)
-	dialog.add_child(grid)
-	dialog.visibility_changed.connect(func() -> void:
-		if not dialog.visible:
-			dialog.queue_free())
-	add_child(dialog)
-	dialog.popup_centered()
+## Shows or hides the shortcuts panel (the ? button stays in step).
+func set_shortcuts_visible(on: bool) -> void:
+	_shortcuts_panel.visible = on
+	%HelpButton.set_pressed_no_signal(on)
+
+
+func _build_shortcuts_panel() -> void:
+	_shortcuts_panel = PanelContainer.new()
+	_shortcuts_panel.name = "ShortcutsPanel"
+	_shortcuts_panel.theme_type_variation = &"Card"
+	_shortcuts_panel.custom_minimum_size = Vector2(360, 0)
+	_shortcuts_panel.visible = false
+	%CanvasCard.add_sibling(_shortcuts_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	_shortcuts_panel.add_child(column)
+
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	var title := Label.new()
+	title.text = "Shortcuts"
+	title.add_theme_font_size_override("font_size", 20)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var close := Button.new()
+	close.text = "×"
+	close.tooltip_text = "Hide the shortcuts (F4)"
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(set_shortcuts_visible.bind(false))
+	header.add_child(close)
+
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 20)
+	scroll.add_child(list)
+	for section: Array in SHORTCUTS:
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 12)
+		list.add_child(box)
+		var heading := Label.new()
+		heading.theme_type_variation = &"SectionLabel"
+		heading.text = tr(section[0]).to_upper()
+		box.add_child(heading)
+		for entry: Array in section[1]:
+			box.add_child(_shortcut_row(entry))
+
+
+## One shortcut: its key caps on top, what it does under them.
+func _shortcut_row(entry: Array) -> Control:
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	var caps := HFlowContainer.new()
+	caps.add_theme_constant_override("h_separation", 4)
+	caps.add_theme_constant_override("v_separation", 4)
+	row.add_child(caps)
+	var alternatives: Array = entry[0]
+	for a in alternatives.size():
+		if a > 0:
+			caps.add_child(_cap_joint("/"))
+		var keys: Array = alternatives[a]
+		for k in keys.size():
+			if k > 0:
+				caps.add_child(_cap_joint("+"))
+			caps.add_child(_key_cap(keys[k]))
+	var what := Label.new()
+	what.text = entry[1]
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(what)
+	if entry[2] != "":
+		var note := Label.new()
+		note.theme_type_variation = &"MutedLabel"
+		note.text = entry[2]
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(note)
+	return row
+
+
+func _key_cap(key_name: String) -> Control:
+	var cap := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(1, 1, 1, 0.09)
+	style.border_color = Color(1, 1, 1, 0.22)
+	style.set_border_width_all(1)
+	style.border_width_bottom = 3
+	style.set_corner_radius_all(5)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 1
+	style.content_margin_bottom = 1
+	cap.add_theme_stylebox_override("panel", style)
+	var label := Label.new()
+	# Key labels stay as printed on the keyboard; mouse words are translated.
+	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	label.text = tr(key_name) if key_name in MOUSE_CAPS else key_name
+	label.add_theme_font_size_override("font_size", 15)
+	cap.add_child(label)
+	return cap
+
+
+func _cap_joint(text: String) -> Label:
+	var joint := Label.new()
+	joint.theme_type_variation = &"MutedLabel"
+	joint.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	joint.text = text
+	return joint
 
 
 # =============================================================================
@@ -949,7 +1058,7 @@ func _build_tiles_page() -> Control:
 	for section: Dictionary in PALETTE:
 		var title := Label.new()
 		title.theme_type_variation = &"SectionLabel"
-		title.text = (section["title"] as String).to_upper()
+		title.text = tr(section["title"] as String).to_upper()
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.custom_minimum_size = Vector2(1, 0)  # wraps instead of widening the sidebar
 		box.add_child(title)
@@ -966,7 +1075,8 @@ func _build_tiles_page() -> Control:
 			var slot := [button, tile, config]
 			button.painter = func(on: Control, rect: Rect2) -> void: _draw_tile_swatch(on, rect, slot[1], slot[2])
 			button.pressed.connect(func() -> void: _select_brush(slot[1], slot[2]))
-			button.search_text = ("%s %s %s" % [_full_name(tile, config), _label(tile, config), section["title"]]).to_lower()
+			button.search_text = ("%s %s %s %s" % [_full_name(tile, config), _label(tile, config), tr(section["title"]),
+				_english_name(tile, config)]).to_lower()  # (found by its English name too)
 			grid.add_child(button)
 			_palette_buttons.append(slot)
 			swatches.append(button)
@@ -1062,22 +1172,29 @@ func _refresh_palette() -> void:
 func brush_description() -> String:
 	match _brush_tile:
 		PAINT_BRUSH:
-			return "Paint: %s\nPlain floor only - plays like any floor" % _paint_summary()
+			return tr("Paint: %s\nPlain floor only - plays like any floor") % _paint_summary()
 		PAINT_ERASER:
-			return "Remove paint\nTakes the paint off plain floor"
+			return tr("Remove paint\nTakes the paint off plain floor")
 		LevelData.Tile.EMPTY:
-			return "Eraser\nClears whole cells"
+			return tr("Eraser\nClears whole cells")
 		LAUNCH_ZONE:
-			return "Landing zone of launcher %d\nIts bombs land only here. Middle-click takes a cell out." % _brush_id()
+			return tr("Landing zone of launcher %d\nIts bombs land only here. Middle-click takes a cell out.") % _brush_id()
 	return "%s\n%s" % [_full_name(_brush_tile, _brush_config), _layer_hint(_brush_tile)]
 
 
 static func _full_name(tile: int, config: Dictionary) -> String:
 	if tile == LAUNCH_ZONE:
-		return "Launcher landing zone"
+		return TranslationServer.translate("Launcher landing zone")
+	if tile == LevelData.Tile.POWERUP:
+		return TranslationServer.translate(Powerup.INFO[int(config.get("type", 0))]["name"])
+	return _label(tile, config)
+
+
+## A palette tile's name in English (searching finds it by that too).
+static func _english_name(tile: int, config: Dictionary) -> String:
 	if tile == LevelData.Tile.POWERUP:
 		return Powerup.INFO[int(config.get("type", 0))]["name"]
-	return _label(tile, config)
+	return LevelCanvas.info(tile)["label"] if tile >= 0 and tile != LAUNCH_ZONE else ""
 
 
 # =============================================================================
@@ -1191,7 +1308,7 @@ func _build_paint_panel() -> Control:
 func _paint_title(box: VBoxContainer, title: String) -> void:
 	var label := Label.new()
 	label.theme_type_variation = &"SectionLabel"
-	label.text = title.to_upper()
+	label.text = tr(title).to_upper()
 	box.add_child(label)
 
 
@@ -1207,7 +1324,7 @@ func _paint_caption(box: VBoxContainer, text: String) -> void:
 func _paint_swatch(key: String, id: String, name_text: String) -> PaletteSwatch:
 	var swatch := PaletteSwatch.new(PAINT_SWATCH)
 	swatch.tooltip_text = name_text
-	swatch.search_text = ("%s %s" % [name_text, id.replace(":", " ").replace("_", " ")]).to_lower()
+	swatch.search_text = ("%s %s %s" % [tr(name_text), name_text, id.replace(":", " ").replace("_", " ")]).to_lower()
 	swatch.set_meta(&"paint_value", id)
 	swatch.pressed.connect(func() -> void: set_paint_part(key, id))
 	(_paint_controls.get_or_add(key + "_swatches", []) as Array).append(swatch)
@@ -1330,16 +1447,17 @@ func _show_paint_brush() -> void:
 func _paint_summary() -> String:
 	var paint := FloorPaint.normalized(_paint_brush)
 	if paint.is_empty():
-		return "nothing picked yet"
+		return tr("nothing picked yet")
 	var parts: Array[String] = []
 	if paint.has("pattern"):
-		parts.append(FloorPaint.PATTERNS[paint["pattern"]])
+		parts.append(tr(FloorPaint.PATTERNS[paint["pattern"]]))
 	if paint.has("color"):
-		parts.append(("on #%s" if paint.has("pattern") else "#%s floor") % paint["color"])
+		parts.append((tr("on #%s") if paint.has("pattern") else tr("#%s floor")) % paint["color"])
 	if paint.has("icon"):
 		for entry: Array in FloorPaint.icons():
 			if entry[0] == paint["icon"]:
-				parts.append(("with " if not parts.is_empty() else "") + (entry[1] as String).to_lower())
+				var icon_name := tr(entry[1] as String).to_lower()
+				parts.append(tr("with %s") % icon_name if not parts.is_empty() else icon_name)
 	return " ".join(parts)
 
 
@@ -1350,25 +1468,30 @@ static func _same_kind(a: int, b: int) -> bool:
 static func _label(tile: int, config: Dictionary) -> String:
 	if tile == LevelData.Tile.POWERUP:
 		# (Curses and blessings are in their own sections: "Speed", not "Curse: Speed".)
-		return (Powerup.INFO[int(config.get("type", 0))]["name"] as String).trim_prefix("Curse: ") \
-			.trim_prefix("Blessing: ").trim_prefix("Item: ")
+		return TranslationServer.translate((Powerup.INFO[int(config.get("type", 0))]["name"] as String).trim_prefix("Curse: ") \
+			.trim_prefix("Blessing: ").trim_prefix("Item: "))
 	if tile == LevelData.Tile.TELEPORTER:
-		return "Teleporter %d" % int(config.get("id", 1))
+		return TranslationServer.translate("Teleporter %d") % int(config.get("id", 1))
 	if tile == LevelData.Tile.LAUNCHER:
-		return "Bomb Launcher %d" % int(config.get("id", 1))
+		return TranslationServer.translate("Bomb Launcher %d") % int(config.get("id", 1))
 	if tile == LevelData.Tile.PLAYER_LAUNCHER:
-		return "Player Launch Pad %d" % int(config.get("id", 1))
+		return TranslationServer.translate("Player Launch Pad %d") % int(config.get("id", 1))
 	if tile == LAUNCH_ZONE:
-		return "Landing zone %d" % int(config.get("id", 1))
+		return TranslationServer.translate("Landing zone %d") % int(config.get("id", 1))
 	if LevelData.is_conveyor(tile):
-		return "Belt " + LevelCanvas.info(tile)["glyph"]
+		return TranslationServer.translate("Belt %s") % LevelCanvas.info(tile)["glyph"]
 	if LevelData.is_arrow(tile):
-		return "Kick Arrow " + LevelCanvas.info(tile)["glyph"]
-	return LevelCanvas.info(tile)["label"].trim_suffix(" (over)")
+		return TranslationServer.translate("Kick Arrow %s") % LevelCanvas.info(tile)["glyph"]
+	return TranslationServer.translate(LevelCanvas.info(tile)["label"].trim_suffix(" (over)"))
 
 
-## Which layer a palette tile goes in, for its tooltip.
+## Which layer a palette tile goes in, for its tooltip (in the game's
+## language).
 static func _layer_hint(tile: int) -> String:
+	return TranslationServer.translate(_layer_hint_text(tile))
+
+
+static func _layer_hint_text(tile: int) -> String:
 	if tile == LAUNCH_ZONE:
 		return "Where the launcher with that ID lobs its bombs (none: anywhere). Zones can overlap."
 	if tile == LevelData.Tile.LAUNCHER:

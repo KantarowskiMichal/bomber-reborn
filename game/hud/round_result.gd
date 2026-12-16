@@ -54,7 +54,7 @@ func _process(_delta: float) -> void:
 	_hint.visible = ready
 	if ready:
 		var seconds := "  (%d)" % ceili(_countdown.time_left) if not _countdown.is_stopped() else ""
-		_hint.text = "Press any button to continue%s   ·   Esc / Start: menu" % seconds
+		_hint.text = tr("Press any button to continue%s   ·   Esc / Start: menu") % seconds
 		var t := Time.get_ticks_msec() / 1000.0
 		_hint.modulate.a = 0.65 + 0.35 * sin(t * TAU * PROMPT_PULSE_RATE)
 
@@ -117,15 +117,15 @@ func show_match_result(winners: Array[Player], scorers: Array[Player],
 	_heading.text = "MATCH OVER" if is_match_over else "ROUND OVER"
 	if is_match_over:
 		if match_winners.size() == 1:
-			_set_winner_text("%s wins the match!" % match_winners[0].get_display_name(),
+			_set_winner_text(tr("%s wins the match!") % match_winners[0].get_display_name(),
 					match_winners[0].player_color)
 		else:
-			_set_winner_text("%s share the match!" % _names(match_winners), Color.WHITE)
+			_set_winner_text(tr("%s share the match!") % _names(match_winners), Color.WHITE)
 	elif winners.size() == 1:
-		_set_winner_text("%s wins the round!" % winners[0].get_display_name(), winners[0].player_color)
+		_set_winner_text(tr("%s wins the round!") % winners[0].get_display_name(), winners[0].player_color)
 	else:
-		var points := "+1 point each" if not scorers.is_empty() else "no points awarded"
-		_set_winner_text("Draw: %s  -  %s" % [_names(winners), points], Color.WHITE)
+		var points := tr("+1 point each") if not scorers.is_empty() else tr("no points awarded")
+		_set_winner_text(tr("Draw: %s  -  %s") % [_names(winners), points], Color.WHITE)
 
 	_fill_scores(players)
 	_scores_section.show()
@@ -147,11 +147,11 @@ func show_quick_result(winners: Array[Player]) -> void:
 	_quick = true
 	_heading.text = "GAME OVER"
 	if winners.size() == 1:
-		_set_winner_text("%s wins!" % winners[0].get_display_name(), winners[0].player_color)
+		_set_winner_text(tr("%s wins!") % winners[0].get_display_name(), winners[0].player_color)
 	elif winners.is_empty():
 		_set_winner_text("Draw!", Color.WHITE)
 	else:
-		_set_winner_text("Draw: %s!" % _names(winners), Color.WHITE)
+		_set_winner_text(tr("Draw: %s!") % _names(winners), Color.WHITE)
 	_scores_section.hide()
 	_menu_button.hide()
 	_hint.text = "Press Space or A to play again   ·   Esc or Start for menu"
@@ -167,7 +167,7 @@ static func _names(group: Array[Player]) -> String:
 		names.append(player.get_display_name())
 	if names.size() <= 1:
 		return "".join(names)
-	return ", ".join(names.slice(0, -1)) + " & " + names[-1]
+	return TranslationServer.translate("%s & %s") % [", ".join(names.slice(0, -1)), names[-1]]
 
 
 func _set_winner_text(text: String, color: Color) -> void:

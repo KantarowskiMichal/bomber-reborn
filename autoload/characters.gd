@@ -31,7 +31,7 @@ func create(character_name := "") -> Dictionary:
 	if characters.size() >= MAX_CHARACTERS:
 		return {}
 	if character_name == "":
-		character_name = "Character %d" % (characters.size() + 1)
+		character_name = TranslationServer.translate("Character %d") % (characters.size() + 1)
 	var character := { "id": _new_id(), "name": Lobby.clean_name(character_name), "outfit": Cosmetics.default_outfit() }
 	characters.append(character)
 	_changed()

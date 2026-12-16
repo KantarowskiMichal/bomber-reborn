@@ -185,7 +185,7 @@ func show_tab(index: int) -> void:
 		card.add_child(rows)
 		var title_label := Label.new()
 		title_label.theme_type_variation = &"SectionLabel"
-		title_label.text = section["title"].to_upper()
+		title_label.text = tr(section["title"]).to_upper()
 		rows.add_child(title_label)
 		for item: Dictionary in items:
 			rows.add_child(_make_heading(item["heading"]) if SettingsCatalog.is_heading(item) else _make_row(item))

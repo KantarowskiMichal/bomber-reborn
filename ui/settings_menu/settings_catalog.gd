@@ -71,6 +71,11 @@ const MENUS := {
 				{ "key": "gore_family_friendly", "label": "Family-friendly gore (rainbows, glitter and candy)" },
 			]},
 		]},
+		{ "tab": "Language", "sections": [
+			{ "title": "Language", "items": [
+				{ "key": "language", "label": "Language of the game", "options": ["The computer's language", "English", "Polski"] },
+			]},
+		]},
 	],
 	MATCH: [
 		{ "tab": "Rules", "sections": [
@@ -530,7 +535,8 @@ static func describe(key: String, value: Variant) -> String:
 					if is_heading(item):
 						heading = item["heading"]
 					elif item["key"] == key:
-						var label: String = item["label"] if heading == "" else "%s - %s" % [heading, item["label"]]
+						var label: String = TranslationServer.translate(item["label"]) if heading == "" \
+							else "%s - %s" % [TranslationServer.translate(heading), TranslationServer.translate(item["label"])]
 						return "%s: %s" % [label, _value_text(item, value)]
 	return "%s: %s" % [key, value]
 
@@ -613,9 +619,9 @@ static func _value_text(item: Dictionary, value: Variant) -> String:
 	if item.has("options") or item.has("options_from"):
 		for choice: Array in choices_for(item):
 			if choice[0] == value:
-				return str(choice[1])
+				return TranslationServer.translate(str(choice[1]))
 	if value is bool:
-		return "on" if value else "off"
+		return TranslationServer.translate("on" if value else "off")
 	if item.has("scale"):
 		value = snappedf(to_shown(item, float(value)), 0.01)
 	if item.has("linked") or item.get("scale", 1) == 100:

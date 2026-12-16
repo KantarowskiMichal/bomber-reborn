@@ -173,7 +173,7 @@ func _build_rows() -> void:
 
 		var title := Label.new()
 		title.theme_type_variation = &"SectionLabel"
-		title.text = section["title"].to_upper()
+		title.text = tr(section["title"]).to_upper()
 		rows.add_child(title)
 
 		var items: Array = section["items"]
@@ -245,6 +245,8 @@ func _make_row(item: Dictionary) -> Control:
 		dropdown.item_selected.connect(func(index: int) -> void:
 			var before: Variant = GameSettings.get(key)
 			GameSettings.set(key, choices[index][0])
+			if key == "language":  # (what's put together from pieces: again, in the new language)
+				show_tab.call_deferred(_tab)
 			if key in GRAPHICS_KEYS and before != choices[index][0]:
 				_confirm_graphics({ key: before }))
 		control = dropdown
@@ -383,7 +385,7 @@ func _refresh_total(group: String) -> void:
 		return
 	var label: Label = _linked_totals[group]
 	var total := linked_total(group)
-	label.text = "Total %d%%" % total if total == 100 else "Total %d%% - must be 100%%" % total
+	label.text = tr("Total %d%%") % total if total == 100 else tr("Total %d%% - must be 100%%") % total
 	label.add_theme_color_override("font_color", TOTAL_OK_COLOR if total == 100 else TOTAL_BAD_COLOR)
 
 
@@ -477,8 +479,8 @@ func _confirm_graphics(previous: Dictionary) -> void:
 	dialog.cancel_button_text = "Revert"
 	var seconds_left := [revert_seconds]
 	var update_text := func() -> void:
-		dialog.dialog_text = "Keep these display settings?\nGoing back to the old ones in %d second%s." % [
-			seconds_left[0], "" if seconds_left[0] == 1 else "s"]
+		dialog.dialog_text = tr_n("Keep these display settings?\nGoing back to the old ones in %d second.",
+			"Keep these display settings?\nGoing back to the old ones in %d seconds.", seconds_left[0]) % seconds_left[0]
 	update_text.call()
 
 	var decided := [false]
@@ -558,11 +560,11 @@ func _leave() -> void:
 func _confirm_unbalanced(groups: Array[String]) -> void:
 	var lines: Array[String] = []
 	for group in groups:
-		lines.append("  %s: %d%%" % [SettingsCatalog.linked_group_title(group), linked_total(group)])
+		lines.append("  %s: %d%%" % [tr(SettingsCatalog.linked_group_title(group)), linked_total(group)])
 	var dialog := ConfirmationDialog.new()
 	dialog.name = "UnbalancedDialog"
 	dialog.title = "Chances Don't Add Up"
-	dialog.dialog_text = "These chances must add up to 100%%:\n%s\n\nFix them, or they will be put back to what they were." \
+	dialog.dialog_text = tr("These chances must add up to 100%%:\n%s\n\nFix them, or they will be put back to what they were.") \
 		% "\n".join(lines)
 	dialog.ok_button_text = "Fix them"
 	dialog.cancel_button_text = "Put them back"

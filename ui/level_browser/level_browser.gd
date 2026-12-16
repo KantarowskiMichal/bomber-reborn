@@ -93,7 +93,7 @@ func _make_button(text: String, on_pressed: Callable) -> Button:
 func _confirm_delete(path: String, level_name: String) -> void:
 	var dialog := ConfirmationDialog.new()
 	dialog.title = "Delete Level"
-	dialog.dialog_text = "Delete \"%s\"? This cannot be undone." % level_name
+	dialog.dialog_text = tr("Delete \"%s\"? This cannot be undone.") % level_name
 	dialog.ok_button_text = "Delete"
 	dialog.confirmed.connect(_delete_level.bind(path))
 	dialog.visibility_changed.connect(func() -> void:
@@ -128,7 +128,7 @@ func _show_new_level_dialog() -> AcceptDialog:
 	box.add_theme_constant_override("separation", 8)
 	dialog.add_child(box)
 
-	var blank := _make_button("Start blank  (%d × %d)" % [LevelData.DEFAULT_WIDTH, LevelData.DEFAULT_HEIGHT],
+	var blank := _make_button(tr("Start blank  (%d × %d)") % [LevelData.DEFAULT_WIDTH, LevelData.DEFAULT_HEIGHT],
 			SceneRouter.open_level_editor.bind("", false))
 	blank.theme_type_variation = &"PrimaryButton"
 	box.add_child(blank)

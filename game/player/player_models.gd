@@ -22,8 +22,9 @@ static func count() -> int:
 
 ## The color's name, e.g. "Green" - also what a player without a name of
 ## their own is called.
+## Its color's name, in the game's language.
 static func get_model_name(model: int) -> String:
-	return MODELS[model]["name"]
+	return TranslationServer.translate(MODELS[model]["name"])
 
 
 static func get_color(model: int) -> Color:

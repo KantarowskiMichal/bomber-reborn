@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Hidden debug menu: F3 opens and closes it, anywhere (menus or a game).
+## Hidden debug menu: the console key (` / ~, left of 1) opens and closes it,
+## anywhere (menus or a game) - except while typing in a text box.
 ## Autoloaded as "DebugMenu". Its options are GameSettings debug_* values,
 ## remembered like any setting:
 ## - debug_bomb_cells: each bomb tints the tile it counts as being on - the
@@ -9,7 +10,8 @@ extends CanvasLayer
 ## And, during a round: start sudden death now, with the scenario picked
 ## (see Game.debug_start_sudden_death).
 
-const TOGGLE_KEY := KEY_F3
+## Matched by position on the keyboard, so it is the same key on any layout.
+const TOGGLE_KEY := KEY_QUOTELEFT
 
 var _panel: PanelContainer
 var _bomb_cells: CheckBox
@@ -31,7 +33,7 @@ func _ready() -> void:
 	_panel.add_child(content)
 	var title := Label.new()
 	title.theme_type_variation = &"SectionLabel"
-	title.text = "DEBUG  (F3)"
+	title.text = "DEBUG  (~)"
 	content.add_child(title)
 	_bomb_cells = CheckBox.new()
 	_bomb_cells.text = "Show the tile each bomb counts as being on"
@@ -69,9 +71,15 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key and key.pressed and not key.echo and key.keycode == TOGGLE_KEY:
+	if key and key.pressed and not key.echo and key.physical_keycode == TOGGLE_KEY and not _typing():
 		get_viewport().set_input_as_handled()
 		toggle()
+
+
+## True while a text box has the keyboard (the key types a character there).
+func _typing() -> bool:
+	var focus := get_viewport().gui_get_focus_owner()
+	return focus is LineEdit or focus is TextEdit
 
 
 func toggle() -> void:
@@ -104,6 +112,6 @@ func _start_sudden_death() -> void:
 		_status.text = "(during a round)"
 		return
 	var problem := game.debug_start_sudden_death(_scenario.get_selected_id() as SuddenDeath.Scenario)
-	_status.text = problem if problem != "" else "Started: %s" % _scenario.get_item_text(_scenario.selected)
+	_status.text = problem if problem != "" else tr("Started: %s") % tr(_scenario.get_item_text(_scenario.selected))
 	if problem == "":
 		toggle()  # (out of the way)

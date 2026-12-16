@@ -56,15 +56,16 @@ func _ready() -> void:
 	if _hidden_count > 0:
 		var note := Label.new()
 		note.theme_type_variation = &"MutedLabel"
-		note.text = "%d level%s hidden - room for fewer than %d players." % [
-			_hidden_count, "" if _hidden_count == 1 else "s", Lobby.player_count()]
+		note.text = tr_n("%d level hidden - room for fewer than %d players.",
+			"%d levels hidden - room for fewer than %d players.", _hidden_count) % [_hidden_count, Lobby.player_count()]
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_level_list.add_child(note)
 	if _hidden_large > 0:
 		var note := Label.new()
 		note.theme_type_variation = &"MutedLabel"
-		note.text = "%d extra large level%s hidden - only played when every player has a machine of their own." % [
-			_hidden_large, "" if _hidden_large == 1 else "s"]
+		note.text = tr_n("%d extra large level hidden - only played when every player has a machine of their own.",
+			"%d extra large levels hidden - only played when every player has a machine of their own.",
+			_hidden_large) % _hidden_large
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_level_list.add_child(note)
 	_select_saved_levels()
@@ -128,7 +129,7 @@ func _with_room(entries: Array) -> Array:
 ## A group's box, then its levels (indented). Groups without levels show a
 ## note instead.
 func _add_level_group(title: String, entries: Array) -> void:
-	var group_box := _make_box("%s  (%d)" % [title, entries.size()], true)
+	var group_box := _make_box("%s  (%d)" % [tr(title), entries.size()], true)
 	group_box.disabled = entries.is_empty()
 	_level_list.add_child(group_box)
 	var indent := MarginContainer.new()
@@ -145,12 +146,12 @@ func _add_level_group(title: String, entries: Array) -> void:
 
 	var paths: Array[String] = []
 	for entry: Dictionary in entries:
-		var check := _make_box(entry["name"], false)
-		_names[entry["path"]] = entry["name"]
+		var check := _make_box(tr(entry["name"]), false)
+		_names[entry["path"]] = tr(entry["name"])  # (a built-in level's name: in the game's language)
 		var rules := LevelLibrary.level_rules(entry["path"])
 		if not rules.is_empty():
 			_level_rules[entry["path"]] = rules
-			var lines: Array[String] = ["This level brings its own rules:"]
+			var lines: Array[String] = [tr("This level brings its own rules:")]
 			for key: String in rules:
 				lines.append("  " + SettingsCatalog.describe(key, rules[key]))
 			check.tooltip_text = "\n".join(lines)
@@ -197,20 +198,19 @@ func _refresh() -> void:
 	_all_check.set_pressed_no_signal(selected.size() == _checks.size())
 	var own_rules := _level_rules_check.button_pressed
 	for path: String in _level_rules:
-		_checks[path].text = _names[path] + (RULES_MARK if own_rules else RULES_MARK_OFF)
+		_checks[path].text = _names[path] + tr(RULES_MARK if own_rules else RULES_MARK_OFF)
 	_level_rules_check.disabled = _level_rules.is_empty()
 
 	var wins := int(_wins_spin.value)
-	var order := "shuffled" if _shuffle_check.button_pressed else "in order"
-	_summary.text = "First to %d round win%s takes the match. %s, %s, repeating until then. Draws %s." % [
-		wins, "" if wins == 1 else "s",
-		"1 level" if selected.size() == 1 else "%d levels" % selected.size(), order,
-		"give each drawn player a point" if GameSettings.draw_awards_points else "give no points"]
+	var order := tr("shuffled") if _shuffle_check.button_pressed else tr("in order")
+	_summary.text = " ".join([
+		tr_n("First to %d round win takes the match.", "First to %d round wins takes the match.", wins) % wins,
+		tr("%s, %s, repeating until then.") % [tr_n("%d level", "%d levels", selected.size()) % selected.size(), order],
+		tr("Draws give each drawn player a point.") if GameSettings.draw_awards_points else tr("Draws give no points.")])
 	var with_rules := selected.filter(func(path: String) -> bool: return _level_rules.has(path)).size()
 	if with_rules > 0:
-		var counted := "1 level brings" if with_rules == 1 else "%d levels bring" % with_rules
-		_summary.text += " %s its own rules%s." % [counted,
-			"" if own_rules else " - off: all played by the Match Settings"]
+		var counted := tr_n("%d level brings its own rules", "%d levels bring their own rules", with_rules) % with_rules
+		_summary.text += " %s%s." % [counted, "" if own_rules else tr(" - off: all played by the Match Settings")]
 
 	var names: Array[String] = []
 	for i in Lobby.player_count():
@@ -218,17 +218,17 @@ func _refresh() -> void:
 	_players.text = ", ".join(names)
 	if Net.is_online():
 		var machines := Net.machines().size()
-		_players.text += "\n(%d machine%s)" % [machines, "" if machines == 1 else "s"]
+		_players.text += "\n(%s)" % (tr_n("%d machine", "%d machines", machines) % machines)
 
 	var everyone_ready := not Net.is_online() or Net.all_ready()
 	if selected.is_empty():
 		_start_button.text = "Pick a level"
 	elif not Lobby.can_start():
-		_start_button.text = "Needs %d players" % Lobby.MIN_PLAYERS
+		_start_button.text = tr("Needs %d players") % Lobby.MIN_PLAYERS
 	elif not everyone_ready:
 		_start_button.text = "Not everyone is ready"
 	else:
-		_start_button.text = "Start Match  (%d level%s)" % [selected.size(), "" if selected.size() == 1 else "s"]
+		_start_button.text = tr_n("Start Match  (%d level)", "Start Match  (%d levels)", selected.size()) % selected.size()
 	_start_button.disabled = selected.is_empty() or not Lobby.can_start() or not everyone_ready
 
 

@@ -41,7 +41,7 @@ func _on_host_pressed() -> void:
 	var port := int(_port_spin.value)
 	var err := Net.host(port)
 	if err != OK:
-		_show_problem("Could not host on port %d - is something else using it? (error %d)" % [port, err])
+		_show_problem(tr("Could not host on port %d - is something else using it? (error %d)") % [port, err])
 		return
 	GameSettings.online_port = port
 	GameSettings.save_settings()
@@ -56,11 +56,11 @@ func _on_join_pressed() -> void:
 		return
 	var err := Net.join(address)
 	if err != OK:
-		_show_problem("Could not connect to %s (error %d)." % [address, err])
+		_show_problem(tr("Could not connect to %s (error %d).") % [address, err])
 		return
 	GameSettings.online_address = address
 	GameSettings.save_settings()
-	_set_status("Connecting to %s..." % address)
+	_set_status(tr("Connecting to %s...") % address)
 	_join_button.disabled = true
 	_host_button.disabled = true
 

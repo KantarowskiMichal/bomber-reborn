@@ -36,7 +36,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## a keyboard several players share).
 func open(paused_by := "") -> void:
 	Audio.play_ui(&"pause_open")
-	_paused_by.text = "by %s" % paused_by
+	_paused_by.text = tr("by %s") % paused_by
 	_paused_by.visible = paused_by != ""
 	show()
 	get_tree().paused = true

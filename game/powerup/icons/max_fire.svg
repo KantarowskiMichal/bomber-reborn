@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Max Fire: a flame with an arrow up. -->
+  <g transform="translate(32 31) scale(0.78) translate(-32 -31)">
+    <path d="M28 12 C33 21 42 25 40 38 C39 46 34 51 28 51 C21 51 14 46 15 38 C16 30 21 28 22 21 C25 25 26 29 27 31 C30 25 30 18 28 12 Z" fill="#141726" stroke="#141726" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M48 44 V14 M41 21 L48 14 L55 21" fill="none" stroke="#141726" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M28 12 C33 21 42 25 40 38 C39 46 34 51 28 51 C21 51 14 46 15 38 C16 30 21 28 22 21 C25 25 26 29 27 31 C30 25 30 18 28 12 Z" fill="#ffffff"/>
+    <path d="M28 32 C31 37 35 40 34 44 C33 48 30 49 28 49 C25 49 22 47 22 44 C22 40 26 38 28 32 Z" fill="#141726" fill-opacity="0.2"/>
+    <path d="M48 44 V14 M41 21 L48 14 L55 21" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

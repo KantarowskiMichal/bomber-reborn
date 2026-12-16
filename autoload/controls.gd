@@ -163,11 +163,11 @@ func is_available(device: String) -> bool:
 ## Human-readable device name for menus.
 func device_name(device: String) -> String:
 	if is_keyboard(device):
-		return "Keyboard  %s" % find(device)["name"]
+		return tr("Keyboard  %s") % tr(find(device)["name"])
 	if is_joypad(device):
 		var index := joypad_index(device)
 		var joy_name := Input.get_joy_name(index)
-		return "Controller %d%s" % [index + 1, "  (%s)" % joy_name if joy_name != "" else ""]
+		return tr("Controller %d%s") % [index + 1, "  (%s)" % joy_name if joy_name != "" else ""]
 	return device
 
 
@@ -294,8 +294,8 @@ func create_profile(kind: String, copy_of := "") -> String:
 		number += 1
 	var profile := {
 		"id": prefix + str(number),
-		"name": _unused_name("%s %d" % ["Keyboard" if kind == KEYBOARD else "Controller", number]
-			if copy_of == "" else "%s copy" % source["name"]),
+		"name": _unused_name("%s %d" % [tr("Keyboard") if kind == KEYBOARD else tr("Controller"), number]
+			if copy_of == "" else tr("%s copy") % tr(source["name"])),
 		"kind": kind,
 		"bindings": (source["bindings"] as Dictionary).duplicate(true),
 	}
@@ -449,27 +449,29 @@ static func binding_name(binding: Dictionary) -> String:
 		var key_name := OS.get_keycode_string(binding["key"])
 		match int(binding.get("location", 0)):
 			KEY_LOCATION_LEFT:
-				return "Left " + key_name
+				return TranslationServer.translate("Left %s") % key_name
 			KEY_LOCATION_RIGHT:
-				return "Right " + key_name
-		return key_name if key_name != "" else "Key %d" % binding["key"]
+				return TranslationServer.translate("Right %s") % key_name
+		return key_name if key_name != "" else TranslationServer.translate("Key %d") % binding["key"]
 	if binding.has("button"):
-		return _BUTTON_NAMES.get(binding["button"], "Button %d" % binding["button"])
+		return TranslationServer.translate(_BUTTON_NAMES.get(binding["button"], TranslationServer.translate("Button %d") % binding["button"]))
 	if binding.has("stick"):
-		return "Left stick" if binding["stick"] == JOY_AXIS_LEFT_X else "Right stick"
+		return TranslationServer.translate("Left stick" if binding["stick"] == JOY_AXIS_LEFT_X else "Right stick")
 	if binding.has("axis"):
 		var axis: int = binding["axis"]
 		var negative: bool = binding["sign"] < 0.0
 		match axis:
 			JOY_AXIS_LEFT_X, JOY_AXIS_RIGHT_X:
-				return "%s stick %s" % ["Left" if axis == JOY_AXIS_LEFT_X else "Right", "left" if negative else "right"]
+				var left := axis == JOY_AXIS_LEFT_X
+				return TranslationServer.translate(("Left stick %s" if left else "Right stick %s")) % TranslationServer.translate("left" if negative else "right")
 			JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_Y:
-				return "%s stick %s" % ["Left" if axis == JOY_AXIS_LEFT_Y else "Right", "up" if negative else "down"]
+				var left := axis == JOY_AXIS_LEFT_Y
+				return TranslationServer.translate(("Left stick %s" if left else "Right stick %s")) % TranslationServer.translate("up" if negative else "down")
 			JOY_AXIS_TRIGGER_LEFT:
 				return "LT"
 			JOY_AXIS_TRIGGER_RIGHT:
 				return "RT"
-		return "Axis %d %s" % [axis, "-" if negative else "+"]
+		return TranslationServer.translate("Axis %d %s") % [axis, "-" if negative else "+"]
 	return "-"
 
 

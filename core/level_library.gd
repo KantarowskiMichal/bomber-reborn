@@ -159,7 +159,7 @@ static func user_level_path(level_name: String, dir_path: String = USER_LEVELS_D
 static func display_name(path: String) -> String:
 	for preset in PRESETS:
 		if preset["path"] == path:
-			return preset["name"]
+			return TranslationServer.translate(preset["name"])  # (a built-in one's: in the game's language)
 	return path.get_file().get_basename()
 
 

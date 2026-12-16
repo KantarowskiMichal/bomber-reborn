@@ -56,7 +56,7 @@ static func duration() -> float:
 
 func _go() -> void:
 	is_running = false
-	_show("GO!", GO_COLOR, &"countdown_go", 0.8)
+	_show(tr("GO!"), GO_COLOR, &"countdown_go", 0.8)
 	finished.emit()
 
 

@@ -471,7 +471,7 @@ func _end(reason: String) -> void:
 	var was_online := state != State.OFFLINE
 	leave()
 	if was_online:
-		connection_ended.emit(reason)
+		connection_ended.emit(TranslationServer.translate(reason))  # (sent by the host: in English)
 
 
 # =============================================================================

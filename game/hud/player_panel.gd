@@ -45,7 +45,7 @@ func _draw() -> void:
 
 	# Name.
 	var font := get_theme_default_font()
-	var name_text := player.get_display_name() if player.team_in_round() else "%s  -  out" % player.get_display_name()
+	var name_text := player.get_display_name() if player.team_in_round() else tr("%s  -  out") % player.get_display_name()
 	draw_string(font, Vector2(56, 26), name_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 100, 16,
 		player.player_color.lightened(0.35))
 
