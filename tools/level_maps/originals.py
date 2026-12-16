@@ -109,7 +109,7 @@ level("Fortress", "fortress", mirror(FORTRESS),
       zones=zone_rows(mirror_plain(where(FORTRESS, lambda x, y, c: floor_ok(c) and not _keep(x, y), "a"))))
 
 # A bit of everything: a warp field in the middle, teleporter pairs across
-# the sides, kick arrows and goo.
+# the sides, kick arrows, and goo with a haze over it that turns you round.
 level("Funhouse", "funhouse", [
     "#############",
     "#1.ssgggss.3#",
@@ -122,6 +122,18 @@ level("Funhouse", "funhouse", [
     "#.#s#ggg#s#.#",
     "#4.ssgggss.2#",
     "#############",
+], [
+    ".............",
+    ".....zzz.....",
+    ".....zzz.....",
+    ".............",
+    ".............",
+    ".............",
+    ".............",
+    ".............",
+    ".....zzz.....",
+    ".....zzz.....",
+    ".............",
 ])
 
 # --- For up to 8 players (17 x 13) ----------------------------------------------

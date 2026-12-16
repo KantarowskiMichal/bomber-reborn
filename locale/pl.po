@@ -841,6 +841,9 @@ msgstr "Pączek"
 msgid "Dots"
 msgstr "Kropki"
 
+msgid "Double Trouble"
+msgstr "Podwójne kłopoty"
+
 msgid "Down"
 msgstr "W dół"
 
@@ -1254,6 +1257,9 @@ msgstr "ZAŁÓŻ LOBBY"
 
 msgid "Half and half"
 msgstr "Pół na pół"
+
+msgid "Hall of Mirrors"
+msgstr "Gabinet luster"
 
 msgid "Hallway"
 msgstr "Korytarz"
@@ -2362,6 +2368,9 @@ msgstr "Czerwony"
 msgid "Redone"
 msgstr "Ponowiono"
 
+msgid "Refinery"
+msgstr "Rafineria"
+
 msgid "Remote Bomb"
 msgstr "Zdalna bomba"
 
@@ -2589,6 +2598,9 @@ msgstr "Zapadliska"
 
 msgid "Skull"
 msgstr "Czaszka"
+
+msgid "Sky Islands"
+msgstr "Podniebne wyspy"
 
 msgid "Slippery"
 msgstr "Śliskość"
@@ -2997,6 +3009,9 @@ msgstr "Bomby rzucone za krawędź areny wracają z drugiej strony"
 
 msgid "Throws each bomb as soon as it's dropped (with throw)"
 msgstr "Rzuca każdą bombę zaraz po położeniu (z rzutem)"
+
+msgid "Thunderhead"
+msgstr "Burzowy szczyt"
 
 msgid "Ticked rules are used whenever this level is played - in a match too, unless the match setup turns levels' own rules off. The rest are the match's own."
 msgstr "Zaznaczone zasady obowiązują zawsze, gdy gra się na tym poziomie - w meczu też, chyba że ustawienia meczu wyłączają własne zasady poziomów. Pozostałe są takie jak w meczu."

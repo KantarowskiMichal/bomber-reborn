@@ -112,6 +112,11 @@ const PRESETS: Array[Dictionary] = [
 	{ "name": "Rooftops", "path": "res://levels/rooftops.json" },
 	{ "name": "Alleyways", "path": "res://levels/alleyways.json" },
 	{ "name": "Metro", "path": "res://levels/metro.json" },
+	{ "name": "Thunderhead", "path": "res://levels/thunderhead.json" },
+	{ "name": "Refinery", "path": "res://levels/refinery.json" },
+	{ "name": "Hall of Mirrors", "path": "res://levels/hall_of_mirrors.json" },
+	{ "name": "Sky Islands", "path": "res://levels/sky_islands.json" },
+	{ "name": "Double Trouble", "path": "res://levels/double_trouble.json" },
 	# Extra large (LevelData.extra_large): the camera follows each player.
 	{ "name": "Expanse", "path": "res://levels/expanse.json" },
 	{ "name": "Frontier", "path": "res://levels/frontier.json" },

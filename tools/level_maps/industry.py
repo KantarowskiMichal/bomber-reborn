@@ -95,7 +95,7 @@ level("Loading Dock", "loading_dock", mirror_y(DOCK),
 
 # A turbine hall: a turbine (a belt loop round a pillar) in every corner,
 # and the reactor's warp core in the middle - walk in, get thrown out the
-# far side.
+# far side. Sparks (a storm) arc round the core.
 PLANT = [
     "#########",
     "#P..s.s.s",
@@ -107,7 +107,18 @@ PLANT = [
     "#s.s.s.ww",
     "#.s.s.sww",
 ]
-level("Power Plant", "power_plant", mirror(PLANT),
+PLANT_ARCS = [
+    ".........",
+    ".........",
+    ".........",
+    ".........",
+    ".........",
+    ".........",
+    ".......!!",
+    "......!..",
+    "......!..",
+]
+level("Power Plant", "power_plant", mirror(PLANT), mirror(PLANT_ARCS),
       paint=mirror_plain(layered(where(PLANT, lambda x, y, c: floor_ok(c), "m"),
                                  where(PLANT, lambda x, y, c: floor_ok(c) and near(PLANT, x, y, "w"), "h"),
                                  where(PLANT, lambda x, y, c: (x, y) == (6, 3), "b"))),

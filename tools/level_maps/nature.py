@@ -4,7 +4,8 @@ snow, a canyon, a meadow."""
 from level_kit import *  # noqa: F401,F403
 
 # Bog everywhere: sticky goo, deep holes in it, a poison haze hanging over
-# the worst of it. Moss on the firm ground.
+# the worst of it and swamp gas (it burns) bubbling up from the middle.
+# Moss on the firm ground.
 SWAMP = [
     "#########",
     "#P..s.gg.",
@@ -20,8 +21,8 @@ SWAMP_MIST = [
     "....xx...",
     "...xx....",
     ".........",
-    ".....xx..",
-    ".....xx..",
+    ".....%%..",
+    ".....%%..",
 ]
 level("Swamp", "swamp", mirror(SWAMP), mirror(SWAMP_MIST),
       paint=mirror_plain(where(SWAMP, lambda x, y, c: floor_ok(c), "m")), legend={"m": MOSS})

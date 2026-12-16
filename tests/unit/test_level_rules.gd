@@ -114,7 +114,9 @@ func test_the_match_setup_marks_levels_with_their_own_rules() -> void:
 	_save_level_with({ "starting_has_kick": true })
 	var setup: Control = add_temp(MatchSetupScene.instantiate())
 	setup._add_level_group("Test", [{ "name": "Gimmick", "path": TMP_LEVEL }])
-	setup._checks[TMP_LEVEL].button_pressed = true
+	# Only this one (some built-in levels bring rules too).
+	for path: String in setup._checks:
+		setup._checks[path].button_pressed = path == TMP_LEVEL
 	var check: CheckBox = setup._checks[TMP_LEVEL]
 	assert_true(check.text.begins_with("Gimmick") and check.text.contains("own rules"), check.text)
 	assert_true(check.tooltip_text.contains("Everyone starts with kick: on"), check.tooltip_text)

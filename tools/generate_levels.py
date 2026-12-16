@@ -147,6 +147,9 @@ def to_json(*drawings, paint=None, legend=None, zones=None):
         out["paint"] = painted
     if zones:
         launchers = {LAUNCHERS.index(e) + 1 for (x, y), cell in taken.items() for e in cell.values() if e in LAUNCHERS}
+        # A player launch pad (J) flings into zone 1.
+        if any(e == "J" for cell in taken.values() for e in cell.values()):
+            launchers.add(1)
         listed = []
         # Never right by a spawn: nobody's shelled where they start.
         spawns = [(x, y) for (x, y), cell in taken.items() if cell.get("floor", ".") in "12345678"]
