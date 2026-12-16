@@ -290,7 +290,7 @@ level("Hourglass", "hourglass", rot180([
     "##ss.v.^.ss##",
     "#####vw^#####",
     "#####vw^#####",
-]))
+]), turned=True)
 
 # Two warp bands fold the arena: step into one and you're straight out the
 # far side. Arrows either side of a band bat a bomb back and forth across

@@ -105,7 +105,7 @@ TOWER = [
     "#..A.",
 ]
 level("Tower", "tower", mirror(TOWER),
-      paint=mirror_plain(where(TOWER, lambda x, y, c: floor_ok(c), "b")), legend={"b": paint("6a4b3a", "bricks", "5a3e30")})
+      paint=mirror_plain(where(TOWER, lambda x, y, c: floor_ok(c), "b")), legend={"b": paint("6a4b3a", "bricks", "5a3e30")}, turned=True)
 
 
 def _cross(x, y):

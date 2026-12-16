@@ -112,7 +112,7 @@ ALLEYS = [
     "#s.#g..",
 ]
 level("Alleyways", "alleyways", mirror(ALLEYS),
-      paint=mirror_plain(where(ALLEYS, lambda x, y, c: floor_ok(c), "a")), legend={"a": paint("3b3a3f", "bricks", "333237")})
+      paint=mirror_plain(where(ALLEYS, lambda x, y, c: floor_ok(c), "a")), legend={"a": paint("3b3a3f", "bricks", "333237")}, turned=True)
 
 
 def _row(*parts):
@@ -160,4 +160,4 @@ level("Metro", "metro", mirror(METRO),
       paint=mirror_plain(layered(where(METRO, lambda x, y, c: floor_ok(c), "t"),
                                  *[where(METRO, lambda x, y, c, p=p: (x, y) == p, n) for p, n in _numbers.items()])),
       legend={"t": TILES, "1": with_icon(TILES, "1", "ff9f1c"), "2": with_icon(TILES, "2", "2ec4f1"),
-              "3": with_icon(TILES, "3", "ff4fa3"), "4": with_icon(TILES, "4", "7bd84a")})
+              "3": with_icon(TILES, "3", "ff4fa3"), "4": with_icon(TILES, "4", "7bd84a")}, turned=True)

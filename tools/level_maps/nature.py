@@ -175,7 +175,7 @@ WATERFALL = [
 level("Waterfall", "waterfall", mirror_x(WATERFALL),
       paint=mirror_x_plain(layered(where(WATERFALL, lambda x, y, c: floor_ok(c), "r"),
                                    where(WATERFALL, lambda x, y, c: floor_ok(c) and near(WATERFALL, x, y, "vo"), "w"))),
-      legend={"r": GRAVEL, "w": SHALLOWS})
+      legend={"r": GRAVEL, "w": SHALLOWS}, turned=True)
 
 # A long, narrow canyon, chasms in its floor. The arrows at either end
 # send a kicked bomb the whole length of it.

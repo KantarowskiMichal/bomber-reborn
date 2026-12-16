@@ -133,7 +133,7 @@ level("Mine Shaft", "mine_shaft", [
     ".b.b...b.b.",
     ".bbbb.bbbb.",
     "...........",
-]))
+]), turned=True)
 
 # Mud everywhere - sticky pools with sinkholes in them - and a rock
 # crusher in the middle that flings any bomb dropped in it anywhere at all.

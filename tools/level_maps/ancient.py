@@ -74,7 +74,7 @@ HEDGES = [
 level("Hedge Maze", "hedge_maze", mirror(HEDGES),
       paint=mirror_plain(layered(where(HEDGES, lambda x, y, c: floor_ok(c), "g"),
                                  where(HEDGES, lambda x, y, c: floor_ok(c) and near(HEDGES, x, y, "o"), "w"))),
-      legend={"g": GRASS, "w": SHALLOWS})
+      legend={"g": GRASS, "w": SHALLOWS}, turned=True)
 
 # A stepped pyramid in the sand: an outer wall, an inner one, and the
 # treasure chamber at its heart. Each way in is a step round from the last.
@@ -111,7 +111,7 @@ SPIRE = [
     "#.s.Cs",
 ]
 level("Spire", "spire", mirror(SPIRE),
-      paint=mirror_plain(where(SPIRE, lambda x, y, c: floor_ok(c), "k")), legend={"k": paint("3a3352", "bricks", "312b46")})
+      paint=mirror_plain(where(SPIRE, lambda x, y, c: floor_ok(c), "k")), legend={"k": paint("3a3352", "bricks", "312b46")}, turned=True)
 
 # Four circle stones (pads) round a ring of runes: step on one and you're at
 # another, a quarter round.
