@@ -703,6 +703,7 @@ func _start_round() -> void:
 	if not is_client():
 		_give_starting_pickups()
 		_arena.airdrops.start()
+		_arena.start_storms()
 	if _sudden_death:
 		_sudden_death.start_clock()
 	Audio.play_battle_music()

@@ -97,7 +97,8 @@ static func _tile_nodes(tile: int, config: Dictionary) -> Array[Node]:
 			var type := int(config["type"])
 			powerup.setup(Vector2i.ZERO, (type if Powerup.INFO.has(type) else 0) as Powerup.Type)
 			return [powerup]
-		LevelData.Tile.SPEED_MIST, LevelData.Tile.POISON_MIST:
+		LevelData.Tile.SPEED_MIST, LevelData.Tile.POISON_MIST, LevelData.Tile.DAZE_MIST, \
+				LevelData.Tile.GAS_MIST, LevelData.Tile.STORM_MIST:
 			var mist := MistTile.new()
 			mist.kind = tile
 			return [mist]

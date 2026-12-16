@@ -124,6 +124,9 @@ const LAYERS: Array[Array] = [
 	[Rect2i(17, 9, 1, 3), LevelData.Tile.ICE],
 	[Rect2i(3, 17, 7, 3), LevelData.Tile.POISON_MIST],
 	[Rect2i(27, 17, 7, 3), LevelData.Tile.SPEED_MIST],
+	[Rect2i(3, 21, 7, 3), LevelData.Tile.DAZE_MIST],
+	[Rect2i(11, 21, 7, 3), LevelData.Tile.GAS_MIST],
+	[Rect2i(19, 21, 7, 3), LevelData.Tile.STORM_MIST],
 ]
 
 
@@ -310,6 +313,9 @@ const LARGE_LAYERS: Array[Array] = [
 	[Rect2i(3, 3, 11, 3), LevelData.Tile.SPEED_MIST],
 	[Rect2i(3, 31, 11, 9), LevelData.Tile.POISON_MIST],
 	[Rect2i(16, 29, 29, 1), LevelData.Tile.SPEED_MIST],
+	[Rect2i(18, 11, 11, 3), LevelData.Tile.DAZE_MIST],
+	[Rect2i(33, 11, 11, 3), LevelData.Tile.GAS_MIST],
+	[Rect2i(48, 11, 10, 3), LevelData.Tile.STORM_MIST],
 ]
 
 

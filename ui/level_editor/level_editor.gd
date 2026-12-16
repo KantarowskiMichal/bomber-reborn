@@ -88,7 +88,8 @@ static var PALETTE: Array = [
 	{ "title": "Movers · R turns them", "tiles": [[LevelData.Tile.CONVEYOR_RIGHT], [LevelData.Tile.ARROW_RIGHT]] },
 	{ "title": "Devices · right-click one to set it up", "tiles": [[LevelData.Tile.TELEPORTER], [LevelData.Tile.LAUNCHER],
 		[LevelData.Tile.PLAYER_LAUNCHER], [LAUNCH_ZONE, { "id": 1 }]] },
-	{ "title": "Mists · over the cell", "tiles": [[LevelData.Tile.SPEED_MIST], [LevelData.Tile.POISON_MIST]] },
+	{ "title": "Mists · over the cell", "tiles": [[LevelData.Tile.SPEED_MIST], [LevelData.Tile.POISON_MIST],
+		[LevelData.Tile.DAZE_MIST], [LevelData.Tile.GAS_MIST], [LevelData.Tile.STORM_MIST]] },
 	{ "title": "Spawns", "tiles": range(LevelData.Tile.SPAWN_1, LevelData.Tile.SPAWN_8 + 1).map(
 		func(tile: int) -> Array: return [tile]) },
 	{ "title": "Power-ups", "tiles": POWERUPS.map(func(type: int) -> Array:

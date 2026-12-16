@@ -112,6 +112,12 @@ msgstr "A / Enter: wybierz    B / Esc: wstecz    LB RB / Q E: zmiana zakładki"
 msgid "A blessing flickers before it ends for (s)"
 msgstr "Błogosławieństwo miga przed końcem przez (s)"
 
+msgid "A burnt-out cloud comes back after (s, 0 = never)"
+msgstr "Wypalona chmura wraca po (s, 0 = nigdy)"
+
+msgid "A cloud gets one strike per (tiles of cloud)"
+msgstr "Chmura dostaje jedno uderzenie na (pól chmury)"
+
 msgid "A faint outline"
 msgstr "Słaby zarys"
 
@@ -583,6 +589,9 @@ msgstr "Profil kontrolera (własne stworzysz w Ustawienia > Sterowanie)"
 msgid "Controls"
 msgstr "Sterowanie"
 
+msgid "Controls stay turned around after leaving it (s)"
+msgstr "Sterowanie zostaje odwrócone po wyjściu z niej (s)"
+
 msgid "Conveyor ←"
 msgstr "Taśmociąg ←"
 
@@ -750,6 +759,15 @@ msgstr "Ciemność przychodzi i odchodzi z częstotliwością (na s)"
 
 msgid "Dartboard"
 msgstr "Tarcza do rzutek"
+
+msgid "Daze Mist"
+msgstr "Mgła oszołomienia"
+
+msgid "Daze Mist (over)"
+msgstr "Mgła oszołomienia (nad)"
+
+msgid "Daze mist"
+msgstr "Mgła oszołomienia"
 
 msgid "Deadly fog"
 msgstr "Zabójcza mgła"
@@ -1143,6 +1161,15 @@ msgstr "START!"
 
 msgid "GRID"
 msgstr "SIATKA"
+
+msgid "Gas Mist"
+msgstr "Mgła gazowa"
+
+msgid "Gas Mist (over)"
+msgstr "Mgła gazowa (nad)"
+
+msgid "Gas mist"
+msgstr "Mgła gazowa"
 
 msgid "Gets faster by (tiles/s, every second)"
 msgstr "Przyspiesza o (pola/s, co sekundę)"
@@ -1605,6 +1632,9 @@ msgstr "Biblioteka"
 
 msgid "Lightning bolt"
 msgstr "Błyskawica"
+
+msgid "Lightning strikes every (s, give or take)"
+msgstr "Piorun uderza co (s, mniej więcej)"
 
 msgid "Lives everyone starts with (1 = one hit and you're out)"
 msgstr "Życia na start dla wszystkich (1 = jedno trafienie i odpadasz)"
@@ -2733,6 +2763,15 @@ msgstr "Lepka maź"
 
 msgid "Stop pasting / clear the selection"
 msgstr "Przerwij wklejanie / wyczyść zaznaczenie"
+
+msgid "Storm Mist"
+msgstr "Mgła burzowa"
+
+msgid "Storm Mist (over)"
+msgstr "Mgła burzowa (nad)"
+
+msgid "Storm mist"
+msgstr "Mgła burzowa"
 
 msgid "Strip Mine"
 msgstr "Kopalnia odkrywkowa"

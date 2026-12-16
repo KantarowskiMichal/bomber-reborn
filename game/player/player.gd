@@ -208,6 +208,9 @@ var speed_boost_time := 0.0
 ## to 0 in poison_recovery_time). So a player who gets out in time and
 ## comes back before they're over it has less time left.
 var poison := 0.0
+## Daze mist: seconds our controls stay turned around once out of it
+## (topped up to GameSettings.daze_mist_linger while in it).
+var daze_time := 0.0
 
 ## Current grid cell: the logical position used for game rules (explosion
 ## hits, power-up pickups, bomb placement, holes). In FREE mode it is the
@@ -733,6 +736,7 @@ func _lose_life(by_falling: bool) -> void:
 	blessings.clear()
 	poison = 0.0
 	speed_boost_time = 0.0
+	daze_time = 0.0
 	velocity = Vector2.ZERO
 	Audio.play(&"player_fall" if by_falling else &"player_death")
 	Log.info(_tag(), "Lost a life - %d left" % root().lives)
@@ -1402,11 +1406,17 @@ func get_move_cooldown() -> float:
 	return cooldown
 
 
-## Applies the invert curse to an input vector.
+## Applies the invert curse (or daze mist) to an input vector. Both at once
+## don't cancel out: turned around is turned around.
 func apply_curse_to_direction(direction: Vector2) -> Vector2:
-	if has_curse(CurseType.INVERT):
+	if has_curse(CurseType.INVERT) or is_dazed():
 		return -direction
 	return direction
+
+
+## Daze mist turns our controls around: in it, or not long out of it.
+func is_dazed() -> bool:
+	return daze_time > 0.0 or (_mist_here() == LevelData.Tile.DAZE_MIST and not is_ghost())
 
 
 ## On ice - or anywhere, with the slippery curse.
@@ -2002,6 +2012,10 @@ func _tick_mists(delta: float) -> void:
 		speed_boost_time = GameSettings.speed_mist_linger
 	else:
 		speed_boost_time = maxf(0.0, speed_boost_time - delta)
+	if mist == LevelData.Tile.DAZE_MIST:
+		daze_time = GameSettings.daze_mist_linger
+	else:
+		daze_time = maxf(0.0, daze_time - delta)
 	if mist == LevelData.Tile.POISON_MIST:
 		poison += delta / maxf(GameSettings.poison_mist_time, 0.01)
 	else:

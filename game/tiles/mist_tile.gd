@@ -8,6 +8,12 @@ extends Node2D
 ##   (see GameSettings.speed_mist_boost).
 ## - Poison mist: a sickly green fog rolling slowly, bubbles rising out of
 ##   it (see GameSettings.poison_mist_time).
+## - Daze mist: a violet haze with spirals turning in it (controls turn
+##   around inside - see Player.is_dazed).
+## - Gas mist: a thick yellow-green gas, wisps curling up out of it (fire
+##   sets the whole cloud alight - see Arena.ignite_gas).
+## - Storm mist: a dark thundercloud, flickering, sparks crackling (lightning
+##   strikes in it - see Arena._update_storms).
 ##
 ## Neighbouring mist of the same kind joins into one cloud (TileConnections),
 ## and the puffs drift in arena space, so a cloud moves as a whole.
@@ -15,6 +21,21 @@ extends Node2D
 const SPEED_COLOR := Color(0.6, 0.95, 1.0)
 const POISON_COLOR := Color(0.45, 0.85, 0.15)
 const POISON_DARK := Color(0.2, 0.45, 0.05)
+const DAZE_COLOR := Color(0.78, 0.45, 1.0)
+const GAS_COLOR := Color(0.85, 0.9, 0.25)
+const GAS_DARK := Color(0.55, 0.6, 0.1)
+const STORM_COLOR := Color(0.32, 0.36, 0.55)
+const STORM_DARK := Color(0.08, 0.09, 0.16)
+const STORM_SPARK := Color(0.8, 0.9, 1.0)
+## Each kind: haze color, haze opacity, breathing speed, drift speed of the
+## puffs, and the darker color every other puff takes (or none).
+const LOOKS := {
+	LevelData.Tile.SPEED_MIST: [SPEED_COLOR, 0.14, 2.1, 22.0, null],
+	LevelData.Tile.POISON_MIST: [POISON_COLOR, 0.2, 1.3, 6.0, POISON_DARK],
+	LevelData.Tile.DAZE_MIST: [DAZE_COLOR, 0.16, 1.7, 10.0, null],
+	LevelData.Tile.GAS_MIST: [GAS_COLOR, 0.22, 0.9, 4.0, GAS_DARK],
+	LevelData.Tile.STORM_MIST: [STORM_COLOR, 0.36, 1.1, 9.0, STORM_DARK],
+}
 const INSET := 3.0
 const RADIUS := 14.0
 const PUFFS := 4
@@ -23,7 +44,7 @@ const BUBBLES := 2
 ## Over blocks and power-ups' floor, under power-ups, bombs and players.
 const Z_INDEX := 1
 
-## LevelData.Tile.SPEED_MIST or POISON_MIST.
+## The mist's LevelData.Tile (see LOOKS).
 var kind := LevelData.Tile.SPEED_MIST
 ## Which neighbours are the same mist (TileConnections bits).
 var neighbors := 0
@@ -53,29 +74,90 @@ func is_poison() -> bool:
 
 
 func _draw() -> void:
-	var color := POISON_COLOR if is_poison() else SPEED_COLOR
+	var look: Array = LOOKS.get(kind, LOOKS[LevelData.Tile.SPEED_MIST])
+	var color: Color = look[0]
 	var size := float(Grid.TILE_SIZE)
 	# The haze itself, breathing a little.
-	var breath := 0.5 + 0.5 * sin(_time * (1.3 if is_poison() else 2.1))
+	var breath := 0.5 + 0.5 * sin(_time * float(look[2]))
 	var outline := TileConnections.outline(neighbors, INSET, RADIUS)
-	draw_colored_polygon(outline, Color(color, (0.2 if is_poison() else 0.14) + 0.05 * breath))
+	var haze := float(look[1]) + 0.05 * breath
+	if kind == LevelData.Tile.STORM_MIST:
+		haze += 0.25 * _storm_flash()
+	draw_colored_polygon(outline, Color(color, haze))
 	# Puffs rolling through: placed in arena space, so they carry on across
 	# a cloud's tiles, and kept to this tile's surface.
 	var rect := Rect2(Vector2.ONE * INSET, Vector2.ONE * (size - INSET * 2.0))
-	var drift_speed := 6.0 if is_poison() else 22.0
+	var drift_speed: float = look[3]
 	for i in PUFFS:
 		var lane := float(i) / PUFFS
 		var local := Vector2(
 			fposmod(position.x + _time * drift_speed + lane * 97.0 + float(_seed % 31), size),
 			fposmod(lane * size + 9.0 * sin(_time * 0.7 + i + position.x * 0.01), size))
 		var reach := 11.0 + 5.0 * sin(_time * 0.9 + i * 1.7)
-		var puff_color := POISON_DARK if is_poison() and i % 2 == 0 else color
+		var puff_color: Color = look[4] if look[4] != null and i % 2 == 0 else color
+		# (A thundercloud's dark puffs are heavier.)
+		var puff_alpha := 0.1 + 0.05 * breath + (0.15 if kind == LevelData.Tile.STORM_MIST and i % 2 == 0 else 0.0)
 		draw_circle(local.clamp(rect.position + Vector2.ONE * 6.0, rect.end - Vector2.ONE * 6.0), reach,
-			Color(puff_color, 0.1 + 0.05 * breath))
-	if is_poison():
-		_draw_bubbles(size)
-	else:
-		_draw_streaks(size)
+			Color(puff_color, puff_alpha))
+	match kind:
+		LevelData.Tile.POISON_MIST:
+			_draw_bubbles(size)
+		LevelData.Tile.DAZE_MIST:
+			_draw_spirals(size)
+		LevelData.Tile.GAS_MIST:
+			_draw_wisps(size)
+		LevelData.Tile.STORM_MIST:
+			_draw_sparks(size)
+		_:
+			_draw_streaks(size)
+
+
+## Daze mist: little spirals slowly turning, each its own way round.
+func _draw_spirals(size: float) -> void:
+	for i in 2:
+		var at := Vector2(INSET + 14.0 + float((_seed >> (i * 5)) % int(size - INSET * 2.0 - 28.0)),
+			INSET + 14.0 + float((_seed >> (i * 5 + 2)) % int(size - INSET * 2.0 - 28.0)))
+		var turn := _time * (1.6 if i == 0 else -1.2) + i
+		var points := PackedVector2Array()
+		for k in 18:
+			var t := float(k) / 17.0
+			points.append(at + Vector2.RIGHT.rotated(turn + t * TAU * 1.6) * (1.5 + t * 8.0))
+		draw_polyline(points, Color(1.0, 0.85, 1.0, 0.45 + 0.15 * sin(_time * 2.0 + i)), 1.4, true)
+
+
+## Gas mist: bubbles of gas welling up and swelling as they rise, then
+## thinning away - slow and heavy, unlike poison's popping ones.
+func _draw_wisps(size: float) -> void:
+	for i in 3:
+		var t := fposmod(_time * 0.25 + float(i) / 3.0 + float(_seed % 11) / 11.0, 1.0)
+		var x := INSET + 10.0 + float((_seed >> (i * 4)) % int(size - INSET * 2.0 - 20.0))
+		var at := Vector2(x + 2.5 * sin(_time * 1.5 + i * 2.0), size - INSET - 8.0 - t * (size * 0.55))
+		var alpha := 0.5 * sin(t * PI)
+		draw_circle(at, 2.0 + 3.5 * t, Color(0.95, 1.0, 0.55, alpha * 0.35))
+		draw_arc(at, 2.0 + 3.5 * t, 0.0, TAU, 14, Color(0.95, 1.0, 0.55, alpha), 1.2, true)
+
+
+## Storm mist: how bright the cloud flickers now, 0..1 - now and then, the
+## tiles round here together (by arena position), never all at once.
+func _storm_flash() -> float:
+	var region := Vector2i(position / (Grid.TILE_SIZE * 3.0))
+	var beat := _time * 0.7 + float(absi(hash(region)) % 100) / 100.0 * 7.0 - float(_seed % 1000) / 100.0
+	var phase := fposmod(beat, 3.0)
+	return clampf(1.0 - phase / 0.12, 0.0, 1.0) if phase < 0.12 else 0.0
+
+
+## Storm mist: little sparks crackling across, here and gone.
+func _draw_sparks(size: float) -> void:
+	for i in 2:
+		var t := fposmod(_time * 1.1 + float(i) * 0.5 + float(_seed % 7) / 7.0, 1.0)
+		if t > 0.25:
+			continue
+		var from := Vector2(INSET + 8.0 + float((_seed >> (i * 3)) % int(size - INSET * 2.0 - 30.0)),
+			INSET + 8.0 + float((_seed >> (i * 3 + 4)) % int(size - INSET * 2.0 - 16.0)))
+		var fade := 1.0 - t / 0.25
+		var points := PackedVector2Array([from, from + Vector2(-3, 5), from + Vector2(2, 7), from + Vector2(-2, 13)])
+		draw_polyline(points, Color(0.5, 0.65, 1.0, 0.45 * fade), 4.0, true)
+		draw_polyline(points, Color(STORM_SPARK, fade), 1.5, true)
 
 
 ## Speed mist: thin gusts streaking across.

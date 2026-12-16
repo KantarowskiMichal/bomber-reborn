@@ -140,6 +140,11 @@ var _lob_landings: Dictionary = {}
 ## Mists over cells (the effect layer): LevelData.Tile.SPEED_MIST or POISON_MIST.
 var _mists: Dictionary = {}  # Vector2i -> int
 var _mist_nodes: Dictionary = {}  # Vector2i -> MistTile
+## Storm mist: lightning only strikes once the round is on (start_storms).
+var storms_running := false
+var _storm_wait := -1.0
+## Cells a strike is coming down on (no two at once on one cell).
+var _storm_targets: Dictionary = {}  # Vector2i -> true
 ## Hole, ice and conveyor tiles, which join up with their neighbors.
 var _connected_tiles: Dictionary = {}  # Vector2i -> Node2D
 ## The side each conveyor is fed from (see Conveyor.entry).
@@ -201,6 +206,7 @@ func _process(delta: float) -> void:
 	_pull_to_magnets()
 	_repel_bombs()
 	_launch_players()
+	_update_storms(delta)
 
 
 # =============================================================================
@@ -1960,6 +1966,171 @@ func fill_mist(pos: Vector2i, tile: int) -> void:
 	_connect_tiles()
 
 
+## The mist over the cell goes (its node too). Call _connect_tiles after.
+func _remove_mist(pos: Vector2i) -> void:
+	_mists.erase(pos)
+	if _mist_nodes.has(pos):
+		(_mist_nodes[pos] as Node).queue_free()
+		_mist_nodes.erase(pos)
+
+
+## The cells of every cloud of mist `tile`: neighbouring cells of it are one
+## cloud. Each is an Array[Vector2i], in the order it was found.
+func mist_clouds(tile: int) -> Array[Array]:
+	var clouds: Array[Array] = []
+	var seen := {}
+	for start: Vector2i in _mists:
+		if _mists[start] != tile or seen.has(start):
+			continue
+		seen[start] = true
+		var cloud: Array[Vector2i] = [start]
+		var i := 0
+		while i < cloud.size():
+			for dir: Vector2i in Grid.DIRECTIONS:
+				var next := cloud[i] + dir
+				if not seen.has(next) and get_mist(next) == tile:
+					seen[next] = true
+					cloud.append(next)
+			i += 1
+		clouds.append(cloud)
+	return clouds
+
+
+# =============================================================================
+# GAS MIST
+# =============================================================================
+
+## Seconds the fire takes to spread from one tile of a gas cloud to the next.
+const GAS_SPREAD_STEP := 0.04
+
+## Gas mist catches fire at `start` (fire reached it): the whole cloud goes
+## up, the flames rolling out from there, and the gas is gone - back after
+## GameSettings.gas_mist_regrow, if that's set. Host decides; clients are
+## told (report "gas") and burn the same cloud.
+func ignite_gas(start: Vector2i) -> void:
+	if get_mist(start) != LevelData.Tile.GAS_MIST:
+		return
+	report("gas", { "cell": start })
+	var steps := { start: 0 }
+	var cloud: Array[Vector2i] = [start]
+	var i := 0
+	while i < cloud.size():
+		for dir: Vector2i in Grid.DIRECTIONS:
+			var next := cloud[i] + dir
+			if not steps.has(next) and get_mist(next) == LevelData.Tile.GAS_MIST:
+				steps[next] = int(steps[cloud[i]]) + 1
+				cloud.append(next)
+		i += 1
+	for cell in cloud:
+		_remove_mist(cell)
+	_connect_tiles()
+	Audio.play(&"gas_ignite")
+	shake(minf(4.0 + cloud.size() * 0.5, 14.0))
+	for cell in cloud:
+		var delay := int(steps[cell]) * GAS_SPREAD_STEP
+		if delay <= 0.0:
+			_burn_gas(cell, start)
+		else:
+			get_tree().create_timer(delay, false).timeout.connect(_burn_gas.bind(cell, start))
+	if authority and GameSettings.gas_mist_regrow > 0.0:
+		var last := int(steps[cloud[-1]]) * GAS_SPREAD_STEP
+		get_tree().create_timer(GameSettings.gas_mist_regrow + last, false).timeout.connect(
+			_regrow_gas.bind(cloud))
+
+
+## One tile of a burning gas cloud: fire there, as a bomb's would be (a crate
+## breaks, a bomb goes off, a player burns) - but not in a wall.
+func _burn_gas(cell: Vector2i, start: Vector2i) -> void:
+	if not is_inside_tree() or get_cell_type(cell) == CellType.HARD_BLOCK:
+		return
+	if get_cell_type(cell) == CellType.POWERUP and powerups.has(cell):
+		powerups[cell].force_destroy()
+	_spawn_explosion_tile(cell, start)
+
+
+## Host: a burnt-out gas cloud comes back where nothing else hangs now.
+func _regrow_gas(cells: Array[Vector2i]) -> void:
+	if not is_inside_tree():
+		return
+	var back: Array[Vector2i] = []
+	for cell in cells:
+		if is_in_bounds(cell) and get_mist(cell) == LevelData.Tile.EMPTY and not is_hole(cell):
+			back.append(cell)
+	if back.is_empty():
+		return
+	report("gas_back", { "cells": back })
+	_put_gas_back(back)
+
+
+func _put_gas_back(cells: Array) -> void:
+	for cell: Vector2i in cells:
+		if get_mist(cell) == LevelData.Tile.EMPTY:
+			_place_mist(cell, LevelData.Tile.GAS_MIST)
+	_connect_tiles()
+
+
+# =============================================================================
+# STORM MIST
+# =============================================================================
+
+## The round is on: lightning can strike in storm mist (host).
+func start_storms() -> void:
+	storms_running = true
+	_storm_wait = -1.0
+
+
+## Host: every GameSettings.storm_mist_interval (give or take a quarter),
+## each storm cloud gets a strike - one per storm_mist_tiles_per_strike of
+## its tiles - on random tiles of it (not walls or holes). Each is marked
+## for storm_mist_warning first, then the lightning sets one tile alight.
+func _update_storms(delta: float) -> void:
+	if not storms_running:
+		return
+	if _storm_wait < 0.0:
+		_storm_wait = _next_storm_wait()
+	_storm_wait -= delta
+	if _storm_wait > 0.0:
+		return
+	_storm_wait = _next_storm_wait()
+	var warning := GameSettings.storm_mist_warning
+	for cloud: Array in mist_clouds(LevelData.Tile.STORM_MIST):
+		var targets: Array[Vector2i] = []
+		for cell: Vector2i in cloud:
+			if get_cell_type(cell) != CellType.HARD_BLOCK and not is_hole(cell) and not _storm_targets.has(cell):
+				targets.append(cell)
+		var strikes := ceili(float(cloud.size()) / maxf(1.0, float(GameSettings.storm_mist_tiles_per_strike)))
+		for i in mini(strikes, targets.size()):
+			var cell: Vector2i = targets.pop_at(rng.randi_range(0, targets.size() - 1))
+			report("storm", { "cell": cell, "warning": warning })
+			show_storm_strike(cell, warning).landed.connect(_on_storm_landed)
+
+
+func _next_storm_wait() -> float:
+	return maxf(0.1, GameSettings.storm_mist_interval * rng.randf_range(0.75, 1.25))
+
+
+## A strike coming down on `cell` in `warning` seconds (just shown, on a
+## client: the host's fire follows).
+func show_storm_strike(cell: Vector2i, warning: float) -> StormStrike:
+	var strike := StormStrike.new()
+	strike.setup(cell, warning)
+	add_child(strike)
+	_storm_targets[cell] = true
+	strike.tree_exiting.connect(func() -> void: _storm_targets.erase(cell))
+	Audio.play(&"storm_charge")
+	return strike
+
+
+## Host: the lightning lands - fire on that one tile.
+func _on_storm_landed(cell: Vector2i) -> void:
+	if finishing:
+		return
+	Audio.play(&"storm_strike")
+	shake(6.0)
+	report("explosion", { "id": 0, "center": cell, "range": 0 })
+	_create_explosion(cell, 0)
+
+
 ## A mist over the cell: it doesn't change the grid (it's over whatever's
 ## there), only how players fare in it (see Player).
 func _place_mist(pos: Vector2i, tile: int) -> void:
@@ -2188,6 +2359,8 @@ func _create_explosion(center: Vector2i, explosion_range: int, pierce := false, 
 func _obliterate(pos: Vector2i) -> bool:
 	if not is_in_bounds(pos) or is_hole(pos) or cell_has_flag(pos, LevelData.TileFlag.SUPERBOMB_PROOF):
 		return false
+	if authority and get_mist(pos) == LevelData.Tile.GAS_MIST:
+		ignite_gas(pos)  # (it goes up, rather than being wiped away)
 	var was := get_cell_type(pos)
 	var had_tiles := was == CellType.HARD_BLOCK or _connected_tiles.has(pos) or _mists.has(pos)
 	if not had_tiles:
@@ -2207,6 +2380,8 @@ func _obliterate(pos: Vector2i) -> bool:
 
 
 func _spawn_explosion_tile(pos: Vector2i, center: Vector2i) -> void:
+	if authority and get_mist(pos) == LevelData.Tile.GAS_MIST:
+		ignite_gas(pos)
 	_blast_centers[pos] = center
 	var explosion: Explosion = ExplosionScene.instantiate()
 	explosion.authority = authority  # on a client it's only shown
@@ -2729,6 +2904,12 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			spawn_powerup(data["cell"], data["type"])
 		"void":
 			make_void(data["cell"])
+		"gas":
+			ignite_gas(data["cell"])
+		"gas_back":
+			_put_gas_back(data["cells"])
+		"storm":
+			show_storm_strike(data["cell"], data["warning"])
 		"launch":
 			show_launch(data["cell"])
 		"teleport":

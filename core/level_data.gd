@@ -85,6 +85,12 @@ enum Tile {
 	## A pad that flings a player who steps on it onto a random tile - of
 	## its landing zone, if it has one (config "id", shared with LAUNCHER's).
 	PLAYER_LAUNCHER = 31,
+	## More mists: controls turn around inside...
+	DAZE_MIST = 32,
+	## ...fire reaching it sets the whole cloud alight at once...
+	GAS_MIST = 33,
+	## ...or lightning strikes in it every so often.
+	STORM_MIST = 34,
 }
 
 ## Properties tiles share - what the game asks about a tile, rather than
@@ -408,7 +414,7 @@ static func layer_of(tile: int) -> Layer:
 	match tile:
 		Tile.HARD_BLOCK, Tile.SOFT_BLOCK, Tile.WARP, Tile.POWERUP:
 			return Layer.SOLID
-		Tile.SPEED_MIST, Tile.POISON_MIST:
+		Tile.SPEED_MIST, Tile.POISON_MIST, Tile.DAZE_MIST, Tile.GAS_MIST, Tile.STORM_MIST:
 			return Layer.EFFECT
 	return Layer.FLOOR
 
@@ -489,7 +495,7 @@ static func has_flag(tile: int, flag: TileFlag) -> bool:
 
 
 static func is_mist(tile: int) -> bool:
-	return tile == Tile.SPEED_MIST or tile == Tile.POISON_MIST
+	return tile in [Tile.SPEED_MIST, Tile.POISON_MIST, Tile.DAZE_MIST, Tile.GAS_MIST, Tile.STORM_MIST]
 
 
 static func is_spawn(tile: int) -> bool:

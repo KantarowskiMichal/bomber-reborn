@@ -118,6 +118,9 @@ const SOUNDS := {
 	&"tag_end": { "volume": -3.0 },
 	&"laser_charge": { "volume": -6.0, "gap": 0.3 },
 	&"laser_fire": { "volume": -4.0, "pitch": 0.05, "gap": 0.2 },
+	&"gas_ignite": { "volume": -2.0, "pitch": 0.05, "gap": 0.15 },
+	&"storm_charge": { "volume": -10.0, "pitch": 0.08, "gap": 0.2 },
+	&"storm_strike": { "volume": -3.0, "pitch": 0.06, "gap": 0.1 },
 	# Power-ups and curses
 	&"pickup_extra_bomb": { "volume": -3.0 },
 	&"pickup_fire_range": { "volume": -3.0 },

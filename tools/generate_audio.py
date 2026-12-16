@@ -624,6 +624,33 @@ def laser_fire():
     return normalize(mix((crack, 0, 0.6), (lowpass(hum, 600), 0, 0.6), (lowpass(zap, 5000), 0, 0.4)), 0.85)
 
 
+def gas_ignite():
+    # Gas going up: a sucking "fwoomp", then a roar of flame rolling out.
+    suck = shape(lowpass(noise(0.12, 170), sweep(400, 2500, 0.12)), lambda t: min(t / 0.1, 1) * 0.6)
+    fwoomp = env(osc(sweep(70, 160, 0.2), 0.3, "sine"), attack=0.01, decay=0.2)
+    roar = shape(lowpass(noise(1.2, 171), lambda t: 900 + 2500 * math.exp(-t / 0.3)),
+                 lambda t: min(t / 0.05, 1) * math.exp(-t / 0.45))
+    crackle = shape(highpass(noise(1.0, 172), 3000), lambda t: 0.25 * math.exp(-t / 0.4) * (1 if int(t * 60) % 3 else 0.2))
+    return normalize(soft_clip(mix((suck, 0, 0.5), (fwoomp, 0.1, 0.9), (roar, 0.1, 1.0), (crackle, 0.15, 0.5)), 1.6), 0.9)
+
+
+def storm_charge():
+    # Static building up: a crackling buzz, rising.
+    buzz = env(osc(sweep(90, 180, 0.9), 0.9, "saw"), attack=0.4, decay=0.4)
+    crackle = shape(highpass(noise(0.9, 173), 2500),
+                    lambda t: 0.5 * min(t / 0.6, 1) * (1 if int(t * 45) % 4 == 0 else 0.15))
+    return normalize(mix((lowpass(buzz, 1200), 0, 0.5), (crackle, 0, 0.6)), 0.5)
+
+
+def storm_strike():
+    # Lightning: a sharp crack, then thunder rolling away.
+    crack = env(highpass(noise(0.12, 174), 1800), attack=0.0005, decay=0.03)
+    snap = env(osc(sweep(2500, 200, 0.05), 0.06, "square", 0.3), attack=0.0005, decay=0.03)
+    thunder = shape(lowpass(noise(1.6, 175), lambda t: 150 + 1500 * math.exp(-t / 0.15)),
+                    lambda t: min(t / 0.02, 1) * math.exp(-t / 0.6) * (0.7 + 0.3 * math.sin(t * 9)))
+    return normalize(soft_clip(mix((crack, 0, 0.9), (snap, 0, 0.5), (thunder, 0.02, 1.0)), 1.8), 0.95)
+
+
 # --- Power-ups: bright and rising, each with its own character ---------------
 
 def _sparkle(seed, start=0.0):
@@ -1409,6 +1436,9 @@ SFX = {
     "tag_end": tag_end,
     "laser_charge": laser_charge,
     "laser_fire": laser_fire,
+    "gas_ignite": gas_ignite,
+    "storm_charge": storm_charge,
+    "storm_strike": storm_strike,
     "powerup_burn": powerup_burn,
     "pickup_extra_bomb": pickup_extra_bomb,
     "pickup_fire_range": pickup_fire_range,

@@ -32,7 +32,7 @@ func add_temp(node: Node) -> Node:
 
 ## Builds a LevelData from text rows, one character per tile:
 ##   # hard  s soft  o hole  i ice  ^ v < > conveyors  1-8 spawns  . empty
-##   + speed mist  x poison mist
+##   + speed mist  x poison mist  z daze mist  % gas mist  ! storm mist
 ## `over`: more rows laid on top, in the other layers (. = nothing) - e.g.
 ## "+" over "s" for a crate in speed mist, "i" over "s" for a crate on ice.
 static func level_from_rows(rows: Array[String], over: Array[String] = []) -> LevelData:
@@ -52,6 +52,7 @@ static func level_from_rows(rows: Array[String], over: Array[String] = []) -> Le
 		"C": LevelData.Tile.TELEPORTER_3, "D": LevelData.Tile.TELEPORTER_4,
 		"L": LevelData.Tile.LAUNCHER, "J": LevelData.Tile.PLAYER_LAUNCHER,
 		"+": LevelData.Tile.SPEED_MIST, "x": LevelData.Tile.POISON_MIST,
+		"z": LevelData.Tile.DAZE_MIST, "%": LevelData.Tile.GAS_MIST, "!": LevelData.Tile.STORM_MIST,
 	}
 	var level := LevelData.new(rows[0].length(), rows.size())
 	for y in range(rows.size()):

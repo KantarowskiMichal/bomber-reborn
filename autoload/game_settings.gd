@@ -327,6 +327,15 @@ const DEFAULTS := {
 	"speed_mist_linger": 2.0,
 	"poison_mist_time": 3.0,
 	"poison_recovery_time": 3.0,
+	# Daze mist: how long controls stay turned around after leaving it.
+	# Gas mist: how long a burnt-out cloud takes to come back (0 = never).
+	# Storm mist: time between strikes (give or take a quarter), the warning
+	# before one lands, and a cloud's strikes - one per this many tiles.
+	"daze_mist_linger": 0.5,
+	"gas_mist_regrow": 0.0,
+	"storm_mist_interval": 4.0,
+	"storm_mist_warning": 1.0,
+	"storm_mist_tiles_per_strike": 12,
 	# Display
 	"show_player_hud": true,
 	"show_round_clock": true,
@@ -792,6 +801,11 @@ var speed_mist_linger: float = DEFAULTS.speed_mist_linger
 ## Poison mist: seconds in it (all told - see Player.poison) until it kills,
 ## and seconds out of it to get over a full dose.
 var poison_mist_time: float = DEFAULTS.poison_mist_time
+var daze_mist_linger: float = DEFAULTS.daze_mist_linger
+var gas_mist_regrow: float = DEFAULTS.gas_mist_regrow
+var storm_mist_interval: float = DEFAULTS.storm_mist_interval
+var storm_mist_warning: float = DEFAULTS.storm_mist_warning
+var storm_mist_tiles_per_strike: int = DEFAULTS.storm_mist_tiles_per_strike
 var poison_recovery_time: float = DEFAULTS.poison_recovery_time
 
 ## Show the small HUD above each player (bombs, reload, curse, step cooldown).

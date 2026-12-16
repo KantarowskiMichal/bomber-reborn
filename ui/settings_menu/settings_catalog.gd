@@ -109,6 +109,17 @@ const MENUS := {
 				{ "key": "poison_mist_time", "label": "Kills after (s inside)", "min": 0.5, "max": 15.0, "step": 0.25 },
 				{ "key": "poison_recovery_time", "label": "Full recovery takes (s outside)", "min": 0.25, "max": 15.0, "step": 0.25 },
 			]},
+			{ "title": "Daze mist", "titled": true, "items": [
+				{ "key": "daze_mist_linger", "label": "Controls stay turned around after leaving it (s)", "min": 0.0, "max": 5.0, "step": 0.25 },
+			]},
+			{ "title": "Gas mist", "titled": true, "items": [
+				{ "key": "gas_mist_regrow", "label": "A burnt-out cloud comes back after (s, 0 = never)", "min": 0.0, "max": 60.0, "step": 1.0 },
+			]},
+			{ "title": "Storm mist", "titled": true, "items": [
+				{ "key": "storm_mist_interval", "label": "Lightning strikes every (s, give or take)", "min": 0.5, "max": 20.0, "step": 0.5 },
+				{ "key": "storm_mist_warning", "label": "Warning before it strikes (s)", "min": 0.25, "max": 5.0, "step": 0.25 },
+				{ "key": "storm_mist_tiles_per_strike", "label": "A cloud gets one strike per (tiles of cloud)", "min": 1.0, "max": 50.0, "step": 1.0, "advanced": true },
+			]},
 		]},
 		{ "tab": "Players", "sections": [
 			{ "title": "Movement", "items": [
