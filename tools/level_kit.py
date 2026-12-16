@@ -27,7 +27,10 @@ through mirror()/rot180()/spin() the same way.
     L M N K  bomb launchers, ids 1-4 (shoot bombs dropped in out onto a
        random tile - of their landing zone, if they have one), @ a launcher
        with each quarter's own id (mirror) or half's (rot180)
+    J  player launch pad (flings a player who steps on it - into the landing
+       zone with id 1, if there is one)
     +  speed mist (over anything)      x  poison mist (over anything)
+    z  daze mist   %  gas mist   !  storm mist (over anything)
     *  a power-up lying there (an extra bomb)
     P  corner spawn, Q  spawn in the middle of the top/bottom edge,
     R  spawn in the middle of the left/right edge (quarter drawings), or
@@ -53,7 +56,7 @@ LEVEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "leve
 TILE = {".": 0, "#": 1, "s": 2, "o": 3, "i": 4, "^": 5, "v": 6, "<": 7, ">": 8,
         "↑": 17, "↓": 18, "←": 19, "→": 20, "g": 21, "w": 22, "A": 23, "B": 23, "C": 23, "D": 23,
         "E": 23, "F": 23, "G": 23, "H": 23, "L": 27, "M": 27, "N": 27, "K": 27,
-        "+": 28, "x": 29, "*": 30}
+        "+": 28, "x": 29, "*": 30, "J": 31, "z": 32, "%": 33, "!": 34}
 TELEPORTER = 23
 # Pads A-H: teleporter ids 1-8, in the editor's first colors (then more).
 PADS = "ABCDEFGH"
@@ -65,7 +68,7 @@ OLD_PADS = {24: "B", 25: "C", 26: "D"}  # older files: one tile per color
 # solid or a mist is floor.
 LAYERS = ("solid", "floor", "effect")
 SOLID = set("#sw*")
-MIST = set("+x")
+MIST = set("+xz%!")
 
 
 def layer_of(c):
@@ -85,7 +88,7 @@ def covers(c):
     return {layer_of(c)}
 
 SPAWN_BASE = 9  # SPAWN_1
-WALKABLE = set(".i^v<>12345678↑↓←→gwABCDEFGHLMNK*")
+WALKABLE = set(".i^v<>12345678↑↓←→gwABCDEFGHLMNK*J")
 FLIP_X = {"<": ">", ">": "<", "←": "→", "→": "←"}
 FLIP_Y = {"^": "v", "v": "^", "↑": "↓", "↓": "↑"}
 MIN_CRATES = 12
@@ -352,13 +355,13 @@ def where(rows, test, char="a"):
 
 
 def unmisted(rows):
-    """A drawing with its mists (+ x) taken out: the floor under them."""
-    return [r.replace("+", ".").replace("x", ".") for r in rows]
+    """A drawing with its mists (+ x z % !) taken out: the floor under them."""
+    return ["".join("." if c in MIST else c for c in r) for r in rows]
 
 
 def mists(rows):
-    """Only the mists (+ x) of a drawing - to lay over unmisted(rows)."""
-    return ["".join(c if c in "+x" else "." for c in r) for r in rows]
+    """Only the mists (+ x z % !) of a drawing - to lay over unmisted(rows)."""
+    return ["".join(c if c in MIST else "." for c in r) for r in rows]
 
 
 def layered(*drawings):
@@ -389,7 +392,7 @@ PLAIN = set(".PQR12345678")  # floor paint can go on these (and under crates)
 def floor_ok(c):
     """Paint can go on a cell drawn c (plain floor, a spawn, a crate - or
     a mist, over plain floor)."""
-    return c in PLAIN or c in "s+x"
+    return c in PLAIN or c == "s" or c in MIST
 
 
 # =============================================================================
@@ -456,14 +459,37 @@ def rot180_zones(top, even=False):
 LEVELS = {}
 
 
-def level(name, file_name, *drawings, paint=None, legend=None, zones=None, extra_large=False):
+# Turning a map on its side (sideways()): x and y swap, so a belt or arrow
+# pointing up points left, and the spawns are renumbered by where they end
+# up (top-right becomes bottom-left; the middle of the top edge, the left).
+TRANSPOSED = {"^": "<", "<": "^", "v": ">", ">": "v", "↑": "←", "←": "↑", "↓": "→", "→": "↓",
+              "3": "4", "4": "3", "5": "7", "7": "5", "6": "8", "8": "6"}
+
+
+def sideways(rows, plain=False):
+    """A drawing turned on its side (mirrored across its top-left to
+    bottom-right diagonal): a tall map becomes a wide one. plain: characters
+    kept as they are (paint)."""
+    return ["".join(c if plain else TRANSPOSED.get(c, c) for c in column) for column in zip(*rows)]
+
+
+def level(name, file_name, *drawings, paint=None, legend=None, zones=None, extra_large=False, rules=None,
+          turned=False):
     """Adds a built-in level: the map drawing and any laid over it (see the
     top), its floor paint (a drawing and its legend), its launchers'
-    landing zones ({(x, y): {ids}}) - and whether it's extra large."""
+    landing zones ({(x, y): {ids}}), whether it's extra large, and the match
+    rules it brings along (LevelData.settings: {"starting_has_kick": True}).
+    turned: drawn tall, played on its side (see sideways) - screens are
+    wide, so only extra large levels are taller than wide."""
     if name in LEVELS:
         raise ValueError("two levels called " + name)
-    LEVELS[name] = {"file": file_name, "drawings": list(drawings), "paint": paint, "legend": legend or {},
-                    "zones": zones or {}, "extra_large": extra_large}
+    drawings = list(drawings)
+    if turned:
+        drawings = [sideways(d) for d in drawings]
+        paint = sideways(paint, plain=True) if paint else paint
+        zones = {(y, x): ids for (x, y), ids in (zones or {}).items()}
+    LEVELS[name] = {"file": file_name, "drawings": drawings, "paint": paint, "legend": legend or {},
+                    "zones": zones or {}, "extra_large": extra_large, "rules": rules or {}}
 
 
 def field(w, h, crate_at, special=lambda x, y: None, spawns="PQR"):

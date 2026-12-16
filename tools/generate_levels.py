@@ -70,8 +70,8 @@ def check(name, rows, mists=None):
         xs, ys = {c[0] for c in seen}, {c[1] for c in seen}
         if len(seen) < 3 or len(xs) < 2 or len(ys) < 2:
             problems.append("spawn %d has no room to dodge its own first bomb" % number)
-        if mists and mists[sy][sx] == "x":
-            problems.append("spawn %d is in poison mist" % number)
+        if mists and mists[sy][sx] in "x!":
+            problems.append("spawn %d is in %s mist" % (number, "poison" if mists[sy][sx] == "x" else "storm"))
 
     # Everything you could walk on (once the crates are gone) is reachable.
     open_cells = {(x, y) for y in range(h) for x in range(w) if rows[y][x] in WALKABLE or rows[y][x] == "s"}
@@ -219,14 +219,17 @@ def write_json(path, data):
     for j, entry in enumerate(entries):
         lines.append("\t\t" + json.dumps(entry) + ("," if j < len(entries) - 1 else ""))
     extra = [key for key in ("paint", "launch_zones") if data.get(key)]
-    lines.append("\t]," if extra or data.get("extra_large") else "\t]")
+    after = [line for line in [
+        '\t"settings": ' + json.dumps(data["settings"], sort_keys=True) if data.get("settings") else None,
+        '\t"extra_large": true' if data.get("extra_large") else None] if line]
+    lines.append("\t]," if extra or after else "\t]")
     for k, key in enumerate(extra):
         lines.append('\t"%s": [' % key)
         for j, entry in enumerate(data[key]):
             lines.append("\t\t" + json.dumps(entry) + ("," if j < len(data[key]) - 1 else ""))
-        lines.append("\t]," if k < len(extra) - 1 or data.get("extra_large") else "\t]")
-    if data.get("extra_large"):
-        lines.append('\t"extra_large": true')
+        lines.append("\t]," if k < len(extra) - 1 or after else "\t]")
+    for j, line in enumerate(after):
+        lines.append(line + ("," if j < len(after) - 1 else ""))
     lines += ["}", ""]
     with open(path, "w") as f:
         f.write("\n".join(lines))
@@ -284,6 +287,8 @@ def main():
             data = to_json(*l["drawings"], paint=l["paint"], legend=l["legend"], zones=l["zones"])
             if l["extra_large"]:
                 data["extra_large"] = True
+            if l["rules"]:
+                data["settings"] = l["rules"]
             write_json(os.path.join(LEVEL_DIR, l["file"] + ".json"), data)
             print("wrote %-18s %dx%d" % (name, data["width"], data["height"]))
         write_presets()

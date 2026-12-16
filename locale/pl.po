@@ -1684,6 +1684,9 @@ msgstr "KONIEC MECZU"
 msgid "MY LEVELS"
 msgstr "MOJE POZIOMY"
 
+msgid "Magic Lake"
+msgstr "Magiczne jezioro"
+
 msgid "Magnet"
 msgstr "Magnes"
 
@@ -1788,6 +1791,9 @@ msgstr "Fosa"
 
 msgid "Monocle"
 msgstr "Monokl"
+
+msgid "Moon Pool"
+msgstr "Księżycowa sadzawka"
 
 msgid "Most bombs anyone can have (0 = no limit)"
 msgstr "Najwięcej bomb na gracza (0 = bez limitu)"
@@ -2730,6 +2736,9 @@ msgstr "Gwiazda"
 
 msgid "Star glasses"
 msgstr "Okulary-gwiazdy"
+
+msgid "Starlit Lake"
+msgstr "Gwiaździste jezioro"
 
 msgid "Start Match"
 msgstr "Rozpocznij mecz"
