@@ -396,6 +396,9 @@ const DEFAULTS := {
 	"void_interval": 0.9,
 	"void_speedup": 3.0,
 	"void_escape_time": 1.0,
+	# How far the void's bouncing bomb hops at most, in tiles (0 = anywhere;
+	# with nothing left that near, it goes anywhere anyway).
+	"void_hop_distance": 0,
 	# Arena generation: how many crates drop something, and what (the
 	# shares of power-ups, curses, blessings and items add up to 100)
 	"powerup_drop_chance": 0.6,
@@ -965,6 +968,7 @@ var void_speedup: float = DEFAULTS.void_speedup
 ## Seconds a player has to step off a tile that falls away under them
 ## before they fall too (0 = they fall at once). See Player.escape_void.
 var void_escape_time: float = DEFAULTS.void_escape_time
+var void_hop_distance: int = DEFAULTS.void_hop_distance
 var sudden_death_weight_snail: int = DEFAULTS.sudden_death_weight_snail
 var sudden_death_weight_tag: int = DEFAULTS.sudden_death_weight_tag
 var sudden_death_weight_fog: int = DEFAULTS.sudden_death_weight_fog

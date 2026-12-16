@@ -255,6 +255,40 @@ func test_the_bouncer_hops_anywhere_at_random() -> void:
 	assert_true(far, "far tiles too, not only near ones")
 
 
+func _void_bouncer_at(cell: Vector2i) -> SuddenDeath:
+	_only("sudden_death_weight_void")
+	var sudden := SuddenDeath.new()
+	sudden.setup(arena, true)
+	arena.add_child(sudden)
+	sudden.scenario = SuddenDeath.Scenario.VOID
+	sudden._bouncer = VoidBouncer.new()
+	arena.add_child(sudden._bouncer)
+	sudden._bouncer.cell = cell
+	return sudden
+
+
+func test_the_bouncer_hops_only_so_far_when_set() -> void:
+	GameSettings.void_hop_distance = 2
+	_build(["##############", "#............#", "#............#", "#............#", "##############"])
+	var sudden := _void_bouncer_at(Vector2i(6, 2))
+	for i in 100:
+		sudden._bouncer.cell = Vector2i(6, 2)
+		sudden._hop_to_next(false)
+		var target: Vector2i = sudden._bouncer._target
+		assert_true(Vector2(target - Vector2i(6, 2)).length() <= 2.001, "%s is within 2 tiles" % target)
+
+
+func test_with_nothing_near_left_the_bouncer_goes_anywhere() -> void:
+	GameSettings.void_hop_distance = 1
+	# (Within 1 tile there's only the outer wall and a hole.)
+	_build(["##########", "#.o......#", "##########"])
+	var sudden := _void_bouncer_at(Vector2i(1, 1))
+	for i in 20:
+		sudden._bouncer.cell = Vector2i(1, 1)
+		sudden._hop_to_next(false)
+		assert_true(sudden._bouncer._target.x >= 3, "still hops - further, then")
+
+
 func test_the_bouncer_breaks_tiles_where_it_lands() -> void:
 	_build(["#######", "#.....#", "#.....#", "#######"])
 	_only("sudden_death_weight_void")

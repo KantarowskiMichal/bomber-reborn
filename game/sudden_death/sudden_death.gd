@@ -353,16 +353,24 @@ func _on_bouncer_landed(cell: Vector2i) -> void:
 	_hop_to_next(false)
 
 
-## Host: picks the next tile - any that can still fall away, at random,
-## however far - and hops.
+## Host: picks the next tile - any that can still fall away, at random -
+## and hops. With GameSettings.void_hop_distance set, only as far as that
+## (counted straight across, in tiles) - unless no tile that near is left,
+## then anywhere. The first hop, from the sky, goes anywhere.
 func _hop_to_next(from_sky: bool) -> void:
 	var here := _bouncer.cell
 	var choices: Array[Vector2i] = []
+	var near: Array[Vector2i] = []
+	var reach := float(GameSettings.void_hop_distance)
 	for x in arena.width:
 		for y in arena.height:
 			var cell := Vector2i(x, y)
 			if arena.can_become_void(cell) and cell != here:
 				choices.append(cell)
+				if not from_sky and reach > 0.0 and Vector2(cell - here).length() <= reach + 0.001:
+					near.append(cell)
+	if not near.is_empty():
+		choices = near
 	if choices.is_empty():
 		_bouncer.leave()  # nothing left to break
 		return

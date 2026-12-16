@@ -473,6 +473,7 @@ const MENUS := {
 				{ "key": "void_interval", "label": "Time between tiles falling away at first (s)", "min": 0.1, "max": 5.0, "step": 0.1 },
 				{ "key": "void_speedup", "label": "Tiles fall away faster by (% each tile)", "min": 0.0, "max": 20.0, "step": 0.5, "advanced": true },
 				{ "key": "void_escape_time", "label": "Time to step off a tile falling away under you (s)", "min": 0.0, "max": 3.0, "step": 0.1 },
+				{ "key": "void_hop_distance", "label": "The bomb hops at most (tiles, 0 = anywhere; if nothing's left that near, anywhere)", "min": 0, "max": 30, "step": 1 },
 			]},
 			{ "title": "The snail", "items": [
 				{ "key": "snail_speed", "label": "Speed at first (tiles/s)", "min": 0.1, "max": 5.0, "step": 0.1 },
