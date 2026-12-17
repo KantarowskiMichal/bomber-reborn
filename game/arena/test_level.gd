@@ -4,8 +4,9 @@ class_name TestLevel
 ## blessing and every item. Handy for trying mechanics quickly.
 ##
 ## Four columns of areas in three bands, open lanes all round and between:
-##   top:     ice under speed mist, a belt loop, holes, an ice rink with a
-##            hole in the middle
+##   top:     ice under speed mist, a belt loop, holes (bridged by a
+##            brittle and a timed bridge), an ice rink with a hole in the
+##            middle
 ##   middle:  sticky goo and a lane with kick arrows at both ends; a warp
 ##            field between crates on ice, and crates in poison mist round
 ##            a pillar; two crossed teleporter pairs and an L-shaped warp
@@ -14,7 +15,8 @@ class_name TestLevel
 ##   bottom:  a pillar maze in poison mist; a ring of kick arrows round a
 ##            launcher (bombs go round and round); a belt into a hole and a
 ##            belt into a launcher; a race track round a wall in speed mist
-##   bottom right: a player launch pad (it flings you anywhere)
+##   bottom right: a player launch pad (it flings you anywhere) and a bomb
+##            spawner
 ##   the lane under the bottom band: three pads that send you to one of the
 ##            others at random (NETWORK)
 ## Players start in the default spots (corners and edges), which are open.
@@ -22,16 +24,17 @@ class_name TestLevel
 
 ## Drawing key: # wall, s crate, . floor, o hole, i ice, g goo, w warp,
 ## ^ v < > belts, ↑ ↓ ← → kick arrows, A B C D teleporter pads, L launchers,
-## J player launch pads.
+## J player launch pads, b brittle bridge, t timed bridge, X bomb spawner
+## (going through SMALL_SPAWNER_SEQUENCE).
 const ROWS: Array[String] = [
 	"#####################################",
 	"#...................................#",
 	"#...................................#",
 	"#...................................#",
 	"#...................................#",
-	"#..iiiiiii.>>>>>>v.ooo.ooo.iiiiiii..#",
+	"#..iiiiiii.>>>>>>v.ooobooo.iiiiiii..#",
 	"#..iiiiiii.^.....v.o.....o.iiioiii..#",
-	"#..iiiiiii.^<<<<<<.ooo.ooo.iiiiiii..#",
+	"#..iiiiiii.^<<<<<<.oootooo.iiiiiii..#",
 	"#...................................#",
 	"#..ggggggg.s.www.s.A.....B.s.sss.s..#",
 	"#..ggggggg.s.www.s..........#s#s#...#",
@@ -46,10 +49,16 @@ const ROWS: Array[String] = [
 	"#.....#....↑.....←.L<<<<<<..........#",
 	"#...................................#",
 	"#.............................J.....#",
-	"#...................................#",
+	"#................................X..#",
 	"#...................................#",
 	"#####################################",
 ]
+
+## What the test arenas' bomb spawners do: random sides, random kick /
+## throw / nothing, random waits - a bit of everything. The small one's
+## only opens upwards (its other sides are near where players start).
+const SPAWNER_SEQUENCE := "open random 2 1s; arm random 0.5s; fire 0.5s; close all 1s & arm none 1s; wait 2-4s"
+const SMALL_SPAWNER_SEQUENCE := "open U 1s; arm random 0.5s; fire 0.5s; close U 1s & arm none 1s; wait 2-4s"
 
 const SYMBOLS := {
 	".": LevelData.Tile.EMPTY, "#": LevelData.Tile.HARD_BLOCK, "s": LevelData.Tile.SOFT_BLOCK,
@@ -61,6 +70,8 @@ const SYMBOLS := {
 	"A": LevelData.Tile.TELEPORTER, "B": LevelData.Tile.TELEPORTER_2,
 	"C": LevelData.Tile.TELEPORTER_3, "D": LevelData.Tile.TELEPORTER_4,
 	"L": LevelData.Tile.LAUNCHER, "J": LevelData.Tile.PLAYER_LAUNCHER,
+	"b": LevelData.Tile.BRITTLE_BRIDGE, "t": LevelData.Tile.TIMED_BRIDGE,
+	"X": LevelData.Tile.BOMB_SPAWNER,
 }
 
 const WIDTH := 37
@@ -142,7 +153,31 @@ static func create() -> LevelData:
 				level.set_tile(Vector2i(x, y), entry[1])
 	for pad in NETWORK:
 		level.set_tile(pad, LevelData.Tile.TELEPORTER, NETWORK_CONFIG)
+	_set_spawner_sequences(level, SMALL_SPAWNER_SEQUENCE)
+	_set_bridge_ways(level)
 	return level
+
+
+## Every bomb spawner in the level goes through `sequence`.
+## Timed bridges go over up-down where the void's at their sides.
+static func _set_bridge_ways(level: LevelData) -> void:
+	for x in level.width:
+		for y in level.height:
+			var cell := Vector2i(x, y)
+			if level.get_tile(cell, LevelData.Layer.FLOOR) != LevelData.Tile.TIMED_BRIDGE:
+				continue
+			var void_at := func(offset: Vector2i) -> bool:
+				return level.is_in_bounds(cell + offset) and level.get_tile(cell + offset, LevelData.Layer.FLOOR) == LevelData.Tile.HOLE
+			if (void_at.call(Vector2i.LEFT) or void_at.call(Vector2i.RIGHT)) \
+					and not (void_at.call(Vector2i.UP) or void_at.call(Vector2i.DOWN)):
+				level.set_config(cell, LevelData.Layer.FLOOR, { "vertical": true })
+
+
+static func _set_spawner_sequences(level: LevelData, sequence: String) -> void:
+	for x in level.width:
+		for y in level.height:
+			if level.get_tile(Vector2i(x, y), LevelData.Layer.SOLID) == LevelData.Tile.BOMB_SPAWNER:
+				level.set_config(Vector2i(x, y), LevelData.Layer.SOLID, { "sequence": sequence })
 
 
 ## Places one of each power-up in a row near the top and near the bottom,
@@ -188,7 +223,8 @@ static func _spawn_row(arena: Arena, types: Array[Powerup.Type], rows: Array) ->
 #            pickup hall; warp fields beside crates, and an L of them (right)
 #   bottom:  a pillar maze in poison mist; a ring of kick arrows round a
 #            launcher; a belt into a hole and a belt into a launcher (and a
-#            player launch pad); a classic grid of pillars and crates
+#            player launch pad and a bomb spawner between them); a classic
+#            grid of pillars and crates
 #   the lane over the bottom band: a race lane in speed mist; the lane under
 #            it: three pads that send you to one of the others (NETWORK)
 
@@ -223,13 +259,13 @@ const LARGE_AREAS: Array[Array] = [
 		"^<<<<<<<<<<",
 	]],
 	[Vector2i(33, 3), [
-		"ooo.ooo.ooo",
+		"oooboootooo",
 		"o.........o",
 		"o..o...o..o",
 		"...........",
 		"o..o...o..o",
 		"o.........o",
-		"ooo.ooo.ooo",
+		"oooboootooo",
 	]],
 	[Vector2i(48, 3), [
 		"gggggggggg",
@@ -290,7 +326,7 @@ const LARGE_AREAS: Array[Array] = [
 		"...........",
 		">>>>>>>>o..",
 		"...........",
-		"........J..",
+		"..X.....J..",
 		"...........",
 		"L<<<<<<<<..",
 		"...........",
@@ -341,6 +377,8 @@ static func create_large() -> LevelData:
 				level.set_tile(Vector2i(x, y), entry[1])
 	for pad in LARGE_NETWORK:
 		level.set_tile(pad, LevelData.Tile.TELEPORTER, NETWORK_CONFIG)
+	_set_spawner_sequences(level, SPAWNER_SEQUENCE)
+	_set_bridge_ways(level)
 	level.set_tile(LARGE_START, LevelData.Tile.SPAWN_1)
 	for i in LARGE_DUMMIES.size():
 		level.set_tile(LARGE_DUMMIES[i], LevelData.Tile.SPAWN_2 + i)

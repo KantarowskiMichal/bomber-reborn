@@ -64,6 +64,9 @@ func test_a_clone_appears_next_to_them_as_they_are() -> void:
 func test_both_bodies_place_bombs_at_once() -> void:
 	_build()
 	var body := _clone()
+	# Pressed at the start of a frame, so the players see it as just pressed
+	# in that frame (after a suite that ended on a timer we'd be mid-frame).
+	await get_tree().process_frame
 	Input.action_press(Controls.action("kb_wasd", "bomb"))
 	await get_tree().process_frame
 	Input.action_release(Controls.action("kb_wasd", "bomb"))

@@ -6,6 +6,8 @@ extends CanvasLayer
 ## for everyone (online too): the menu says who paused.
 
 signal quit_requested
+## "Back to Editor" (only shown in the level editor's playtest - show_editor_button).
+signal editor_requested
 ## Online: Resume was chosen - the Game asks the host, which resumes everyone.
 signal resume_requested
 ## Emitted after the menu closes (the Game may need to stay paused, e.g. while
@@ -14,6 +16,7 @@ signal closed
 
 @onready var _resume_button: Button = %ResumeButton
 @onready var _menu_button: Button = %MenuButton
+@onready var _editor_button: Button = %EditorButton
 @onready var _paused_by: Label = %PausedBy
 
 ## Online: Resume asks (resume_requested) instead of closing right away.
@@ -24,6 +27,7 @@ func _ready() -> void:
 	hide()
 	_resume_button.pressed.connect(_on_resume)
 	_menu_button.pressed.connect(quit_requested.emit)
+	_editor_button.pressed.connect(editor_requested.emit)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -41,6 +45,11 @@ func open(paused_by := "") -> void:
 	show()
 	get_tree().paused = true
 	_resume_button.grab_focus()
+
+
+## Shows "Back to Editor" (the level editor's playtest).
+func show_editor_button() -> void:
+	_editor_button.show()
 
 
 ## The quit button's text (online: "Quit to Lobby" / "Leave Lobby").

@@ -336,6 +336,19 @@ const DEFAULTS := {
 	"storm_mist_interval": 4.0,
 	"storm_mist_warning": 1.0,
 	"storm_mist_tiles_per_strike": 12,
+	# Bridges (see Arena's bridges; a bridge in a level can have its own):
+	# a brittle bridge gives way this long after someone steps on it, and
+	# grows back (if it does) after regrow_time; a timed bridge is up for
+	# up_time, then gone for down_time, over and over.
+	"brittle_bridge_delay": 0.75,
+	"brittle_bridge_regrows": true,
+	"brittle_bridge_regrow_time": 6.0,
+	"timed_bridge_up_time": 4.0,
+	"timed_bridge_down_time": 2.5,
+	# Bomb spawners' bombs (a spawner in a level can have its own): their
+	# fire range and fuse (s).
+	"bomb_spawner_range": 2,
+	"bomb_spawner_fuse": 2.5,
 	# Display
 	"show_player_hud": true,
 	"show_round_clock": true,
@@ -809,6 +822,17 @@ var gas_mist_regrow: float = DEFAULTS.gas_mist_regrow
 var storm_mist_interval: float = DEFAULTS.storm_mist_interval
 var storm_mist_warning: float = DEFAULTS.storm_mist_warning
 var storm_mist_tiles_per_strike: int = DEFAULTS.storm_mist_tiles_per_strike
+## Brittle bridge: seconds from someone stepping on it to it falling away;
+## whether it grows back, and how many seconds after falling it does.
+var brittle_bridge_delay: float = DEFAULTS.brittle_bridge_delay
+var brittle_bridge_regrows: bool = DEFAULTS.brittle_bridge_regrows
+var brittle_bridge_regrow_time: float = DEFAULTS.brittle_bridge_regrow_time
+## Timed bridge: seconds it's there, then seconds it's gone, over and over.
+var timed_bridge_up_time: float = DEFAULTS.timed_bridge_up_time
+var timed_bridge_down_time: float = DEFAULTS.timed_bridge_down_time
+## Bomb spawner: its bombs' fire range, and their fuse in seconds.
+var bomb_spawner_range: int = DEFAULTS.bomb_spawner_range
+var bomb_spawner_fuse: float = DEFAULTS.bomb_spawner_fuse
 var poison_recovery_time: float = DEFAULTS.poison_recovery_time
 
 ## Show the small HUD above each player (bombs, reload, curse, step cooldown).

@@ -142,6 +142,176 @@ func test_right_click_sets_up_a_teleporter() -> void:
 	popup.hide()
 
 
+func test_a_bridge_goes_by_the_match_till_given_its_own_timing() -> void:
+	await _open()
+	GameSettings.brittle_bridge_delay = 1.5
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.BRITTLE_BRIDGE)
+	editor.configure(Vector2i(1, 1))
+	var popup: TileConfigPopup = editor._config_popup
+	var custom: CheckBox = popup.find_child("BridgeCustom", true, false)
+	var delay: SpinBox = popup.find_child("Bridge_delay", true, false)
+	assert_false(custom.button_pressed)
+	assert_false(delay.editable, "the match's, greyed out")
+	assert_almost_eq(delay.value, 1.5, 0.001, "showing the match's")
+	custom.button_pressed = true
+	assert_true(delay.editable)
+	delay.value = 0.4
+	var config := level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR)
+	assert_eq(config["custom"], true)
+	assert_almost_eq(config["delay"], 0.4, 0.001)
+	assert_eq(config["regrows"], GameSettings.brittle_bridge_regrows, "started from the match's")
+	custom.button_pressed = false
+	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR)["custom"], false)
+	popup.hide()
+
+
+func test_a_bridges_look_is_picked_in_its_settings() -> void:
+	await _open()
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.BRITTLE_BRIDGE)
+	editor.configure(Vector2i(1, 1))
+	var styles: OptionButton = editor._config_popup.find_child("BridgeStyle", true, false)
+	assert_eq(styles.item_count, LevelData.BRIDGE_STYLES[LevelData.Tile.BRITTLE_BRIDGE].size())
+	assert_eq(styles.get_item_metadata(styles.selected), "hover")
+	styles.select(2)
+	styles.item_selected.emit(2)
+	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR)["style"], "glass")
+	editor._config_popup.hide()
+
+
+func test_r_turns_a_timed_bridge_the_brush_and_a_selection() -> void:
+	await _open()
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.TIMED_BRIDGE)
+	editor._canvas.hover_cell = Vector2i(1, 1)
+	editor.rotate(1)
+	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR)["vertical"], true, "the one under the mouse")
+	editor.rotate(2)
+	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR)["vertical"], true, "a half turn: the same way")
+	editor._canvas.hover_cell = Vector2i(-1, -1)
+	editor._select_brush(LevelData.Tile.TIMED_BRIDGE, {})
+	editor.rotate(-1)
+	_click(Vector2i(3, 3))
+	assert_eq(level.get_config(Vector2i(3, 3), LevelData.Layer.FLOOR)["vertical"], true, "painted with the turned brush")
+	var block: Dictionary = editor.rotated_block({ "size": Vector2i(1, 1),
+		"cells": [[[LevelData.Tile.EMPTY, {}], [LevelData.Tile.TIMED_BRIDGE, { "vertical": false }], [LevelData.Tile.EMPTY, {}], {}]] }, 1)
+	assert_eq(block["cells"][0][LevelData.Layer.FLOOR][1]["vertical"], true, "turned with a selection")
+
+
+func test_a_timed_bridges_start_in_its_cycle_is_always_its_own() -> void:
+	await _open()
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.TIMED_BRIDGE)
+	editor.configure(Vector2i(1, 1))
+	var popup: TileConfigPopup = editor._config_popup
+	var offset: SpinBox = popup.find_child("Bridge_offset", true, false)
+	assert_true(offset.editable)
+	offset.value = 2.0
+	assert_almost_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR)["offset"], 2.0, 0.001)
+	popup.hide()
+
+
+func _spawner_editor() -> SpawnerSequenceEditor:
+	await _open()
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.BOMB_SPAWNER, { "sequence": "open L 1s; fire 0.5s" })
+	editor.configure(Vector2i(1, 1))
+	return editor._config_popup.find_child("SpawnerSequence", true, false)
+
+
+## Picks step `index` in the list, then gives its setting `name`.
+func _step_setting(sequence: SpawnerSequenceEditor, index: int, name: String) -> Control:
+	(sequence.find_child("Step%d" % index, true, false).find_child("Select", true, false) as Button).pressed.emit()
+	return sequence.find_child("StepDetails", true, false).find_child(name, true, false)
+
+
+func test_the_spawner_blocks_set_what_a_random_arm_picks() -> void:
+	var sequence: SpawnerSequenceEditor = await _spawner_editor()
+	sequence.set_text("arm random 1s")
+	(_step_setting(sequence, 0, "Pick_none") as Button).button_pressed = false
+	var text: LineEdit = sequence.find_child("SequenceText", true, false)
+	assert_eq(text.text, "arm random kick throw 1s", "kick and throw only")
+	(_step_setting(sequence, 0, "Weight_kick") as SpinBox).value = 3
+	(_step_setting(sequence, 0, "Each") as Button).button_pressed = true
+	(_step_setting(sequence, 0, "Side_L") as Button).button_pressed = true
+	assert_eq(text.text, "arm L random kick:3 throw each 1s")
+	var line: Button = sequence.find_child("Step0", true, false).find_child("Select", true, false)
+	assert_eq(line.text, "1. Arm L: random kick ×3 / throw, per bomb  · 1s", "the list says it in words")
+	editor._config_popup.hide()
+
+
+func test_the_spawner_blocks_set_a_fire_steps_sides_fuse_and_range() -> void:
+	var sequence: SpawnerSequenceEditor = await _spawner_editor()
+	sequence.set_text("fire 0.3s")
+	(_step_setting(sequence, 0, "Side_U") as Button).button_pressed = true
+	(_step_setting(sequence, 0, "Fuse") as SpinBox).value = 2.0
+	(_step_setting(sequence, 0, "Range") as SpinBox).value = 4
+	assert_eq((sequence.find_child("SequenceText", true, false) as LineEdit).text, "fire U fuse 2 range 4 0.3s")
+	editor._config_popup.hide()
+
+
+func test_a_ready_made_spawner_sequence_can_be_picked() -> void:
+	var sequence: SpawnerSequenceEditor = await _spawner_editor()
+	var presets: OptionButton = sequence.find_child("Presets", true, false)
+	presets.select(2)
+	presets.item_selected.emit(2)
+	assert_eq((sequence.find_child("SequenceText", true, false) as LineEdit).text, SpawnerSequenceEditor.PRESETS[1][1])
+	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.SOLID)["sequence"], SpawnerSequenceEditor.PRESETS[1][1])
+	assert_eq(presets.selected, 0, "back to the prompt")
+	editor._config_popup.hide()
+
+
+func _spawner_sequence() -> String:
+	return level.get_config(Vector2i(1, 1), LevelData.Layer.SOLID)["sequence"]
+
+
+func test_a_spawners_steps_show_as_blocks_and_as_text() -> void:
+	var sequence: SpawnerSequenceEditor = await _spawner_editor()
+	assert_eq(sequence.find_child("Steps", true, false).get_child_count(), 2, "a row per step")
+	assert_eq((sequence.find_child("SequenceText", true, false) as LineEdit).text, "open L 1s; fire 0.5s")
+	editor._config_popup.hide()
+
+
+func test_adding_a_block_writes_the_text() -> void:
+	var sequence: SpawnerSequenceEditor = await _spawner_editor()
+	(sequence.find_child("Add_wait", true, false) as Button).pressed.emit()
+	assert_eq(_spawner_sequence(), "open L 1s; fire 0.5s; wait 1s")
+	assert_eq(sequence.selected, 2, "the new step is picked")
+	(_step_setting(sequence, 0, "Side_R") as Button).button_pressed = true
+	(_step_setting(sequence, 0, "Time") as SpinBox).value = 2.0
+	assert_eq(_spawner_sequence(), "open L R 2s; fire 0.5s; wait 1s")
+	(_step_setting(sequence, 1, "Together") as Button).button_pressed = true
+	assert_eq(_spawner_sequence(), "open L R 2s & fire 0.5s; wait 1s")
+	(_step_setting(sequence, 2, "TimeMax") as SpinBox).value = 3.0
+	assert_eq(_spawner_sequence(), "open L R 2s & fire 0.5s; wait 1-3s", "a random time")
+	editor._config_popup.hide()
+
+
+func test_typing_the_text_changes_the_blocks() -> void:
+	var sequence: SpawnerSequenceEditor = await _spawner_editor()
+	var text: LineEdit = sequence.find_child("SequenceText", true, false)
+	text.text_changed.emit("arm random 0.5s; open random 2 1s; fire 0.3s")
+	assert_eq(_spawner_sequence(), "arm random 0.5s; open random 2 1s; fire 0.3s")
+	assert_eq(sequence.find_child("Steps", true, false).get_child_count(), 3)
+	editor._config_popup.hide()
+
+
+func test_text_that_cant_be_read_is_marked_and_changes_nothing() -> void:
+	var sequence: SpawnerSequenceEditor = await _spawner_editor()
+	(sequence.find_child("SequenceText", true, false) as LineEdit).text_changed.emit("open L 1s; jump")
+	var error: Label = sequence.find_child("SequenceError", true, false)
+	assert_true(error.visible)
+	assert_true("12" in error.text, "says where (counting from 1): " + error.text)
+	assert_eq(_spawner_sequence(), "open L 1s; fire 0.5s", "kept as it was")
+	editor._config_popup.hide()
+
+
+func test_moving_and_taking_out_blocks() -> void:
+	var sequence: SpawnerSequenceEditor = await _spawner_editor()
+	(_step_setting(sequence, 1, "MoveUp") as Button).pressed.emit()
+	assert_eq(_spawner_sequence(), "fire 0.5s; open L 1s")
+	assert_eq(sequence.selected, 0, "still picked, where it went")
+	(_step_setting(sequence, 0, "Delete") as Button).pressed.emit()
+	assert_eq(_spawner_sequence(), "open L 1s")
+	editor._config_popup.hide()
+
+
 func test_quick_colors_set_the_pad_color() -> void:
 	await _open()
 	level.set_tile(Vector2i(1, 1), LevelData.Tile.TELEPORTER)
@@ -158,6 +328,20 @@ func test_quick_colors_set_the_pad_color() -> void:
 func test_tile_settings_stay_on_the_screen() -> void:
 	await _open()
 	level.set_tile(Vector2i(1, 1), LevelData.Tile.TELEPORTER)
+	var popup: TileConfigPopup = editor._config_popup
+	var screen := get_viewport().get_visible_rect().size
+	for corner in [Vector2i.ZERO, Vector2i(screen)]:
+		popup.edit(level, Vector2i(1, 1))
+		popup.show_at(corner)
+		await get_tree().process_frame
+		var rect := Rect2(popup.position, popup.size)
+		assert_true(Rect2(Vector2.ZERO, screen).encloses(rect), "clicked at %s: %s on %s" % [corner, rect, screen])
+		popup.hide()
+
+
+func test_a_spawners_settings_stay_on_the_screen() -> void:
+	await _open()
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.BOMB_SPAWNER, { "sequence": SpawnerSequenceEditor.PRESETS[3][1] })
 	var popup: TileConfigPopup = editor._config_popup
 	var screen := get_viewport().get_visible_rect().size
 	for corner in [Vector2i.ZERO, Vector2i(screen)]:

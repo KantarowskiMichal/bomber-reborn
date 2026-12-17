@@ -16,6 +16,10 @@ signal menu_requested
 signal restart_requested
 signal pause_requested
 
+## The level editor's playtest: the quick result says the menu goes back
+## to the editor too.
+var show_editor_hint := false
+
 ## Seconds after a match round's result shows before a button press continues.
 const CONTINUE_DELAY := 0.75
 ## How fast the "press any button" prompt pulses (cycles per second).
@@ -154,7 +158,8 @@ func show_quick_result(winners: Array[Player]) -> void:
 		_set_winner_text(tr("Draw: %s!") % _names(winners), Color.WHITE)
 	_scores_section.hide()
 	_menu_button.hide()
-	_hint.text = "Press Space or A to play again   ·   Esc or Start for menu"
+	_hint.text = "Press Space or A to play again   ·   Esc or Start for menu (back to the editor)" if show_editor_hint \
+		else "Press Space or A to play again   ·   Esc or Start for menu"
 	_hint.modulate.a = 1.0
 	_hint.show()
 	show()

@@ -119,6 +119,17 @@ func test_pause_menu_freezes_the_game() -> void:
 	assert_false(get_tree().paused)
 
 
+func test_the_editors_playtest_can_go_back_to_the_editor() -> void:
+	SceneRouter._playtest_path = "res://levels/classic.json"
+	var game := _start()
+	var editor_button: Button = game.get_node("PauseMenu").find_child("EditorButton", true, false)
+	SceneRouter._playtest_path = ""
+	assert_true(editor_button.visible, "a playtest has Back to Editor")
+	var plain := _start()
+	assert_false((plain.get_node("PauseMenu").find_child("EditorButton", true, false) as Button).visible,
+		"a game that isn't one doesn't")
+
+
 func test_test_arena_has_all_powerups() -> void:
 	var game := _start(TestGameScene)
 	var arena: Arena = game.get_node("Arena")

@@ -145,6 +145,17 @@ var storms_running := false
 var _storm_wait := -1.0
 ## Cells a strike is coming down on (no two at once on one cell).
 var _storm_targets: Dictionary = {}  # Vector2i -> true
+## Bridges over the void (see BRIDGES): cell -> its state.
+var _bridges: Dictionary = {}
+## The round is on: bridges' clocks run (see start_bridges).
+var bridges_running := false
+## Brittle bridges made void for good: cell -> their style (the bridges
+## next to them still show their edges broken off there - see _link_bridges).
+var _bridge_ruins: Dictionary = {}
+## Bomb spawners (see BOMB SPAWNERS): cell -> its state.
+var _spawners: Dictionary = {}
+## The round is on: spawners go through their sequences (host).
+var spawners_running := false
 ## Hole, ice and conveyor tiles, which join up with their neighbors.
 var _connected_tiles: Dictionary = {}  # Vector2i -> Node2D
 ## The side each conveyor is fed from (see Conveyor.entry).
@@ -207,6 +218,8 @@ func _process(delta: float) -> void:
 	_repel_bombs()
 	_launch_players()
 	_update_storms(delta)
+	_update_bridges(delta)
+	_update_spawners(delta)
 
 
 # =============================================================================
@@ -839,9 +852,11 @@ func explode_at(pos: Vector2i, explosion_range: int) -> void:
 	_create_explosion(pos, explosion_range)
 
 
-## Can fall away into the void: anything but the outer wall and holes.
+## Can fall away into the void: anything but the outer wall and holes - a
+## bridge too, even while it's gone (then it's void for good).
 func can_become_void(pos: Vector2i) -> bool:
-	return pos.x > 0 and pos.y > 0 and pos.x < width - 1 and pos.y < height - 1 and not is_hole(pos)
+	return pos.x > 0 and pos.y > 0 and pos.x < width - 1 and pos.y < height - 1 \
+		and (not is_hole(pos) or _bridges.has(pos))
 
 
 ## The tile at `pos` falls away into the void (the arena's outer wall
@@ -849,6 +864,11 @@ func can_become_void(pos: Vector2i) -> bool:
 ## there drops in, and a player standing there has a moment to step off
 ## before they fall (GameSettings.void_escape_time - see Player.escape_void).
 func make_void(pos: Vector2i) -> void:
+	if _bridges.has(pos) and is_hole(pos):
+		_remove_tile_nodes(pos)  # a bridge that's gone now: gone for good
+		_place_hole(pos)
+		_connect_tiles()
+		return
 	if not is_in_bounds(pos) or is_hole(pos):
 		return
 	var was := get_cell_type(pos)
@@ -907,6 +927,20 @@ func _remove_tile_nodes(pos: Vector2i, keep_crate := false) -> void:
 	_player_launchers.erase(pos)
 	_launcher_ids.erase(pos)
 	_cell_flags.erase(pos)
+	if _spawners.has(pos):
+		var spawner: BombSpawnerTile = _spawners[pos]["node"]
+		_spawners.erase(pos)
+		if is_instance_valid(spawner):
+			spawner.queue_free()
+	if _bridges.has(pos):
+		var bridge: BridgeTile = _bridges[pos]["node"]
+		if _bridges[pos]["kind"] == LevelData.Tile.BRITTLE_BRIDGE:
+			_bridge_ruins[pos] = _bridges[pos]["style"]
+		_bridges.erase(pos)
+		_hole_positions.erase(pos)
+		if is_instance_valid(bridge):
+			bridge.queue_free()
+		_link_bridges()
 	_mists.erase(pos)
 	if _mist_nodes.has(pos):
 		(_mist_nodes[pos] as Node).queue_free()
@@ -932,9 +966,10 @@ func kick_bomb(pos: Vector2i, direction: Vector2i, max_tiles := 0) -> void:
 	Log.info(LOG_TAG, "Bomb at %s kicked in direction %s" % [pos, direction])
 
 
-## Sends the bomb at pos flying in direction (throw power-up). While airborne
+## Sends the bomb at pos flying in direction (throw power-up) -
+## GameSettings.bomb_throw_distance tiles, or `tiles` if given. While airborne
 ## the bomb is removed from the grid; it is re-registered in on_bomb_landed().
-func throw_bomb(pos: Vector2i, direction: Vector2i) -> void:
+func throw_bomb(pos: Vector2i, direction: Vector2i, tiles := 0) -> void:
 	if not bombs.has(pos):
 		Log.warn(LOG_TAG, "No bomb to throw at %s" % pos)
 		return
@@ -944,7 +979,7 @@ func throw_bomb(pos: Vector2i, direction: Vector2i) -> void:
 
 	_track_bomb_movement(bomb)
 	Audio.play(&"bomb_throw")
-	bomb.start_flying(direction, self)
+	bomb.start_flying(direction, self, tiles)
 	Log.info(LOG_TAG, "Bomb at %s thrown in direction %s" % [pos, direction])
 
 
@@ -1891,6 +1926,10 @@ func _place_level_tile(tile: int, pos: Vector2i, config: Dictionary = {}) -> voi
 				_place_soft_block(pos)
 			LevelData.Tile.HOLE:
 				_place_hole(pos)
+			LevelData.Tile.BRITTLE_BRIDGE, LevelData.Tile.TIMED_BRIDGE:
+				_place_bridge(pos, tile, config)
+			LevelData.Tile.BOMB_SPAWNER:
+				_place_bomb_spawner(pos, config)
 			LevelData.Tile.ICE:
 				_place_ice(pos)
 			LevelData.Tile.STICKY:
@@ -2070,6 +2109,457 @@ func _put_gas_back(cells: Array) -> void:
 
 
 # =============================================================================
+# BRIDGES
+# =============================================================================
+
+## A bridge over the void (LevelData.Tile.BRITTLE_BRIDGE / TIMED_BRIDGE):
+## floor while it's up, a hole while it's gone (it's in _hole_positions
+## then). Its timing is its own (config "custom") or the match's
+## (GameSettings.brittle_bridge_*, timed_bridge_*). The host runs the
+## clocks (_update_bridges) and tells clients ("bridge_crack", "bridge").
+## Whoever is on one when it goes has GameSettings.void_escape_time to get
+## off it, as on any tile falling away; bombs on it drop in, pickups are lost.
+func _place_bridge(pos: Vector2i, tile: int, config: Dictionary) -> void:
+	config = LevelData.default_config(tile).merged(config, true)
+	var custom: bool = config["custom"]
+	var bridge := { "kind": tile, "up": true, "left": -1.0, "cracking": false, "style": config["style"] }
+	if tile == LevelData.Tile.BRITTLE_BRIDGE:
+		bridge["delay"] = float(config["delay"]) if custom else GameSettings.brittle_bridge_delay
+		bridge["regrows"] = bool(config["regrows"]) if custom else GameSettings.brittle_bridge_regrows
+		bridge["regrow_time"] = float(config["regrow_time"]) if custom else GameSettings.brittle_bridge_regrow_time
+	else:
+		var up := maxf(float(config["up_time"]) if custom else GameSettings.timed_bridge_up_time, LevelData.MIN_BRIDGE_PHASE)
+		var down := maxf(float(config["down_time"]) if custom else GameSettings.timed_bridge_down_time, LevelData.MIN_BRIDGE_PHASE)
+		bridge["up_time"] = up
+		bridge["down_time"] = down
+		bridge["sideways"] = not bool(config["vertical"])
+		# "offset" seconds into its cycle (up, then down) when the round starts.
+		var phase := fmod(float(config["offset"]), up + down)
+		bridge["phase"] = phase
+		bridge["up"] = phase < up
+		bridge["left"] = up - phase if phase < up else up + down - phase
+	var node := BridgeTile.new()
+	node.setup(tile, pos, config["style"])
+	bridge["style"] = node.style
+	node.position = Grid.grid_to_world_corner(pos)
+	add_child(node)
+	node.set_state(bridge["up"], bridge["left"])
+	bridge["node"] = node
+	_bridges[pos] = bridge
+	grid[pos.x][pos.y] = CellType.EMPTY if bridge["up"] else CellType.HOLE
+	if not bridge["up"]:
+		_hole_positions[pos] = true
+
+
+## A bridge is at `pos` (up or gone).
+func is_bridge(pos: Vector2i) -> bool:
+	return _bridges.has(pos)
+
+
+## The bridge at `pos` is up (there to walk on); false if gone or none there.
+func is_bridge_up(pos: Vector2i) -> bool:
+	return _bridges.has(pos) and _bridges[pos]["up"]
+
+
+## Void under it: a hole, or a bridge (holes and bridges join up as one pit).
+func _is_pit(pos: Vector2i) -> bool:
+	return is_hole(pos) or _bridges.has(pos)
+
+
+## Which way a brittle bridge goes over the void (its look doesn't turn -
+## this is a guess, for TileConnections only): left-right when the void is
+## above or below it (and not at its sides), else along the bridges next
+## to it. A timed bridge is set going one way (config "vertical").
+func _bridge_crosses_sideways(pos: Vector2i) -> bool:
+	var void_n_s := _is_plain_void(pos + Vector2i.UP) or _is_plain_void(pos + Vector2i.DOWN)
+	var void_e_w := _is_plain_void(pos + Vector2i.LEFT) or _is_plain_void(pos + Vector2i.RIGHT)
+	if void_n_s != void_e_w:
+		return void_n_s
+	var bridge_n_s := _bridges.has(pos + Vector2i.UP) or _bridges.has(pos + Vector2i.DOWN)
+	var bridge_e_w := _bridges.has(pos + Vector2i.LEFT) or _bridges.has(pos + Vector2i.RIGHT)
+	return not (bridge_n_s and not bridge_e_w)
+
+
+## Tells the bridges at and around `around` (all of them: none given) which
+## bridges next to them they join up with (BridgeTile.set_links): brittle
+## ones of the same style (not hover pads) - up now, or fallen, there the
+## edge is broken off - and timed ones of the same style going in step.
+func _link_bridges(around = null) -> void:
+	var cells: Array = _bridges.keys()
+	if around != null:
+		cells = []
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var cell: Vector2i = around + Vector2i(dx, dy)
+				if _bridges.has(cell):
+					cells.append(cell)
+	if around == null:
+		_group_timed_bridges()
+	for pos: Vector2i in cells:
+		var kin := TileConnections.mask_for(pos, func(cell: Vector2i) -> bool: return _bridges_join(pos, cell))
+		var links := TileConnections.mask_for(pos, func(cell: Vector2i) -> bool:
+			return _bridges_join(pos, cell) and _bridges.has(cell) and _bridges[cell]["up"])
+		(_bridges[pos]["node"] as BridgeTile).set_links(links, kin)
+
+
+## Timed bridges' groups: cell -> the group's cells (see _group_timed_bridges).
+var _timed_groups: Dictionary = {}
+
+
+## Sorts the timed bridges into groups that come and go as one - always
+## rectangles - and tells each its group. Bridges go in step with each
+## other when they're of the same style, timing and way over
+## (_in_step). Across the way over they join in a line; along it, the
+## next line joins on only if it spans just the same (a wider or narrower
+## one is a bridge of its own).
+func _group_timed_bridges() -> void:
+	_timed_groups.clear()
+	# Each bridge's line across the way over: [first, last] along that axis.
+	var lines := {}
+	for pos: Vector2i in _bridges:
+		if _bridges[pos]["kind"] != LevelData.Tile.TIMED_BRIDGE:
+			continue
+		var across := Vector2i.DOWN if _bridges[pos]["sideways"] else Vector2i.RIGHT
+		var first := pos
+		while _in_step(first, first - across):
+			first -= across
+		var last := pos
+		while _in_step(last, last + across):
+			last += across
+		lines[pos] = [first, last]
+	for start: Vector2i in lines:
+		if _timed_groups.has(start):
+			continue
+		var along := Vector2i.RIGHT if _bridges[start]["sideways"] else Vector2i.DOWN
+		var line: Array = lines[start]
+		var first: Vector2i = line[0]
+		var last: Vector2i = line[1]
+		# The lines on along that span the same (moved along, start to end).
+		var from := first
+		while _in_step(from, from - along) and _same_span(lines, from, from - along):
+			from -= along
+		var to := first
+		while _in_step(to, to + along) and _same_span(lines, to, to + along):
+			to += along
+		var box := Rect2i(from, Vector2i.ONE).expand(to + (last - first) + Vector2i.ONE)
+		for x in range(box.position.x, box.end.x):
+			for y in range(box.position.y, box.end.y):
+				_timed_groups[Vector2i(x, y)] = box
+	for pos: Vector2i in _timed_groups:
+		(_bridges[pos]["node"] as BridgeTile).set_group(_timed_groups[pos])
+
+
+## The lines across the way over through `a` and `b` span just the same.
+func _same_span(lines: Dictionary, a: Vector2i, b: Vector2i) -> bool:
+	var at: Array = lines[a]
+	var next: Array = lines[b]
+	return at[0] - a == next[0] - b and at[1] - a == next[1] - b
+
+
+## Timed bridges at `a` and `b` (both there) go in step: the same style,
+## timing and way over.
+func _in_step(a: Vector2i, b: Vector2i) -> bool:
+	if not _bridges.has(a) or not _bridges.has(b):
+		return false
+	var bridge: Dictionary = _bridges[a]
+	var other: Dictionary = _bridges[b]
+	return bridge["kind"] == LevelData.Tile.TIMED_BRIDGE and other["kind"] == LevelData.Tile.TIMED_BRIDGE \
+		and bridge["style"] == other["style"] and bridge["sideways"] == other["sideways"] \
+		and is_equal_approx(bridge["up_time"], other["up_time"]) and is_equal_approx(bridge["down_time"], other["down_time"]) \
+		and is_equal_approx(bridge["phase"], other["phase"])
+
+
+## The bridge at `pos` joins up with the one (or the brittle one's ruin) at `cell`.
+func _bridges_join(pos: Vector2i, cell: Vector2i) -> bool:
+	var bridge: Dictionary = _bridges[pos]
+	if bridge["kind"] == LevelData.Tile.BRITTLE_BRIDGE:
+		if bridge["style"] == "hover":
+			return false
+		if _bridge_ruins.has(cell):
+			return _bridge_ruins[cell] == bridge["style"]
+	if not _bridges.has(cell):
+		return false
+	var other: Dictionary = _bridges[cell]
+	if other["kind"] != bridge["kind"] or other["style"] != bridge["style"]:
+		return false
+	if bridge["kind"] == LevelData.Tile.BRITTLE_BRIDGE:
+		return true
+	return _timed_groups.has(pos) and _timed_groups.get(cell) == _timed_groups[pos]
+
+
+## Void there that isn't a bridge (gone just now).
+func _is_plain_void(pos: Vector2i) -> bool:
+	return is_hole(pos) and not _bridges.has(pos)
+
+
+## The round is on: bridges' clocks start (every machine - clients' only
+## for the looks).
+func start_bridges() -> void:
+	bridges_running = true
+	for bridge: Dictionary in _bridges.values():
+		(bridge["node"] as BridgeTile).run()
+
+
+## Host: runs the bridges' clocks. A brittle bridge someone (not a ghost,
+## not up in the air) stands on starts to give way; one cracking or gone
+## counts down to falling or growing back; a timed one to its next change.
+func _update_bridges(delta: float) -> void:
+	if not bridges_running or _bridges.is_empty():
+		return
+	for pos: Vector2i in _bridges.keys():
+		var bridge: Dictionary = _bridges[pos]
+		if bridge["kind"] == LevelData.Tile.BRITTLE_BRIDGE and bridge["up"] and not bridge["cracking"] \
+				and _has_grounded_player_at(pos):
+			report("bridge_crack", { "cell": pos, "time": bridge["delay"] })
+			_crack_bridge(pos, bridge["delay"])
+		if bridge["left"] < 0.0:
+			continue
+		bridge["left"] -= delta
+		if bridge["left"] > 0.0:
+			continue
+		var over: float = -bridge["left"]  # (into the next phase already)
+		if bridge["kind"] == LevelData.Tile.TIMED_BRIDGE:
+			if bridge["up"]:
+				_set_bridge(pos, false, maxf(bridge["down_time"] - over, 0.01))
+			else:
+				_set_bridge(pos, true, maxf(bridge["up_time"] - over, 0.01))
+		elif bridge["up"]:
+			_set_bridge(pos, false, bridge["regrow_time"] if bridge["regrows"] else -1.0)
+		else:
+			_set_bridge(pos, true, -1.0)
+
+
+## A living player stands in the cell - on their feet (not a ghost, not up
+## in the air).
+func _has_grounded_player_at(pos: Vector2i) -> bool:
+	for player in players:
+		if is_instance_valid(player) and player.is_alive and not player.is_ghost() \
+				and not player.is_airborne and player.grid_pos == pos:
+			return true
+	return false
+
+
+## Host: the bridge at `pos` goes (up false) or comes back, changing again
+## in `left` seconds (-1: not by itself). Tells clients.
+func _set_bridge(pos: Vector2i, up: bool, left: float) -> void:
+	report("bridge", { "cell": pos, "up": up, "time": left })
+	if up:
+		_raise_bridge(pos, left)
+	else:
+		_drop_bridge(pos, left)
+
+
+## A brittle bridge starts to give way: it goes in `time` seconds.
+func _crack_bridge(pos: Vector2i, time: float) -> void:
+	var bridge: Dictionary = _bridges[pos]
+	bridge["cracking"] = true
+	bridge["left"] = time
+	(bridge["node"] as BridgeTile).crack(time)
+	Audio.play(&"bridge_creak")
+
+
+## The bridge at `pos` falls away into the void: a hole now - back in
+## `back_in` seconds (-1: never). On the host, bombs on it drop in and
+## whoever stands there has a moment to step off (see make_void).
+func _drop_bridge(pos: Vector2i, back_in: float) -> void:
+	var bridge: Dictionary = _bridges[pos]
+	bridge["up"] = false
+	bridge["cracking"] = false
+	bridge["left"] = back_in
+	(bridge["node"] as BridgeTile).collapse(back_in)
+	_link_bridges(pos)
+	Audio.play(&"void_crumble" if bridge["kind"] == LevelData.Tile.BRITTLE_BRIDGE else &"bridge_phase_out")
+	if powerups.has(pos):
+		var powerup: Powerup = powerups[pos]
+		powerups.erase(pos)
+		if is_instance_valid(powerup):
+			powerup.queue_free()
+	_splatter.clear_cell(pos)
+	_hole_positions[pos] = true
+	if get_cell_type(pos) != CellType.BOMB:
+		grid[pos.x][pos.y] = CellType.HOLE
+	if not authority:
+		return
+	for bomb in bombs_at(pos):
+		_take_bomb(pos, bomb)
+		_drop_bomb_into_hole(bomb, pos)
+	grid[pos.x][pos.y] = CellType.HOLE
+	for player in players:
+		if is_instance_valid(player) and player.is_alive and player.grid_pos == pos:
+			player.escape_void(pos)
+
+
+## The bridge at `pos` is back - going again in `left` seconds (-1: not by
+## itself).
+func _raise_bridge(pos: Vector2i, left: float) -> void:
+	var bridge: Dictionary = _bridges[pos]
+	bridge["up"] = true
+	bridge["cracking"] = false
+	bridge["left"] = left
+	(bridge["node"] as BridgeTile).restore(left)
+	_link_bridges(pos)
+	Audio.play(&"bridge_phase_in" if bridge["kind"] == LevelData.Tile.TIMED_BRIDGE else &"bomb_land")
+	_hole_positions.erase(pos)
+	if get_cell_type(pos) == CellType.HOLE:
+		grid[pos.x][pos.y] = CellType.EMPTY
+
+
+# =============================================================================
+# BOMB SPAWNERS
+# =============================================================================
+
+## Bombs out of a spawner: no player's.
+const SPAWNER_BOMB_COLOR := Color(0.55, 0.28, 0.1, 1.0)
+## Shortest a step of a spawner's sequence takes (so one with no time at
+## all can't go round and round in one frame).
+const MIN_SPAWNER_STEP := 0.05
+
+## A bomb spawner (LevelData.Tile.BOMB_SPAWNER): a block - a wall to
+## everything, only superbomb fire breaks it - going through its sequence
+## (config "sequence", see BombSpawnerProgram) once the round is on, round
+## and round. Its bombs' fire range and fuse are its own (config "custom")
+## or the match's (GameSettings.bomb_spawner_*). One whose sequence can't
+## be read just stands there. The host runs them (_update_spawners) and
+## tells clients each step ("spawner").
+func _place_bomb_spawner(pos: Vector2i, config: Dictionary) -> void:
+	config = LevelData.default_config(LevelData.Tile.BOMB_SPAWNER).merged(config, true)
+	var custom: bool = config["custom"]
+	var program := BombSpawnerProgram.parse(config["sequence"])
+	if program["error"] != "":
+		Log.warn(LOG_TAG, "Bomb spawner at %s: can't read its sequence (%s)" % [pos, program["error"]])
+	var node := BombSpawnerTile.new()
+	node.position = Grid.grid_to_world_corner(pos)
+	add_child(node)
+	_spawners[pos] = {
+		"node": node,
+		"groups": BombSpawnerProgram.groups(program["steps"]),
+		"index": 0,
+		"left": 0.0,
+		"open": [],
+		# Per hatch: how it's armed ({ action, choices, tiles, tiles_max,
+		# each } - see BombSpawnerProgram.resolve and pick_arm).
+		"arms": {},
+		"range": int(config["range"]) if custom else GameSettings.bomb_spawner_range,
+		"fuse": float(config["fuse"]) if custom else GameSettings.bomb_spawner_fuse,
+	}
+	grid[pos.x][pos.y] = CellType.HARD_BLOCK
+
+
+## A bomb spawner is at `pos`.
+func is_bomb_spawner(pos: Vector2i) -> bool:
+	return _spawners.has(pos)
+
+
+## The hatches of the spawner at `pos` that are open (of BombSpawnerProgram.SIDES).
+func spawner_open_sides(pos: Vector2i) -> Array:
+	return (_spawners[pos]["open"] as Array).duplicate() if _spawners.has(pos) else []
+
+
+## The round is on: bomb spawners start their sequences.
+func start_spawners() -> void:
+	spawners_running = true
+
+
+## Host: each spawner, when its step's time is up, takes its next step (and
+## any joined to it): every random choice made, clients told, done.
+func _update_spawners(delta: float) -> void:
+	if not spawners_running or _spawners.is_empty():
+		return
+	for pos: Vector2i in _spawners.keys():
+		var spawner: Dictionary = _spawners[pos]
+		var groups: Array = spawner["groups"]
+		if groups.is_empty():
+			continue
+		spawner["left"] -= delta
+		var guard := 0
+		while spawner["left"] <= 0.0 and guard < 16 and _spawners.has(pos):
+			guard += 1
+			var resolved: Array = []
+			var open: Array = (spawner["open"] as Array).duplicate()
+			var longest := MIN_SPAWNER_STEP
+			for step: Dictionary in groups[spawner["index"]]:
+				var done := BombSpawnerProgram.resolve(step, open, rng)
+				resolved.append(done)
+				longest = maxf(longest, done["time"])
+				for side: String in done["sides"]:
+					if done["type"] == "open" and side not in open:
+						open.append(side)
+					elif done["type"] == "close":
+						open.erase(side)
+			spawner["index"] = (spawner["index"] + 1) % groups.size()
+			spawner["left"] += longest
+			report("spawner", { "cell": pos, "steps": resolved })
+			_apply_spawner_steps(pos, resolved)
+
+
+## The spawner at `pos` takes these steps (BombSpawnerProgram.resolve):
+## hatches open and close, it arms - and on the host, fires.
+func _apply_spawner_steps(pos: Vector2i, steps: Array) -> void:
+	var spawner: Dictionary = _spawners[pos]
+	var node: BombSpawnerTile = spawner["node"]
+	for step: Dictionary in steps:
+		node.show_step(step)
+		if step["type"] in ["open", "close"] and not (step["sides"] as Array).is_empty():
+			Audio.play(&"spawner_hatch")
+		elif step["type"] == "arm" and _spawner_arm_changes(spawner, step):
+			Audio.play(&"spawner_arm")
+		match step["type"]:
+			"open":
+				for side: String in step["sides"]:
+					if side not in spawner["open"]:
+						spawner["open"].append(side)
+			"close":
+				for side: String in step["sides"]:
+					spawner["open"].erase(side)
+			"arm":
+				for side: String in step["sides"]:
+					spawner["arms"][side] = { "action": step["action"], "choices": step.get("choices", {}),
+						"tiles": step["tiles"], "tiles_max": step.get("tiles_max", step["tiles"]),
+						"each": step.get("each", false) }
+			"fire":
+				if authority:
+					_spawner_fire(pos, step)
+
+
+## The arm step changes how some hatch of the spawner is armed.
+func _spawner_arm_changes(spawner: Dictionary, step: Dictionary) -> bool:
+	for side: String in step["sides"]:
+		var arm: Dictionary = spawner["arms"].get(side, { "action": "none" })
+		if arm["action"] != step["action"] or arm.get("each", false) != step.get("each", false):
+			return true
+	return false
+
+
+## Host: a bomb out of each hatch the fire step (resolved) fires out of, of
+## the spawner at `pos`, onto the tile next to it - where a bomb could be
+## put (not on a wall, crate, hole or another bomb; a player standing there
+## gets it under them) - then kicked or thrown away from the spawner, as
+## that hatch is armed (one that picks for every bomb picks now). Its fire
+## range and fuse: the step's, else the spawner's.
+func _spawner_fire(pos: Vector2i, step: Dictionary) -> void:
+	var spawner: Dictionary = _spawners[pos]
+	var fire_range: int = step.get("range", 0) if int(step.get("range", 0)) > 0 else spawner["range"]
+	var fuse: float = step.get("fuse", 0.0) if float(step.get("fuse", 0.0)) > 0.0 else spawner["fuse"]
+	for side: String in step["sides"]:
+		var direction: Vector2i = BombSpawnerProgram.SIDE_DIRECTIONS[side]
+		var cell := pos + direction
+		if not can_place_bomb(cell):
+			continue
+		if not place_bomb(cell, fire_range, SPAWNER_BOMB_COLOR, fuse):
+			continue
+		var arm: Dictionary = spawner["arms"].get(side, { "action": "none", "tiles": 0 })
+		if arm.get("each", false):
+			arm = BombSpawnerProgram.pick_arm(arm, rng)
+		var tiles: int = arm["tiles"]
+		match arm["action"]:
+			"kick":
+				if can_bomb_move_to(cell + direction):
+					kick_bomb(cell, direction, tiles if tiles > 0 else GameSettings.kick_distance)
+			"throw":
+				throw_bomb(cell, direction, tiles)
+
+
+# =============================================================================
 # STORM MIST
 # =============================================================================
 
@@ -2179,7 +2669,7 @@ func _connect_tiles() -> void:
 	for pos: Vector2i in _connected_tiles:
 		var tile: Node2D = _connected_tiles[pos]
 		if tile is Hole:
-			(tile as Hole).set_neighbors(TileConnections.mask_for(pos, is_hole))
+			(tile as Hole).set_neighbors(TileConnections.mask_for(pos, _is_pit))
 		elif tile is Sticky:
 			(tile as Sticky).set_neighbors(TileConnections.mask_for(pos, is_sticky))
 		elif tile is WarpTile:
@@ -2194,6 +2684,13 @@ func _connect_tiles() -> void:
 			if not feeders.has(-direction) and feeders.size() == 1:
 				entry = feeders[0]
 			_conveyor_entries[pos] = entry
+	for pos: Vector2i in _bridges:
+		if not _bridges[pos].has("sideways"):  # (a timed one is set going one way)
+			_bridges[pos]["sideways"] = _bridge_crosses_sideways(pos)
+	for pos: Vector2i in _bridges:
+		(_bridges[pos]["node"] as BridgeTile).set_neighbors(TileConnections.mask_for(pos, _is_pit),
+			_bridges[pos]["sideways"])
+	_link_bridges()
 	for pos: Vector2i in _mist_nodes:
 		var kind: int = _mists[pos]
 		(_mist_nodes[pos] as MistTile).set_neighbors(TileConnections.mask_for(pos,
@@ -2910,6 +3407,18 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			_put_gas_back(data["cells"])
 		"storm":
 			show_storm_strike(data["cell"], data["warning"])
+		"spawner":
+			if _spawners.has(data["cell"]):
+				_apply_spawner_steps(data["cell"], data["steps"])
+		"bridge_crack":
+			if _bridges.has(data["cell"]):
+				_crack_bridge(data["cell"], data["time"])
+		"bridge":
+			if _bridges.has(data["cell"]):
+				if data["up"]:
+					_raise_bridge(data["cell"], data["time"])
+				else:
+					_drop_bridge(data["cell"], data["time"])
 		"launch":
 			show_launch(data["cell"])
 		"teleport":

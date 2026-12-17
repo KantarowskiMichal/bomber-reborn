@@ -29,6 +29,9 @@ var _match_setup_draft := {}
 var _characters_return := MAIN_MENU
 ## Level the editor should open next (consumed by the editor on load).
 var _editor_level_path := ""
+## The level the editor is playtesting ("": not playtesting) - for going
+## back to the editor from the game (see back_to_editor).
+var _playtest_path := ""
 ## When true the editor opens the level as a template: the name is left blank so
 ## saving creates a new file instead of overwriting the source.
 var _editor_as_copy := false
@@ -38,6 +41,7 @@ func goto_main_menu() -> void:
 	Audio.play_ui(&"ui_back")
 	get_tree().paused = false
 	MatchState.end()
+	_playtest_path = ""
 	_change_scene(MAIN_MENU)
 
 
@@ -154,6 +158,7 @@ func goto_online_round() -> void:
 ## (the Players screen instead if they aren't ready).
 func playtest_level(path: String) -> void:
 	MatchState.end()
+	_playtest_path = path
 	GameSettings.custom_level_path = path
 	Lobby.use_local_players()
 	if not Lobby.can_start():
@@ -165,6 +170,7 @@ func playtest_level(path: String) -> void:
 ## Starts (or continues) a match. Call MatchState.start() first.
 func start_match_round() -> void:
 	get_tree().paused = false
+	_playtest_path = ""
 	_change_scene(GAME)
 
 
@@ -172,6 +178,7 @@ func start_match_round() -> void:
 ## controls or color "not selected".
 func start_test_arena() -> void:
 	MatchState.end()
+	_playtest_path = ""
 	if not Lobby.unassigned_players().is_empty():
 		goto_lobby()
 		return
@@ -182,10 +189,26 @@ func start_test_arena() -> void:
 ## player needs their controls and color.
 func start_large_test_arena() -> void:
 	MatchState.end()
+	_playtest_path = ""
 	if 0 in Lobby.unassigned_players() or Lobby.players.is_empty():
 		goto_lobby()
 		return
 	_change_scene(LARGE_TEST_GAME)
+
+
+## The game is the level editor's playtest (see playtest_level).
+func is_playtesting() -> bool:
+	return _playtest_path != ""
+
+
+## From a playtest back to the level editor, on the level it was playing.
+func back_to_editor() -> void:
+	var path := _playtest_path
+	Audio.play_ui(&"ui_back")
+	get_tree().paused = false
+	MatchState.end()
+	_playtest_path = ""
+	open_level_editor(path)
 
 
 func open_level_editor(level_path: String = "", as_copy: bool = false) -> void:

@@ -120,6 +120,19 @@ const MENUS := {
 				{ "key": "storm_mist_warning", "label": "Warning before it strikes (s)", "min": 0.25, "max": 5.0, "step": 0.25 },
 				{ "key": "storm_mist_tiles_per_strike", "label": "A cloud gets one strike per (tiles of cloud)", "min": 1.0, "max": 50.0, "step": 1.0, "advanced": true },
 			]},
+			{ "title": "Brittle bridge", "titled": true, "items": [
+				{ "key": "brittle_bridge_delay", "label": "Gives way after being stepped on (s)", "min": 0.0, "max": 5.0, "step": 0.05 },
+				{ "key": "brittle_bridge_regrows", "label": "Grows back after falling" },
+				{ "key": "brittle_bridge_regrow_time", "label": "Grows back after (s)", "min": 0.5, "max": 60.0, "step": 0.5 },
+			]},
+			{ "title": "Timed bridge", "titled": true, "items": [
+				{ "key": "timed_bridge_up_time", "label": "Stays up for (s)", "min": 0.25, "max": 30.0, "step": 0.25 },
+				{ "key": "timed_bridge_down_time", "label": "Stays gone for (s)", "min": 0.25, "max": 30.0, "step": 0.25 },
+			]},
+			{ "title": "Bomb spawner", "titled": true, "items": [
+				{ "key": "bomb_spawner_range", "label": "Its bombs' fire range (tiles)", "min": 1.0, "max": 20.0, "step": 1.0 },
+				{ "key": "bomb_spawner_fuse", "label": "Its bombs' fuse (s)", "min": 0.5, "max": 10.0, "step": 0.25 },
+			]},
 		]},
 		{ "tab": "Players", "sections": [
 			{ "title": "Movement", "items": [

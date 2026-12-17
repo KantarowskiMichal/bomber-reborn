@@ -153,6 +153,10 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit_camera)
 
 	_pause_menu.quit_requested.connect(_on_quit_requested)
+	if SceneRouter.is_playtesting() and not test_mode and not session.is_online():
+		_pause_menu.show_editor_button()
+		_pause_menu.editor_requested.connect(SceneRouter.back_to_editor)
+		_round_result.show_editor_hint = true
 	_pause_menu.closed.connect(_keep_paused_while_waiting)
 	_disconnect_overlay.continue_without_requested.connect(_continue_without_missing)
 	Controls.devices_changed.connect(_check_devices)
@@ -704,6 +708,9 @@ func _start_round() -> void:
 		_give_starting_pickups()
 		_arena.airdrops.start()
 		_arena.start_storms()
+	_arena.start_bridges()
+	if not is_client():
+		_arena.start_spawners()
 	if _sudden_death:
 		_sudden_death.start_clock()
 	Audio.play_battle_music()

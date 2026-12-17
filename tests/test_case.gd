@@ -53,6 +53,7 @@ static func level_from_rows(rows: Array[String], over: Array[String] = []) -> Le
 		"L": LevelData.Tile.LAUNCHER, "J": LevelData.Tile.PLAYER_LAUNCHER,
 		"+": LevelData.Tile.SPEED_MIST, "x": LevelData.Tile.POISON_MIST,
 		"z": LevelData.Tile.DAZE_MIST, "%": LevelData.Tile.GAS_MIST, "!": LevelData.Tile.STORM_MIST,
+		"b": LevelData.Tile.BRITTLE_BRIDGE, "t": LevelData.Tile.TIMED_BRIDGE, "X": LevelData.Tile.BOMB_SPAWNER,
 	}
 	var level := LevelData.new(rows[0].length(), rows.size())
 	for y in range(rows.size()):

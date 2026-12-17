@@ -651,6 +651,46 @@ def storm_strike():
     return normalize(soft_clip(mix((crack, 0, 0.9), (snap, 0, 0.5), (thunder, 0.02, 1.0)), 1.8), 0.95)
 
 
+def spawner_hatch():
+    # A steel hatch sliding: a short grinding slide ending in a clank.
+    slide = env(bandpass(noise(0.22, 179), 400, 1800), attack=0.02, decay=0.1)
+    clank = env(osc(sweep(900, 600, 0.05), 0.08, "square", 0.3), attack=0.0005, decay=0.03)
+    ring = env(osc(1320, 0.2, "sine"), attack=0.0005, decay=0.08)
+    return normalize(mix((slide, 0, 0.5), (clank, 0.18, 0.6), (ring, 0.18, 0.15)), 0.45)
+
+
+def spawner_arm():
+    # Arming: a mechanical ratchet and a rising whine.
+    ticks = [(env(highpass(noise(0.015, 180 + i), 2000), attack=0.0005, decay=0.006), i * 0.045, 0.5) for i in range(4)]
+    whine = env(osc(sweep(400, 900, 0.25), 0.28, "tri"), attack=0.05, decay=0.1)
+    return normalize(mix((whine, 0.05, 0.4), *ticks), 0.4)
+
+
+def bridge_creak():
+    # Old planks giving: a low wooden groan, then splintering ticks.
+    groan = env(osc(lambda t: 70 + 25 * math.sin(t * 7) + 30 * t, 0.6, "saw"), attack=0.05, decay=0.25)
+    rng = random.Random(176)
+    ticks = []
+    for i in range(6):
+        tick = env(bandpass(noise(0.03, 177 + i), 1200, 4500), attack=0.0005, decay=0.01)
+        ticks.append((tick, 0.1 + i * 0.07 + rng.uniform(0, 0.04), rng.uniform(0.3, 0.6)))
+    return normalize(mix((lowpass(groan, 500), 0, 0.7), *ticks), 0.55)
+
+
+def bridge_phase_out():
+    # A timed bridge winking out: a falling hum that thins away.
+    hum = env(osc(sweep(520, 140, 0.35), 0.35, "sine"), attack=0.005, decay=0.25)
+    fizz = env(highpass(noise(0.3, 178), 3500), attack=0.01, decay=0.15)
+    return normalize(mix((hum, 0, 0.8), (fizz, 0, 0.25)), 0.45)
+
+
+def bridge_phase_in():
+    # ...and coming back: a rising hum that settles with a soft click.
+    hum = env(osc(sweep(160, 560, 0.3), 0.3, "sine"), attack=0.12, decay=0.12)
+    click = env(osc(sweep(1400, 700, 0.03), 0.04, "square", 0.3), attack=0.0005, decay=0.015)
+    return normalize(mix((hum, 0, 0.8), (click, 0.26, 0.35)), 0.45)
+
+
 # --- Power-ups: bright and rising, each with its own character ---------------
 
 def _sparkle(seed, start=0.0):
@@ -1438,6 +1478,11 @@ SFX = {
     "laser_fire": laser_fire,
     "gas_ignite": gas_ignite,
     "storm_charge": storm_charge,
+    "bridge_creak": bridge_creak,
+    "spawner_hatch": spawner_hatch,
+    "spawner_arm": spawner_arm,
+    "bridge_phase_out": bridge_phase_out,
+    "bridge_phase_in": bridge_phase_in,
     "storm_strike": storm_strike,
     "powerup_burn": powerup_burn,
     "pickup_extra_bomb": pickup_extra_bomb,

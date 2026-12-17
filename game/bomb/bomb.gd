@@ -549,15 +549,15 @@ func teleport_to(cell: Vector2i, arena: Arena, from: Vector2, to: Vector2,
 # THROWING (flying over things)
 # =============================================================================
 
-## Starts flying bomb_throw_distance tiles. Flies over soft blocks and power-ups,
+## Starts flying bomb_throw_distance tiles (or `tiles`, if given). Flies over soft blocks and power-ups,
 ## hops over other bombs (without using up distance), stops at hard blocks -
 ## off the arena's edge, it comes in from the other side with
 ## GameSettings.throw_wraps (see _wrap_entry).
-func start_flying(direction: Vector2i, arena: Arena) -> void:
+func start_flying(direction: Vector2i, arena: Arena, tiles := 0) -> void:
 	_arena = arena
 	_flight_id += 1
 	_fly_direction = direction
-	_fly_tiles_remaining = GameSettings.bomb_throw_distance
+	_fly_tiles_remaining = tiles if tiles > 0 else GameSettings.bomb_throw_distance
 	is_flying = true
 	_play_arc(THROW_ARC_HEIGHT, _fly_tiles_remaining * GameSettings.bomb_fly_delay)
 	_continue_flying()

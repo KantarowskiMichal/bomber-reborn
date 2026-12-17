@@ -43,6 +43,8 @@ static func _key(tile: int, config: Dictionary) -> String:
 		return "teleporter:%s" % config.get("color", "")
 	if tile == LevelData.Tile.POWERUP:
 		return "powerup:%d" % int(config.get("type", 0))
+	if LevelData.is_bridge(tile):
+		return "bridge:%d:%s:%s" % [tile, config.get("style", ""), config.get("vertical", false)]
 	return str(tile)
 
 
@@ -84,6 +86,14 @@ static func _tile_nodes(tile: int, config: Dictionary) -> Array[Node]:
 			return [Sticky.new()]
 		LevelData.Tile.WARP:
 			return [WarpTile.new()]
+		LevelData.Tile.BOMB_SPAWNER:
+			return [BombSpawnerTile.new()]
+		LevelData.Tile.BRITTLE_BRIDGE, LevelData.Tile.TIMED_BRIDGE:
+			var bridge := BridgeTile.new()
+			bridge.setup(tile, Vector2i.ZERO, config["style"])
+			bridge.crosses_sideways = not config.get("vertical", false)
+			bridge.set_state(true)
+			return [bridge]
 		LevelData.Tile.LAUNCHER:
 			return [LauncherTile.new()]
 		LevelData.Tile.PLAYER_LAUNCHER:

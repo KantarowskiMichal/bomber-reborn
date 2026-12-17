@@ -12,7 +12,7 @@ extends RefCounted
 ##
 ## Some tiles take up more than their own layer (see covers): a hole (the
 ## void) takes the whole cell - nothing stands on it, no mist hangs over it;
-## a belt takes the solid layer too - nothing stands on it, but a mist can
+## a bridge too (it's over the void); a belt takes the solid layer too - nothing stands on it, but a mist can
 ## hang over it. A tile is stored in its own layer (layer_of) and putting
 ## one in a cell takes out whatever it overlaps. The file:
 ##
@@ -25,7 +25,8 @@ extends RefCounted
 ##
 ## Some tiles have settings (see is_configurable, default_config): a
 ## teleporter pad its id and color, a launcher its id, a placed power-up
-## its type. They're in
+## its type, a bridge its own timing (or the match's), a bomb spawner its
+## sequence. They're in
 ## "config", one entry per configured tile, by cell and layer.
 ##
 ## A level can also bring its own match rules (`settings`, see
@@ -91,6 +92,21 @@ enum Tile {
 	GAS_MIST = 33,
 	## ...or lightning strikes in it every so often.
 	STORM_MIST = 34,
+	## A bridge over the void that gives way a moment after a player steps
+	## on it - and maybe grows back (config: "style", see BRIDGE_STYLES;
+	## "custom" - its own timing instead of the match's - "delay",
+	## "regrows", "regrow_time").
+	BRITTLE_BRIDGE = 35,
+	## A bridge over the void that comes and goes (config: "style";
+	## "vertical": it goes over up-down, not left-right - turned with R in the
+	## editor; "custom" - its own timing instead of the match's -
+	## "up_time", "down_time", and "offset": how far into its cycle it starts).
+	TIMED_BRIDGE = 36,
+	## A block that puts bombs out of its sides, kicks or throws them, by a
+	## sequence of steps it goes round and round (config "sequence", see
+	## BombSpawnerProgram; "custom" - its own bombs instead of the match's -
+	## "range", "fuse").
+	BOMB_SPAWNER = 37,
 }
 
 ## Properties tiles share - what the game asks about a tile, rather than
@@ -110,6 +126,9 @@ const TILE_FLAGS := {
 	Tile.HARD_BLOCK: TileFlag.NO_DROP_TARGET,
 	Tile.WARP: TileFlag.NO_DROP_TARGET,  # treated like a wall from above
 	Tile.HOLE: TileFlag.SUPERBOMB_PROOF,  # the void
+	Tile.BRITTLE_BRIDGE: TileFlag.SUPERBOMB_PROOF,  # (over the void: nothing to wipe away)
+	Tile.TIMED_BRIDGE: TileFlag.SUPERBOMB_PROOF,
+	Tile.BOMB_SPAWNER: TileFlag.NO_DROP_TARGET,  # (a block: only superbomb fire breaks it)
 }
 
 ## Teleporter colors to pick from first - and the old one-tile-per-color
@@ -412,7 +431,7 @@ func get_spawn_points() -> Dictionary:
 ## Which layer a tile goes in.
 static func layer_of(tile: int) -> Layer:
 	match tile:
-		Tile.HARD_BLOCK, Tile.SOFT_BLOCK, Tile.WARP, Tile.POWERUP:
+		Tile.HARD_BLOCK, Tile.SOFT_BLOCK, Tile.WARP, Tile.POWERUP, Tile.BOMB_SPAWNER:
 			return Layer.SOLID
 		Tile.SPEED_MIST, Tile.POISON_MIST, Tile.DAZE_MIST, Tile.GAS_MIST, Tile.STORM_MIST:
 			return Layer.EFFECT
@@ -425,7 +444,7 @@ static func layer_of(tile: int) -> Layer:
 static func covers(tile: int) -> Array[int]:
 	if tile == Tile.EMPTY:
 		return []
-	if tile == Tile.HOLE:
+	if tile == Tile.HOLE or is_bridge(tile):
 		return [Layer.SOLID, Layer.FLOOR, Layer.EFFECT]
 	if is_conveyor(tile):
 		return [Layer.SOLID, Layer.FLOOR]
@@ -444,13 +463,35 @@ static func rotated(tile: int, turns: int) -> int:
 	return directions.find_key(direction)
 
 
+## A tile's settings turned with it `turns` quarter turns: a timed bridge
+## goes over the other way after an odd number.
+static func rotated_config(tile: int, config: Dictionary, turns: int) -> Dictionary:
+	if tile != Tile.TIMED_BRIDGE or posmod(turns, 2) == 0:
+		return config
+	var turned := config.duplicate()
+	turned["vertical"] = not bool(config.get("vertical", false))
+	return turned
+
+
+## Tiles that turn with R by their settings, not by being another tile.
+static func turns_by_config(tile: int) -> bool:
+	return tile == Tile.TIMED_BRIDGE
+
+
 static func is_directional(tile: int) -> bool:
 	return is_conveyor(tile) or is_arrow(tile)
 
 
 ## True for tiles with settings (see default_config).
 static func is_configurable(tile: int) -> bool:
-	return tile == Tile.TELEPORTER or tile == Tile.POWERUP or is_launcher(tile)
+	return tile == Tile.TELEPORTER or tile == Tile.POWERUP or is_launcher(tile) or is_bridge(tile) \
+		or tile == Tile.BOMB_SPAWNER
+
+
+## The brittle and the timed bridge: floor over the void that can fall away
+## into it (see Arena's bridges).
+static func is_bridge(tile: int) -> bool:
+	return tile == Tile.BRITTLE_BRIDGE or tile == Tile.TIMED_BRIDGE
 
 
 ## The bomb launcher and the player launch pad: both shoot into the landing
@@ -468,7 +509,33 @@ static func default_config(tile: int) -> Dictionary:
 			return { "type": 0 }
 		Tile.LAUNCHER, Tile.PLAYER_LAUNCHER:
 			return { "id": 1 }
+		Tile.BRITTLE_BRIDGE:
+			return { "style": BRIDGE_STYLES[tile][0], "custom": false, "delay": float(GameSettings.DEFAULTS.brittle_bridge_delay),
+				"regrows": bool(GameSettings.DEFAULTS.brittle_bridge_regrows),
+				"regrow_time": float(GameSettings.DEFAULTS.brittle_bridge_regrow_time) }
+		Tile.TIMED_BRIDGE:
+			return { "style": BRIDGE_STYLES[tile][0], "vertical": false, "custom": false, "up_time": float(GameSettings.DEFAULTS.timed_bridge_up_time),
+				"down_time": float(GameSettings.DEFAULTS.timed_bridge_down_time), "offset": 0.0 }
+		Tile.BOMB_SPAWNER:
+			return { "sequence": BombSpawnerProgram.DEFAULT_SEQUENCE, "custom": false,
+				"range": int(GameSettings.DEFAULTS.bomb_spawner_range),
+				"fuse": float(GameSettings.DEFAULTS.bomb_spawner_fuse) }
 	return {}
+
+
+## How a bridge can look (config "style", see BridgeLooks), the default first.
+const BRIDGE_STYLES := {
+	Tile.BRITTLE_BRIDGE: ["hover", "slab", "glass"],
+	Tile.TIMED_BRIDGE: ["shutter", "light"],
+}
+## Longest time a bridge setting can be (seconds).
+const MAX_BRIDGE_TIME := 120.0
+## Shortest time a timed bridge stays up or down (seconds).
+const MIN_BRIDGE_PHASE := 0.25
+## A bomb spawner's own bombs: fire range and fuse (seconds) limits.
+const MAX_SPAWNER_RANGE := 20
+const MIN_SPAWNER_FUSE := 0.5
+const MAX_SPAWNER_FUSE := 10.0
 
 
 ## Settings as they're kept (JSON gives numbers as floats, colors as text):
@@ -486,6 +553,20 @@ static func normalized_config(tile: int, config: Dictionary) -> Dictionary:
 				result[key] = maxi(int(value), 0)
 			"color":
 				result[key] = (value as Color).to_html(false) if value is Color else str(value)
+			"custom", "regrows", "vertical":
+				result[key] = value == true
+			"delay", "regrow_time", "offset":
+				result[key] = clampf(float(value), 0.0, MAX_BRIDGE_TIME)
+			"up_time", "down_time":
+				result[key] = clampf(float(value), MIN_BRIDGE_PHASE, MAX_BRIDGE_TIME)
+			"style":
+				result[key] = str(value) if str(value) in BRIDGE_STYLES[tile] else BRIDGE_STYLES[tile][0]
+			"sequence":
+				result[key] = str(value).left(BombSpawnerProgram.MAX_LENGTH)
+			"range":
+				result[key] = clampi(int(value), 1, MAX_SPAWNER_RANGE)
+			"fuse":
+				result[key] = clampf(float(value), MIN_SPAWNER_FUSE, MAX_SPAWNER_FUSE)
 	return result
 
 

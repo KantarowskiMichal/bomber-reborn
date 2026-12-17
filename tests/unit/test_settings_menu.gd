@@ -487,6 +487,6 @@ func test_tile_settings_have_their_own_tab_one_section_per_tile() -> void:
 		func(tab: Dictionary) -> bool: return tab["tab"] == "Tiles")[0]
 	var titles: Array = tiles["sections"].map(func(section: Dictionary) -> String: return section["title"])
 	assert_eq(titles, ["Sticky goo", "Teleporters", "Player launch pads", "Conveyors", "Speed mist", "Poison mist",
-		"Daze mist", "Gas mist", "Storm mist"])
+		"Daze mist", "Gas mist", "Storm mist", "Brittle bridge", "Timed bridge", "Bomb spawner"])
 	assert_eq(SettingsCatalog.describe("poison_mist_time", 3.0), "Poison mist - Kills after (s inside): 3.0",
 		"a level's rules name the tile")

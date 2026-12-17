@@ -84,10 +84,11 @@ const ITEMS: Array[int] = [Powerup.Type.ITEM_MEGA_BOMB, Powerup.Type.ITEM_LASER,
 ## ([tile] or [tile, config]).
 static var PALETTE: Array = [
 	{ "title": "Blocks", "tiles": [[LevelData.Tile.HARD_BLOCK], [LevelData.Tile.SOFT_BLOCK], [LevelData.Tile.WARP]] },
-	{ "title": "Floor", "tiles": [[LevelData.Tile.ICE], [LevelData.Tile.STICKY], [LevelData.Tile.HOLE]] },
+	{ "title": "Floor", "tiles": [[LevelData.Tile.ICE], [LevelData.Tile.STICKY], [LevelData.Tile.HOLE],
+		[LevelData.Tile.BRITTLE_BRIDGE], [LevelData.Tile.TIMED_BRIDGE]] },
 	{ "title": "Movers · R turns them", "tiles": [[LevelData.Tile.CONVEYOR_RIGHT], [LevelData.Tile.ARROW_RIGHT]] },
 	{ "title": "Devices · right-click one to set it up", "tiles": [[LevelData.Tile.TELEPORTER], [LevelData.Tile.LAUNCHER],
-		[LevelData.Tile.PLAYER_LAUNCHER], [LAUNCH_ZONE, { "id": 1 }]] },
+		[LevelData.Tile.PLAYER_LAUNCHER], [LAUNCH_ZONE, { "id": 1 }], [LevelData.Tile.BOMB_SPAWNER]] },
 	{ "title": "Mists · over the cell", "tiles": [[LevelData.Tile.SPEED_MIST], [LevelData.Tile.POISON_MIST],
 		[LevelData.Tile.DAZE_MIST], [LevelData.Tile.GAS_MIST], [LevelData.Tile.STORM_MIST]] },
 	{ "title": "Spawns", "tiles": range(LevelData.Tile.SPAWN_1, LevelData.Tile.SPAWN_8 + 1).map(
@@ -431,7 +432,7 @@ func configure(cell: Vector2i) -> void:
 		_set_status("Picked up that tile's paint")
 		return
 	if not _level.is_in_bounds(cell) or not TileConfigPopup.has_settings(_level, cell):
-		_set_status("Nothing to set up here - right-click a teleporter pad, a launcher or a power-up")
+		_set_status("Nothing to set up here - right-click a teleporter pad, a launcher, a bridge, a bomb spawner or a power-up")
 		return
 	_record()
 	if LevelData.is_launcher(_level.get_tile(cell, LevelData.Layer.FLOOR)) and _is_launch_brush():
@@ -533,7 +534,7 @@ func _clear_area(rect: Rect2i) -> void:
 
 
 ## A block turned `turns` quarter turns clockwise - its cells moved round,
-## and the belts, arrows and painted arrows in them turned too.
+## and the belts, arrows, timed bridges and painted arrows in them turned too.
 static func rotated_block(block: Dictionary, turns: int) -> Dictionary:
 	var result := block
 	for i in posmod(turns, 4):
@@ -545,6 +546,7 @@ static func rotated_block(block: Dictionary, turns: int) -> Dictionary:
 				# (x, y) goes to (size.y - 1 - y, x) in the turned block, size.y wide.
 				var cell: Array = (result["cells"][y * size.x + x] as Array).duplicate(true)
 				for layer in LevelData.Layer.size():
+					cell[layer][1] = LevelData.rotated_config(cell[layer][0], cell[layer][1], 1)
 					cell[layer][0] = LevelData.rotated(cell[layer][0], 1)
 				if cell.size() > LevelData.PAINT_INDEX:
 					cell[LevelData.PAINT_INDEX] = FloorPaint.rotated(cell[LevelData.PAINT_INDEX], 1)
@@ -630,7 +632,7 @@ func delete_selection() -> void:
 
 ## Turns what you're working with, `turns` quarter turns clockwise: what's
 ## being pasted, else the selection (in place, round its middle), else the
-## belts and arrows in the cell under the mouse, else the brush.
+## belts, arrows and timed bridges in the cell under the mouse, else the brush.
 func rotate(turns: int) -> void:
 	if _pasting:
 		var hover_origin := _canvas.preview_origin + (_clipboard["size"] as Vector2i - Vector2i.ONE) / 2
@@ -646,9 +648,15 @@ func rotate(turns: int) -> void:
 			var tile := _level.get_tile(cell, layer)
 			if LevelData.is_directional(tile):
 				_level.set_tile(cell, LevelData.rotated(tile, turns))
+			elif LevelData.turns_by_config(tile):
+				var config := _level.get_config(cell, layer)
+				_level.set_config(cell, layer, LevelData.rotated_config(tile, config, turns))
 		_changed()
 	elif LevelData.is_directional(_brush_tile):
 		_brush_tile = LevelData.rotated(_brush_tile, turns)
+		_refresh_palette()
+	elif LevelData.turns_by_config(_brush_tile):
+		_brush_config = LevelData.rotated_config(_brush_tile, _brush_config, turns)
 		_refresh_palette()
 	else:
 		return
@@ -657,7 +665,8 @@ func rotate(turns: int) -> void:
 
 func _has_directional_tile(cell: Vector2i) -> bool:
 	for layer in LevelData.Layer.size():
-		if LevelData.is_directional(_level.get_tile(cell, layer)):
+		var tile := _level.get_tile(cell, layer)
+		if LevelData.is_directional(tile) or LevelData.turns_by_config(tile):
 			return true
 	return false
 
@@ -1153,7 +1162,7 @@ func _refresh_palette() -> void:
 			tile = _brush_tile
 			slot[1] = tile
 		var config: Dictionary = slot[2]
-		if tile == LevelData.Tile.TELEPORTER and _brush_tile == LevelData.Tile.TELEPORTER:
+		if (tile == LevelData.Tile.TELEPORTER or LevelData.turns_by_config(tile)) and _brush_tile == tile:
 			config = _brush_config
 			slot[2] = config
 		if (LevelData.is_launcher(tile) or tile == LAUNCH_ZONE) and _is_launch_brush():
@@ -1503,6 +1512,12 @@ static func _layer_hint_text(tile: int) -> String:
 		return "Clears the whole cell"
 	if tile == LevelData.Tile.HOLE:
 		return "Takes the whole cell - nothing can stand on it or hang over it"
+	if tile == LevelData.Tile.BOMB_SPAWNER:
+		return "A block that puts bombs out of its sides, by a sequence of steps. Right-click it to set the steps."
+	if tile == LevelData.Tile.BRITTLE_BRIDGE:
+		return "Over the void - gives way a moment after someone steps on it. Right-click it to give it its own timing."
+	if tile == LevelData.Tile.TIMED_BRIDGE:
+		return "Over the void - comes and goes. Right-click it to give it its own timing."
 	if LevelData.is_conveyor(tile):
 		return "Floor nothing can stand on - a mist can hang over it. R turns it."
 	if LevelData.is_arrow(tile):

@@ -67,6 +67,9 @@ const TILE_INFO := {
 	LevelData.Tile.DAZE_MIST: { "color": Color(0.78, 0.45, 1.00), "label": "Daze Mist (over)" },
 	LevelData.Tile.GAS_MIST: { "color": Color(0.85, 0.90, 0.25), "label": "Gas Mist (over)" },
 	LevelData.Tile.STORM_MIST: { "color": Color(0.32, 0.36, 0.55), "label": "Storm Mist (over)" },
+	LevelData.Tile.BRITTLE_BRIDGE: { "color": Color(0.60, 0.42, 0.24), "label": "Brittle Bridge" },
+	LevelData.Tile.TIMED_BRIDGE: { "color": Color(0.24, 0.35, 0.50), "label": "Timed Bridge" },
+	LevelData.Tile.BOMB_SPAWNER: { "color": Color(0.35, 0.37, 0.48), "label": "Bomb Spawner" },
 	LevelData.Tile.SPAWN_1: { "color": Color(0.20, 0.70, 0.30), "label": "Spawn P1", "glyph": "1" },
 	LevelData.Tile.SPAWN_2: { "color": Color(0.30, 0.50, 1.00), "label": "Spawn P2", "glyph": "2" },
 	LevelData.Tile.SPAWN_3: { "color": Color(0.90, 0.30, 0.30), "label": "Spawn P3", "glyph": "3" },
@@ -293,6 +296,12 @@ func draw_cell(rect: Rect2, cell: Array, glyphs := true, alpha := 1.0, alt_floor
 		t.draw_circle(badge.get_center(), badge.size.x * 0.5, Color(0.05, 0.06, 0.1, 0.9 * alpha))
 		t.draw_arc(badge.get_center(), badge.size.x * 0.5, 0.0, TAU, 16, Color(ZONE_COLOR, alpha), 1.5, true)
 		_draw_glyph(badge, str(config.get("id", 1)), Color(1, 1, 1, alpha), 0.62, false, t)
+	elif LevelData.is_bridge(floor_tile) and cell[LevelData.Layer.FLOOR][1].get("custom", false):
+		# Its own timing (not the match's): a mark in the corner.
+		var badge := Rect2(rect.position + rect.size * 0.6, rect.size * 0.36)
+		t.draw_circle(badge.get_center(), badge.size.x * 0.5, Color(0.05, 0.06, 0.1, 0.9 * alpha))
+		t.draw_arc(badge.get_center(), badge.size.x * 0.5, 0.0, TAU, 16, Color(1.0, 0.62, 0.27, alpha), 1.5, true)
+		_draw_glyph(badge, "*", Color(1, 1, 1, alpha), 0.9, false, t)
 	elif LevelData.is_spawn(floor_tile):
 		var color: Color = info(floor_tile)["color"]
 		t.draw_circle(rect.get_center(), rect.size.x * 0.34, Color(color, 0.85 * alpha))
