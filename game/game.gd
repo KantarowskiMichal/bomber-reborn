@@ -791,6 +791,9 @@ func handle_request(_peer: int, kind: String, data: Variant) -> void:
 func apply_round_event(kind: String, data: Variant) -> void:
 	match kind:
 		"go":
+			var countdown: RoundCountdown = get_node_or_null("RoundCountdown")
+			if countdown:
+				countdown.skip_to_go()  # (ours started later than the host's)
 			_start_round()
 		"pause":
 			_pause_menu.open(str(data) if data != null else "")

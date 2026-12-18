@@ -18,6 +18,8 @@ var is_running := false
 var _label: Label
 var _settings: LabelSettings
 var _pop_tween: Tween
+## The numbers' tween (see start).
+var _steps: Tween
 
 
 func _ready() -> void:
@@ -43,6 +45,7 @@ func _ready() -> void:
 func start() -> void:
 	is_running = true
 	var tween := create_tween()
+	_steps = tween
 	for number in range(FIRST_NUMBER, 0, -1):
 		tween.tween_callback(_show.bind(str(number), NUMBER_COLOR, &"countdown_tick", STEP))
 		tween.tween_interval(STEP)
@@ -52,6 +55,16 @@ func start() -> void:
 ## Seconds from start() to GO!.
 static func duration() -> float:
 	return STEP * FIRST_NUMBER
+
+
+## GO! now, if it's still counting (online, a client: the host's countdown,
+## which started before this one, is over).
+func skip_to_go() -> void:
+	if not is_running:
+		return
+	if _steps:
+		_steps.kill()
+	_go()
 
 
 func _go() -> void:

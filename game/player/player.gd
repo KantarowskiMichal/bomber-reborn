@@ -595,6 +595,7 @@ func spawn_at(cell: Vector2i) -> void:
 	grid_pos = cell
 	position = Grid.grid_to_world(cell)
 	_last_shown_position = position
+	target_position = position  # (online, a client: stays here until the host says otherwise)
 	velocity = Vector2.ZERO
 	_passable_bombs.clear()
 	_seen_bombs.clear()
