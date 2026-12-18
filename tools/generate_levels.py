@@ -100,9 +100,12 @@ def tile_value(c):
     return SPAWN_BASE + int(c) - 1 if c in "12345678" else TILE[c]
 
 
-def to_json(*drawings, paint=None, legend=None, zones=None):
+def to_json(*drawings, paint=None, legend=None, zones=None, configs=None, wires=None):
     """The level file's data from a drawing and any drawings laid over it,
-    its floor paint and its launchers' landing zones (see level())."""
+    its floor paint, its launchers' landing zones, its tiles' settings and
+    its wiring (see level())."""
+    configs = configs or {}
+    wires = wires or {}
     h, w = len(drawings[0]), len(drawings[0][0])
     layers = {key: [[0] * h for _ in range(w)] for key in LAYERS}
     taken = {}  # (x, y) -> {layer: the tile taking it up}
@@ -127,7 +130,39 @@ def to_json(*drawings, paint=None, legend=None, zones=None):
                     config.append({"x": x, "y": y, "layer": "floor", "id": i + 1, "color": PAD_COLORS[i]})
                 elif c in LAUNCHERS:
                     config.append({"x": x, "y": y, "layer": "floor", "id": LAUNCHERS.index(c) + 1})
-    config.sort(key=lambda e: (e["y"], e["x"]))
+    # Settings and wiring: merged into what's there (a pad's id...).
+    entries = {(e["x"], e["y"], e["layer"]): e for e in config}
+    def tile_at(x, y):
+        return [e for e in taken.get((x, y), {}).values()]
+
+    def setting(x, y, c, values):
+        key = (x, y, layer_of(c))
+        entries.setdefault(key, {"x": x, "y": y, "layer": layer_of(c)}).update(values)
+
+    def walkable(x, y):
+        here = tile_at(x, y) if 0 <= x < w and 0 <= y < h else ["#"]
+        return not here or all(c in WALKABLE or c in "s12345678" or c in MIST for c in here)
+    for (x, y), cell in sorted(taken.items()):
+        for c in set(cell.values()):
+            if c in configs:
+                setting(x, y, c, configs[c])
+            # A bridge goes up and down where nothing to its sides can be
+            # walked on (else left to right, the default).
+            if c in "bt" and not walkable(x - 1, y) and not walkable(x + 1, y):
+                setting(x, y, c, {"vertical": True})
+    for key, values in configs.items():
+        if isinstance(key, tuple):
+            x, y = key
+            ends = [c for c in tile_at(x, y) if c not in MIST]
+            if not ends:
+                raise ValueError("settings for %d,%d: nothing there" % key)
+            setting(x, y, ends[0], values)
+    for (x, y), channel in wires.items():
+        ends = [c for c in tile_at(x, y) if c == "u" or c in WIREABLE]
+        if not ends:
+            raise ValueError("wire at %d,%d: no button or wireable tile there" % (x, y))
+        setting(x, y, ends[0], {"channel": channel})
+    config = sorted(entries.values(), key=lambda e: (e["y"], e["x"], e["layer"]))
     out = {"width": w, "height": h, **layers, "config": config}
     floor_of = lambda x, y: taken.get((x, y), {}).get("floor", ".")
     if paint:
@@ -147,6 +182,8 @@ def to_json(*drawings, paint=None, legend=None, zones=None):
         out["paint"] = painted
     if zones:
         launchers = {LAUNCHERS.index(e) + 1 for (x, y), cell in taken.items() for e in cell.values() if e in LAUNCHERS}
+        # A gas vent can fill a zone too.
+        launchers.update(e["zone"] for e in config if e.get("zone"))
         # A player launch pad (J) flings into zone 1.
         if any(e == "J" for cell in taken.values() for e in cell.values()):
             launchers.add(1)
@@ -165,6 +202,36 @@ def to_json(*drawings, paint=None, legend=None, zones=None):
             listed.append({"x": x, "y": y, "ids": ids})
         out["launch_zones"] = listed
     return out
+
+
+def check_wiring(data):
+    """Every channel has a button and something it switches; nothing that
+    puts out bombs or gas right by a spawn."""
+    problems = []
+    rows, _ = from_json(data)
+    w, h = data["width"], data["height"]
+    channels = {}  # channel -> [buttons, things switched]
+    settings = {(e["x"], e["y"]): e for e in data.get("config", [])}
+    for y in range(h):
+        for x in range(w):
+            c = rows[y][x]
+            config = settings.get((x, y), {})
+            if c == "u":
+                channels.setdefault(config.get("channel", 1), [0, 0])[0] += 1
+            elif c == "=":
+                channels.setdefault(config.get("channel", 1), [0, 0])[1] += 1
+            elif config.get("channel", 0) > 0:
+                channels.setdefault(config["channel"], [0, 0])[1] += 1
+            if c == "X" and near(rows, x, y, "12345678", 3):
+                problems.append("a bomb spawner at %d,%d is by a spawn" % (x, y))
+            if c == "V" and near(rows, x, y, "12345678", 3):
+                problems.append("a gas vent at %d,%d is by a spawn" % (x, y))
+    for channel, (buttons, switched) in sorted(channels.items()):
+        if not buttons:
+            problems.append("channel %d has no button" % channel)
+        if not switched:
+            problems.append("channel %d's buttons switch nothing" % channel)
+    return problems
 
 
 def from_json(data):
@@ -276,7 +343,8 @@ def show(name):
         for (x, y), ids in l["zones"].items():
             rows[y][x] = str(min(ids)) if len(ids) == 1 else "%"
         print("\n".join("".join(r) for r in rows))
-    data = to_json(*l["drawings"], paint=l["paint"], legend=l["legend"], zones=l["zones"])
+    data = to_json(*l["drawings"], paint=l["paint"], legend=l["legend"], zones=l["zones"],
+                   configs=l["configs"], wires=l["wires"])
     print(name, "%dx%d" % (data["width"], data["height"]), check(name, *from_json(data)))
 
 
@@ -287,7 +355,8 @@ def main():
         return
     if "--check" not in sys.argv:
         for name, l in LEVELS.items():
-            data = to_json(*l["drawings"], paint=l["paint"], legend=l["legend"], zones=l["zones"])
+            data = to_json(*l["drawings"], paint=l["paint"], legend=l["legend"], zones=l["zones"],
+                           configs=l["configs"], wires=l["wires"])
             if l["extra_large"]:
                 data["extra_large"] = True
             if l["rules"]:
@@ -304,11 +373,12 @@ def main():
         with open(path) as f:
             data = json.load(f)
         rows, mists = from_json(data)
+        wiring = check_wiring(data)
         if ("tiles" in data or "config" not in data) and "--check" not in sys.argv:
             # An older one-layer file (drawn by hand): saved in layers.
             write_json(path, to_json(rows, mists))
             print("upgraded %s to layers" % file_name)
-        problems = check(file_name, rows, mists)
+        problems = check(file_name, rows, mists) + wiring
         players = sum(c in "12345678" for r in rows for c in r)
         print("%-22s %dx%-3d %d players  %s" % (file_name, len(rows[0]), len(rows), players,
                                                "ok" if not problems else "PROBLEMS"))

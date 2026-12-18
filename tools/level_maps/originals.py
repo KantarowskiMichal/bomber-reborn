@@ -60,15 +60,15 @@ level("Crossroads", "crossroads", mirror(unmisted(CROSSROADS)), mirror(mists(CRO
                                  where(CROSSROADS, lambda x, y, c: x == 6 and y == 5, "w"))),
       legend={"k": CONCRETE, "a": ASPHALT, "w": CROSSWALK})
 
-# A castle on an island in a moat, four bridges in, a sandy shore all
-# round.
+# A castle on an island in a moat, four drawbridges in (they come and
+# go), a sandy shore all round.
 MOAT = [
     "#######",
     "#P.ssss",
-    "#.#ooo.",
+    "#.#ooot",
     "#ssos.s",
     "#s#o#s.",
-    "#ss..s.",
+    "#sst.s.",
 ]
 level("Moat", "moat", mirror(MOAT),
       paint=mirror_plain(layered(where(MOAT, lambda x, y, c: floor_ok(c), "s"),

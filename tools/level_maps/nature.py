@@ -131,8 +131,9 @@ level("Snowball Fight", "snowball_fight", mirror_x(SNOWBALL),
       paint=mirror_x_plain(where(SNOWBALL, _fort, "s")), legend={"s": SNOW},
       zones=mirror_x_zones(where(SNOWBALL, _fort, "o")))
 
-# A river down the middle: a bridge across, a ford (goo) to wade, and a
-# ferry (pads) - the banks wet, the fields green.
+# A river down the middle: an old bridge across (it gives way under you,
+# then grows back), a ford (goo) to wade, and a ferry (pads) - the banks
+# wet, the fields green.
 RIVER = [
     "############",
     "#P..s.s.s.oo",
@@ -140,12 +141,12 @@ RIVER = [
     "#s.s.s.s..gg",
     "#.#s#s#.#.oo",
     "#s.s.s.s.soo",
-    "#.s.s.A.s...",
+    "#.s.s.A.s.bb",
 ]
 level("River Crossing", "river_crossing", mirror(RIVER),
       paint=mirror_plain(layered(where(RIVER, lambda x, y, c: floor_ok(c), "g"),
                                  where(RIVER, lambda x, y, c: floor_ok(c) and near(RIVER, x, y, "og"), "w"),
-                                 where(RIVER, lambda x, y, c: y == 6 and x >= 9, "p"))),
+                                 where(RIVER, lambda x, y, c: y == 6 and x >= 9 and floor_ok(c), "p"))),
       legend={"g": GRASS, "w": SHALLOWS, "p": PLANKS})
 
 # The river rushes down the middle (belts) into the plunge pool - wade

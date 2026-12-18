@@ -26,7 +26,7 @@
 		[0,0,0,0,0,0,0,0,0,0,0],
 		[0,0,0,0,0,0,0,0,0,0,0],
 		[0,0,0,0,0,0,0,0,0,0,0],
-		[0,0,0,0,0,0,0,0,0,0,0],
+		[0,0,0,0,0,38,0,0,0,0,0],
 		[0,0,0,0,0,0,0,0,0,0,0],
 		[0,0,0,0,0,0,0,0,0,0,0],
 		[0,0,0,0,0,0,0,0,0,0,0],
@@ -53,6 +53,7 @@
 		[0,0,0,0,0,0,0,0,0,0,0]
 	],
 	"config": [
+		{"x": 7, "y": 5, "layer": "floor", "radius": 3.0, "interval": 1.5}
 	],
 	"paint": [
 		{"x": 1, "y": 1, "color": "5d6470", "pattern": "diamonds", "pattern_color": "4b515c"},
@@ -97,7 +98,6 @@
 		{"x": 4, "y": 5, "color": "3a404a", "pattern": "grid", "pattern_color": "262a31"},
 		{"x": 5, "y": 5, "color": "3a404a", "pattern": "grid", "pattern_color": "262a31"},
 		{"x": 6, "y": 5, "color": "3a404a", "pattern": "grid", "pattern_color": "262a31"},
-		{"x": 7, "y": 5, "color": "3a404a", "pattern": "grid", "pattern_color": "262a31"},
 		{"x": 8, "y": 5, "color": "3a404a", "pattern": "grid", "pattern_color": "262a31"},
 		{"x": 9, "y": 5, "color": "3a404a", "pattern": "grid", "pattern_color": "262a31"},
 		{"x": 10, "y": 5, "color": "3a404a", "pattern": "grid", "pattern_color": "262a31"},

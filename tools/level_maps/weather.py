@@ -31,14 +31,14 @@ level("Thunderhead", "thunderhead", mirror(THUNDERHEAD), mirror(THUNDERHEAD_STOR
 
 # Pipe runs (walls) with gas leaking along two long corridors: one bomb in
 # there and the whole corridor goes up. The leaks fill up again after a
-# while.
+# while - and a vent in the middle keeps puffing more into the middle one.
 REFINERY = [
     "########",
     "#P.s.s.s",
     "#.###s#.",
     "#s.s.s.s",
     "#s#s###s",
-    "#.s.s.s.",
+    "#.s.s.sV",
 ]
 REFINERY_GAS = [
     "........",
@@ -52,7 +52,8 @@ level("Refinery", "refinery", mirror(REFINERY), mirror(REFINERY_GAS),
       paint=mirror_plain(layered(where(REFINERY, lambda x, y, c: floor_ok(c), "m"),
                                  where(REFINERY_GAS, lambda x, y, c: c == "%" and floor_ok(REFINERY[y][x]), "g"))),
       legend={"m": METAL, "g": GRATE},
-      rules={"gas_mist_regrow": 10.0})
+      rules={"gas_mist_regrow": 10.0},
+      configs={"V": {"radius": 3.0, "interval": 1.5}})
 
 # Mirrors (warp fields, one tile each) and a haze in the middle that turns
 # you round: up is down in there.
@@ -75,9 +76,10 @@ MIRRORS_DAZE = [
 level("Hall of Mirrors", "hall_of_mirrors", mirror(MIRRORS), mirror(MIRRORS_DAZE),
       paint=mirror_plain(where(MIRRORS, lambda x, y, c: floor_ok(c), "m")), legend={"m": MARBLE})
 
-# Islands in the sky, a plank bridge between neighbours - and in every corner
-# a launch pad that flings you onto the middle island, where the crates are.
-SKY = [
+# Islands in the sky, a plank bridge between neighbours (it gives way
+# under you, then grows back) - and in every corner a launch pad that
+# flings you onto the middle island, where the crates are.
+_SKY = [
     "#########",
     "#P.s.os.Q",
     "#.#J..s..",
@@ -86,10 +88,10 @@ SKY = [
     "#.s.sos.s",
     "#R.s..s..",
 ]
-_bridge = lambda x, y, c: c == "." and (near(SKY, x, y, "o") and (x == 5 or y == 4))
+SKY = layered(_SKY, where(_SKY, lambda x, y, c: c == "." and near(_SKY, x, y, "o") and (x == 5 or y == 4), "b"))
 level("Sky Islands", "sky_islands", mirror(SKY),
-      paint=mirror_plain(layered(where(SKY, lambda x, y, c: floor_ok(c), "g"), where(SKY, _bridge, "p"))),
-      legend={"g": GRASS, "p": PLANKS},
+      paint=mirror_plain(where(SKY, lambda x, y, c: floor_ok(c), "g")),
+      legend={"g": GRASS},
       zones=zone_rows(mirror_plain(where(SKY, lambda x, y, c: x >= 6 and y >= 5 and floor_ok(c), "a"))))
 
 # Everyone starts with a clone of their own: two of each in a small arena,

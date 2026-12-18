@@ -32,6 +32,12 @@ through mirror()/rot180()/spin() the same way.
     +  speed mist (over anything)      x  poison mist (over anything)
     z  daze mist   %  gas mist   !  storm mist (over anything)
     *  a power-up lying there (an extra bomb)
+    b  brittle bridge (over the void: gives way under you)
+    t  timed bridge (over the void: comes and goes)
+    X  bomb spawner (a block that puts bombs out of its sides)
+    V  gas vent (puffs explosive gas round it)
+    u  button (players and bombs press it)    =  gate (opens while its
+       channel is on)
     P  corner spawn, Q  spawn in the middle of the top/bottom edge,
     R  spawn in the middle of the left/right edge (quarter drawings), or
     1-8  numbered spawns (whole maps)
@@ -47,6 +53,17 @@ mirror_plain() etc: those keep every character as it is.
 
 Landing zones (level(zones=...)): which cells each launcher's bombs come
 down on. Draw them with mirror_zones() / rot180_zones() / zone_rows().
+
+Tile settings (level(configs=...)): {character: settings} for every tile
+drawn with it, {(x, y): settings} for one - e.g. {"X": {"sequence": ...},
+"V": {"radius": 1.5}}. Bridges go over the way their void is (sideways
+where it's above and below them) by themselves.
+
+Wiring (level(wires=...)): {(x, y): channel} for buttons and what they
+switch (gates, bridges, spawners, vents, belts, pads, launchers) - a
+button not listed is on channel 1, as is a gate. Draw them with
+wire_rows() / mirror_wires() / mirror_x_wires() / rot180_wires(): digits
+are channels, h each quarter's (or half's) own.
 """
 
 import os
@@ -56,7 +73,8 @@ LEVEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "leve
 TILE = {".": 0, "#": 1, "s": 2, "o": 3, "i": 4, "^": 5, "v": 6, "<": 7, ">": 8,
         "↑": 17, "↓": 18, "←": 19, "→": 20, "g": 21, "w": 22, "A": 23, "B": 23, "C": 23, "D": 23,
         "E": 23, "F": 23, "G": 23, "H": 23, "L": 27, "M": 27, "N": 27, "K": 27,
-        "+": 28, "x": 29, "*": 30, "J": 31, "z": 32, "%": 33, "!": 34}
+        "+": 28, "x": 29, "*": 30, "J": 31, "z": 32, "%": 33, "!": 34,
+        "b": 35, "t": 36, "X": 37, "V": 38, "u": 39, "=": 40}
 TELEPORTER = 23
 # Pads A-H: teleporter ids 1-8, in the editor's first colors (then more).
 PADS = "ABCDEFGH"
@@ -67,7 +85,7 @@ OLD_PADS = {24: "B", 25: "C", 26: "D"}  # older files: one tile per color
 # The layers (LevelData.Layer) and their keys in the file; anything not
 # solid or a mist is floor.
 LAYERS = ("solid", "floor", "effect")
-SOLID = set("#sw*")
+SOLID = set("#sw*X=")
 MIST = set("+xz%!")
 
 
@@ -81,14 +99,17 @@ def is_pad(c):
 
 def covers(c):
     """The layers a tile takes up (LevelData.covers)."""
-    if c == "o":
+    if c in "obt":
         return set(LAYERS)
     if c in "^v<>":
         return {"solid", "floor"}
     return {layer_of(c)}
 
 SPAWN_BASE = 9  # SPAWN_1
-WALKABLE = set(".i^v<>12345678↑↓←→gwABCDEFGHLMNK*J")
+# (A gate counts: its button opens it.)
+WALKABLE = set(".i^v<>12345678↑↓←→gwABCDEFGHLMNK*JbtVu=")
+# Tiles that can be wired to a button (LevelData.is_wireable).
+WIREABLE = set("t=XVABCDEFGHLMNKJ^v<>")
 FLIP_X = {"<": ">", ">": "<", "←": "→", "→": "←"}
 FLIP_Y = {"^": "v", "v": "^", "↑": "↓", "↓": "↑"}
 MIN_CRATES = 12
@@ -452,6 +473,46 @@ def rot180_zones(top, even=False):
 
 
 # =============================================================================
+# WIRING
+# =============================================================================
+
+def _channels(full, own_of):
+    out = {}
+    for y, row in enumerate(full):
+        for x, c in enumerate(row):
+            if c == ".":
+                continue
+            out[(x, y)] = own_of(x, y) if c == "h" else int(c)
+    return out
+
+
+def wire_rows(rows):
+    """{(x, y): channel} from a whole drawing of digits."""
+    return _channels(rows, None)
+
+
+def mirror_wires(quarter, even=False):
+    """Wiring drawn on a quarter: digits fixed channels, h the quarter's own
+    (1 top-left, 2 top-right, 3 bottom-left, 4 bottom-right)."""
+    full = mirror_plain(quarter, even)
+    h, w = len(full), len(full[0])
+    return _channels(full, lambda x, y: LAUNCHERS.index(quarter_launcher(x, y, w, h)) + 1)
+
+
+def mirror_x_wires(half, even=False):
+    """Wiring drawn on the left half: h the half's own (1 left, 2 right)."""
+    full = mirror_x_plain(half, even)
+    w = len(full[0])
+    return _channels(full, lambda x, y: 1 if x < w // 2 else 2)
+
+
+def rot180_wires(top, even=False):
+    """Wiring drawn on the top half: h the half's own (1 top, 2 bottom)."""
+    full = rot180_plain(top, even)
+    return _channels(full, lambda x, y: 1 if y < len(top) else 2)
+
+
+# =============================================================================
 # THE LEVELS
 # =============================================================================
 
@@ -474,11 +535,12 @@ def sideways(rows, plain=False):
 
 
 def level(name, file_name, *drawings, paint=None, legend=None, zones=None, extra_large=False, rules=None,
-          turned=False):
+          turned=False, configs=None, wires=None):
     """Adds a built-in level: the map drawing and any laid over it (see the
     top), its floor paint (a drawing and its legend), its launchers'
     landing zones ({(x, y): {ids}}), whether it's extra large, and the match
-    rules it brings along (LevelData.settings: {"starting_has_kick": True}).
+    rules it brings along (LevelData.settings: {"starting_has_kick": True}),
+    its tiles' settings and its wiring (see the top).
     turned: drawn tall, played on its side (see sideways) - screens are
     wide, so only extra large levels are taller than wide."""
     if name in LEVELS:
@@ -488,8 +550,11 @@ def level(name, file_name, *drawings, paint=None, legend=None, zones=None, extra
         drawings = [sideways(d) for d in drawings]
         paint = sideways(paint, plain=True) if paint else paint
         zones = {(y, x): ids for (x, y), ids in (zones or {}).items()}
+        wires = {(y, x): c for (x, y), c in (wires or {}).items()}
+        configs = {(k[1], k[0]) if isinstance(k, tuple) else k: v for k, v in (configs or {}).items()}
     LEVELS[name] = {"file": file_name, "drawings": drawings, "paint": paint, "legend": legend or {},
-                    "zones": zones or {}, "extra_large": extra_large, "rules": rules or {}}
+                    "zones": zones or {}, "extra_large": extra_large, "rules": rules or {},
+                    "configs": configs or {}, "wires": wires or {}}
 
 
 def field(w, h, crate_at, special=lambda x, y: None, spawns="PQR"):
