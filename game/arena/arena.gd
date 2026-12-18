@@ -1201,6 +1201,37 @@ func _put_powerup(pos: Vector2i, powerup: Powerup) -> void:
 		grid[pos.x][pos.y] = CellType.POWERUP
 
 
+## The power-up lying at `cell`, or null. One that's gone (freed, or about
+## to be) is let go of here, so nothing acts on a dead one.
+func powerup_at(cell: Vector2i) -> Powerup:
+	if not powerups.has(cell):
+		return null
+	var entry: Variant = powerups[cell]  # (untyped: it may be a freed one)
+	if is_instance_valid(entry) and not (entry as Powerup).is_queued_for_deletion():
+		return entry
+	_lift_powerup(cell)
+	return null
+
+
+## Client: the copy of the host's power-up at `cell`, taken off the arena's
+## books (to be sent on, pulled, or removed), or null. It may still be on
+## its way down there: the host's copy lands first, and can be knocked on,
+## pulled or gone before ours arrives.
+func _take_shown_powerup(cell: Vector2i) -> Powerup:
+	var lying := powerup_at(cell)
+	if lying:
+		_lift_powerup(cell)
+		return lying
+	var entry: Variant = _flying_powerups.get(cell)
+	_flying_powerups.erase(cell)
+	if not is_instance_valid(entry) or (entry as Powerup).is_queued_for_deletion():
+		return null
+	var flying: Powerup = entry
+	for connection in flying.landed.get_connections():
+		flying.landed.disconnect(connection["callable"])  # (it lands somewhere else now, or not at all)
+	return flying
+
+
 ## Takes a power-up off the floor (it's being knocked away) - quietly: the
 ## knock tells clients.
 func _lift_powerup(pos: Vector2i) -> void:
@@ -1455,8 +1486,10 @@ func _fly_powerup(powerup: Powerup, target: Vector2i) -> void:
 func _on_powerup_landed(cell: Vector2i, powerup: Powerup) -> void:
 	if _flying_powerups.get(cell) == powerup:
 		_flying_powerups.erase(cell)
+	if powerup.is_queued_for_deletion():
+		return  # gone while on its way down
 	if not authority:
-		if powerups.has(cell):
+		if powerup_at(cell):
 			powerup.queue_free()  # (the host sends it on - or says it's gone)
 		else:
 			_put_powerup(cell, powerup)
@@ -1798,7 +1831,7 @@ func blink_target(player: Player, cells: Array[Vector2i] = []) -> Vector2i:
 				or is_launcher(cell) or is_player_launcher(cell) or is_in_bomb_reach(cell) \
 				or _player_landings.has(cell):
 			continue
-		var pickup: Powerup = powerups.get(cell)
+		var pickup := powerup_at(cell)
 		if pickup and Powerup.is_curse(pickup.type):
 			continue
 		var escape := has_escape_route(cell)
@@ -2108,8 +2141,8 @@ func ignite_gas(start: Vector2i) -> void:
 func _burn_gas(cell: Vector2i, start: Vector2i) -> void:
 	if not is_inside_tree() or get_cell_type(cell) == CellType.HARD_BLOCK:
 		return
-	if get_cell_type(cell) == CellType.POWERUP and powerups.has(cell):
-		powerups[cell].force_destroy()
+	if get_cell_type(cell) == CellType.POWERUP and powerup_at(cell):
+		powerup_at(cell).force_destroy()
 	_spawn_explosion_tile(cell, start)
 
 
@@ -3307,8 +3340,8 @@ func _create_explosion(center: Vector2i, explosion_range: int, pierce := false, 
 				if not pierce:
 					break
 				continue
-			if cell == CellType.POWERUP and powerups.has(pos):
-				powerups[pos].force_destroy()
+			if cell == CellType.POWERUP and powerup_at(pos):
+				powerup_at(pos).force_destroy()
 			_spawn_explosion_tile(pos, center)
 	if wrecked:
 		_connect_tiles()
@@ -3405,8 +3438,8 @@ func _apply_cells_to_players() -> void:
 		if not is_instance_valid(player) or not player.is_alive:
 			continue
 		if player.is_ghost():
-			if GameSettings.blessing_ghost_pickups and powerups.has(player.grid_pos):
-				_offer_powerup(player, powerups[player.grid_pos])
+			if GameSettings.blessing_ghost_pickups and powerup_at(player.grid_pos):
+				_offer_powerup(player, powerup_at(player.grid_pos))
 			continue
 		if is_burning(player.grid_pos) and not GameSettings.debug_invincible and not player.is_invulnerable() \
 				and not player.has_blessing(Player.BlessingType.FORCE_FIELD):
@@ -3414,8 +3447,8 @@ func _apply_cells_to_players() -> void:
 				continue
 			Log.info(LOG_TAG, "Explosion hit Player %d at %s" % [player.get_player_id(), player.grid_pos])
 			kill_player(player, get_blast_direction(player.grid_pos))
-		elif powerups.has(player.grid_pos):
-			_offer_powerup(player, powerups[player.grid_pos])
+		elif powerup_at(player.grid_pos):
+			_offer_powerup(player, powerup_at(player.grid_pos))
 
 
 ## Host: every player standing on a launch pad is flung off it (see
@@ -3859,10 +3892,9 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			if is_instance_valid(defused):
 				defused.defuse()
 		"powerup_magnet":
-			var pulled: Powerup = powerups.get(data["cell"])
 			var magnet := get_player_by_id(data["player"])
-			if is_instance_valid(pulled) and magnet:
-				_lift_powerup(data["cell"])
+			var pulled := _take_shown_powerup(data["cell"]) if magnet else null
+			if pulled:
 				_magnetize(pulled, magnet)
 		"powerup":
 			spawn_powerup(data["cell"], data["type"])
@@ -3905,20 +3937,13 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			var traveller: Node2D = get_player_by_id(data["player"]) if data["player"] else _replica_bombs.get(data["bomb"])
 			show_teleport(data["from"], data["to"], traveller, data.get("bounces", PackedVector2Array()))
 		"powerup_gone":
-			var powerup: Powerup = powerups.get(data["cell"])
-			if is_instance_valid(powerup):
-				powerup.queue_free()
+			var gone := _take_shown_powerup(data["cell"])
+			if gone:
+				gone.queue_free()
 			_on_powerup_removed(data["cell"])
-			# (or one still in the air here, that the host had come down there)
-			var flying: Powerup = _flying_powerups.get(data["cell"])
-			if is_instance_valid(flying):
-				_flying_powerups.erase(data["cell"])
-				flying.queue_free()
 		"powerup_knock":
-			var knocked: Powerup = powerups.get(data["cell"])
-			if is_instance_valid(knocked):
-				_lift_powerup(data["cell"])
-			else:
+			var knocked := _take_shown_powerup(data["cell"]) if data["cell"] != NO_EXIT else null
+			if not knocked:
 				knocked = _new_flying_powerup(data["type"], data["from"])
 			_fly_powerup(knocked, data["to"])
 		"death":

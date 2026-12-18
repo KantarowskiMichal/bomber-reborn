@@ -242,6 +242,10 @@ var _expired := false
 ## Pulled by a magnet: the player it's flying to (see fly_to_player).
 var _pulled_by: Player = null
 var _bob: Tween
+## The flight under way (fly_to, fly_to_player), if any: a new one replaces it.
+var _flight: Tween
+## Its draw order on the ground, kept while it's up in the air.
+var _ground_z := 0
 
 @onready var _visual: Node2D = %Visual
 @onready var _badge: Sprite2D = %Badge
@@ -636,16 +640,14 @@ func pulled_by() -> Player:
 ## Pulled by a magnet: flies in an arc to `player` - following them as they
 ## move - then `reached`. Up there nothing can take or burn it.
 func fly_to_player(player: Player) -> void:
-	_is_flying = true
+	_take_off()
 	_pulled_by = player
-	if _bob:
-		_bob.kill()
 	var from := position
 	var distance := from.distance_to(player.position)
 	var duration := FLY_TIME * 0.8 + distance * FLY_TIME_PER_PX
 	var height := FLY_HEIGHT * 0.5 + distance * FLY_HEIGHT_PER_PX * 0.5
-	z_index = 20
 	var tween := create_tween()
+	_flight = tween
 	tween.tween_method(func(t: float) -> void:
 		var target := player.position if is_instance_valid(player) else from
 		position = from.lerp(target, t * t)  # slow to lift off, then quick
@@ -665,16 +667,13 @@ func fly_to_player(player: Player) -> void:
 ## from where it is to `cell`, then `landed`. Up there nothing can take or
 ## burn it; landed, it's immune for a moment again.
 func fly_to(cell: Vector2i) -> void:
-	_is_flying = true
-	if _bob:
-		_bob.kill()
+	_take_off()
 	var target := Grid.grid_to_world(cell)
 	var distance := position.distance_to(target)
 	var duration := FLY_TIME + distance * FLY_TIME_PER_PX
 	var height := FLY_HEIGHT + distance * FLY_HEIGHT_PER_PX
-	var ground_z := z_index
-	z_index = 20  # above everything on the ground
 	var tween := create_tween()
+	_flight = tween
 	tween.tween_property(self, "position", target, duration)
 	# Up and down along the way (seen from above: bigger at the top), spinning.
 	tween.parallel().tween_method(func(t: float) -> void:
@@ -686,13 +685,27 @@ func fly_to(cell: Vector2i) -> void:
 		_visual.position.y = 0.0
 		_visual.scale = Vector2.ONE
 		_visual.rotation = 0.0
-		z_index = ground_z
+		z_index = _ground_z
 		_is_flying = false
 		grid_pos = cell
 		_floor_time = 0.0
 		_start_immunity()
 		_start_bob()
 		landed.emit(cell))
+
+
+## Up into the air - from the ground, or from a flight already under way
+## (online, a client's copy still on its way down when the host sends it on:
+## it changes course from where it is).
+func _take_off() -> void:
+	if not _is_flying:
+		_ground_z = z_index
+	_is_flying = true
+	if _bob:
+		_bob.kill()
+	if _flight:
+		_flight.kill()
+	z_index = 20  # above everything on the ground
 
 
 ## What it does for `player` - a plain power-up no more than the match
