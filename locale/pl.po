@@ -151,6 +151,12 @@ msgstr "Nadchodzi ślimak"
 msgid "A tile fills with poison every (s)"
 msgstr "Pole wypełnia się trucizną co (s)"
 
+msgid "A wall that opens while its channel is on. Right-click it to pick the channel."
+msgstr "Ściana, która otwiera się, gdy jej kanał jest włączony. Prawy klik, aby wybrać kanał."
+
+msgid "A wire goes from a button to a tile it switches"
+msgstr "Przewód biegnie od przycisku do pola, które przełącza"
+
 msgid "Above each player"
 msgstr "Nad każdym graczem"
 
@@ -195,6 +201,9 @@ msgstr "Animowane lonty bomb (szybciej, gdy się dopalają)"
 
 msgid "Another beam every (s, 0 = just one)"
 msgstr "Kolejny promień co (s, 0 = tylko jeden)"
+
+msgid "Arcade button"
+msgstr "Przycisk arkadowy"
 
 msgid "Archipelago"
 msgstr "Archipelag"
@@ -478,6 +487,9 @@ msgstr "Pali przez (s)"
 msgid "Burns up"
 msgstr "Spala się"
 
+msgid "Button"
+msgstr "Przycisk"
+
 msgid "Button %d"
 msgstr "Przycisk %d"
 
@@ -531,6 +543,12 @@ msgstr "Szansa na każdą kolejną, po pierwszej (%)"
 
 msgid "Chances Don't Add Up"
 msgstr "Szanse nie sumują się"
+
+msgid "Channel"
+msgstr "Kanał"
+
+msgid "Channel (0 = not wired)"
+msgstr "Kanał (0 = niepodłączony)"
 
 msgid "Character %d"
 msgstr "Postać %d"
@@ -724,6 +742,9 @@ msgstr "Skrzyżowanie"
 msgid "Crown"
 msgstr "Korona"
 
+msgid "Crumbling Ruins"
+msgstr "Kruszące się ruiny"
+
 msgid "Cry"
 msgstr "Płacz"
 
@@ -901,11 +922,20 @@ msgstr "Podwójne kłopoty"
 msgid "Down"
 msgstr "W dół"
 
+msgid "Down while on"
+msgstr "Znika, gdy włączony"
+
 msgid "Downtown"
 msgstr "Śródmieście"
 
 msgid "Drag"
 msgstr "Przeciągnij"
+
+msgid "Drag from a button to a gate, bridge, spawner, vent, belt, pad or launcher to wire it to the button's channel"
+msgstr "Przeciągnij od przycisku do bramy, mostu, generatora, wentyla, taśmy, teleportera lub wyrzutni, aby podłączyć je do kanału przycisku"
+
+msgid "Drag from a button to what it switches - a gate, timed bridge, spawner, vent, belt, pad or launcher"
+msgstr "Przeciągnij od przycisku do tego, co przełącza - bramy, mostu czasowego, generatora, wentyla, taśmy, teleportera lub wyrzutni"
 
 msgid "Draw window (s, 0 = random winner on ties)"
 msgstr "Okno remisu (s, 0 = losowy zwycięzca przy remisie)"
@@ -918,6 +948,9 @@ msgstr "Remis: %s  -  %s"
 
 msgid "Draw: %s!"
 msgstr "Remis: %s!"
+
+msgid "Drawbridge"
+msgstr "Most zwodzony"
 
 msgid "Draws give each drawn player a point."
 msgstr "Przy remisie każdy remisujący gracz dostaje punkt."
@@ -960,6 +993,12 @@ msgstr "Celownik każdej rakiety widać przez (s)"
 
 msgid "Each missile's fire range"
 msgstr "Zasięg ognia każdej rakiety"
+
+msgid "Each press: on / off"
+msgstr "Każde wciśnięcie: wł. / wył."
+
+msgid "Each puff fills this many more tiles, nearest first (1: one at a time)"
+msgstr "Każde wypuszczenie wypełnia tyle kolejnych pól, najbliższe najpierw (1: po jednym)"
 
 msgid "Eats bombs they walk into"
 msgstr "Zjada bomby, w które wejdzie"
@@ -1102,6 +1141,12 @@ msgstr "Szybciej o (pola/s, każde)"
 msgid "Fill the screen"
 msgstr "Wypełnij ekran"
 
+msgid "Fills the tiles within (tiles)"
+msgstr "Wypełnia pola w promieniu (pola)"
+
+msgid "Fills zone (0 = round it)"
+msgstr "Wypełnia strefę (0 = wokół siebie)"
+
 msgid "Fire"
 msgstr "Strzel"
 
@@ -1126,6 +1171,9 @@ msgstr "Zasięg ognia na start dla wszystkich"
 msgid "Fires out of these, if they're open (none ticked: every open one)"
 msgstr "Strzela z tych, jeśli są otwarte (żaden zaznaczony: z każdego otwartego)"
 
+msgid "First press: on for good"
+msgstr "Pierwsze wciśnięcie: włączony na stałe"
+
 msgid "Fix them"
 msgstr "Popraw"
 
@@ -1140,6 +1188,12 @@ msgstr "Podłoga - wyrzuca graczy, którzy na nią wejdą, do swojej strefy ląd
 
 msgid "Floor - lobs bombs dropped in it into its landing zone (none: anywhere)"
 msgstr "Podłoga - posyła położone na niej bomby do swojej strefy lądowania (brak: gdziekolwiek)"
+
+msgid "Floor - pressed by players and bombs; switches what's wired to its channel. Right-click it to set it up."
+msgstr "Podłoga - wciskają go gracze i bomby; przełącza to, co podłączone do jego kanału. Prawy klik, aby ustawić."
+
+msgid "Floor - puffs explosive gas round it. Right-click it to set how much, how often and where."
+msgstr "Podłoga - wypuszcza wokół siebie wybuchowy gaz. Prawy klik ustawia ile, jak często i gdzie."
 
 msgid "Floor - something can stand on it, a mist hang over it. R turns it."
 msgstr "Podłoga - coś może na niej stać, a mgła nad nią wisieć. R ją obraca."
@@ -1246,8 +1300,26 @@ msgstr "Mgła gazowa"
 msgid "Gas Mist (over)"
 msgstr "Mgła gazowa (nad)"
 
+msgid "Gas Vent"
+msgstr "Wentyl gazowy"
+
+msgid "Gas Works"
+msgstr "Gazownia"
+
+msgid "Gas doesn't go through walls.\nIts own tile is always filled."
+msgstr "Gaz nie przechodzi przez ściany.\nWłasne pole wypełnia zawsze."
+
 msgid "Gas mist"
 msgstr "Mgła gazowa"
+
+msgid "Gas vent"
+msgstr "Wentyl gazowy"
+
+msgid "Gas vent: puts down a vent that puffs explosive gas"
+msgstr "Wentyl gazowy: stawia wentyl, który wypuszcza wybuchowy gaz"
+
+msgid "Gate"
+msgstr "Brama"
 
 msgid "Gets faster by (tiles/s, every second)"
 msgstr "Przyspiesza o (pola/s, co sekundę)"
@@ -1498,6 +1570,9 @@ msgstr "Przedmiot: Granat klątwy"
 msgid "Item: Decoy"
 msgstr "Przedmiot: Wabik"
 
+msgid "Item: Gas Vent"
+msgstr "Przedmiot: Wentyl gazowy"
+
 msgid "Item: Land Mine"
 msgstr "Przedmiot: Mina"
 
@@ -1554,6 +1629,9 @@ msgstr "Lont jego bomb (s)"
 
 msgid "Its owner sets it off too, once they've stepped off it"
 msgstr "Właściciel też ją odpala, gdy już z niej zejdzie"
+
+msgid "Its timer runs while on"
+msgstr "Jego cykl biegnie, gdy włączony"
 
 msgid "JOIN A LOBBY"
 msgstr "DOŁĄCZ DO LOBBY"
@@ -1978,6 +2056,9 @@ msgstr "Tryb ruchu"
 msgid "Movers · R turns them"
 msgstr "Przesuwacze · R je obraca"
 
+msgid "Mushroom button"
+msgstr "Grzybek"
+
 msgid "Music volume (%)"
 msgstr "Głośność muzyki (%)"
 
@@ -2134,6 +2215,12 @@ msgstr "Na bardzo dużych poziomach"
 msgid "On extra large levels everyone has it from the start, and can't lose it (so it doesn't drop there)"
 msgstr "Na bardzo dużych poziomach każdy ma go od początku i nie może go stracić (więc tam nie wypada)"
 
+msgid "On for (s)"
+msgstr "Włączony przez (s)"
+
+msgid "On for a while after a press"
+msgstr "Włączony przez chwilę po wciśnięciu"
+
 msgid "On friend %d's machine"
 msgstr "Na komputerze znajomego %d"
 
@@ -2142,6 +2229,12 @@ msgstr "Na komputerze hosta"
 
 msgid "On this machine"
 msgstr "Na tym komputerze"
+
+msgid "On while held down"
+msgstr "Włączony, póki wciśnięty"
+
+msgid "Once through its sequence per switch-on"
+msgstr "Raz przez sekwencję na każde włączenie"
 
 msgid "One dies: the power-ups it had that the others don't"
 msgstr "Gdy jeden zginie: wzmocnienia, których inne nie mają"
@@ -2196,6 +2289,9 @@ msgstr "Otwarta jama"
 
 msgid "Open a level file from anywhere on this computer"
 msgstr "Otwórz plik poziomu z dowolnego miejsca na tym komputerze"
+
+msgid "Open while its channel is on."
+msgstr "Otwarta, gdy jej kanał jest włączony."
 
 msgid "Open..."
 msgstr "Otwórz..."
@@ -2268,6 +2364,9 @@ msgstr "Teleportery z tym samym ID prowadzą do siebie nawzajem (więcej niż dw
 
 msgid "Paint"
 msgstr "Malowanie"
+
+msgid "Paint a zone with the zone brush (as for launchers) to fill that instead"
+msgstr "Namaluj strefę pędzlem stref (jak dla wyrzutni), aby wypełniał ją zamiast tego"
 
 msgid "Paint the selected tile - drag to paint more"
 msgstr "Maluj wybranym polem - przeciągnij, aby malować więcej"
@@ -2464,6 +2563,9 @@ msgstr "Portale"
 msgid "Portals: a pair of your own"
 msgstr "Portale: twoja własna para"
 
+msgid "Portcullis"
+msgstr "Krata"
+
 msgid "Power Plant"
 msgstr "Elektrownia"
 
@@ -2500,11 +2602,20 @@ msgstr "Naciśnij dowolny przycisk, aby kontynuować%s   ·   Esc / Start: menu"
 msgid "Press or tilt... (Esc: cancel)"
 msgstr "Naciśnij lub wychyl... (Esc: anuluj)"
 
+msgid "Pressed by players and bombs\n(a sliding one, while it's over it)."
+msgstr "Wciskają go gracze i bomby\n(sunąca - gdy jest nad nim)."
+
 msgid "Problem"
 msgstr "Problem"
 
 msgid "Profile"
 msgstr "Profil"
+
+msgid "Puffs every (s)"
+msgstr "Wypuszcza gaz co (s)"
+
+msgid "Puffs gas every (s)"
+msgstr "Wypuszcza gaz co (s)"
 
 msgid "Purple"
 msgstr "Fioletowy"
@@ -2650,6 +2761,9 @@ msgstr "Krąg rytualny"
 msgid "River Crossing"
 msgstr "Przeprawa"
 
+msgid "Roller shutter"
+msgstr "Roleta"
+
 msgid "Rooftops"
 msgstr "Dachy"
 
@@ -2662,6 +2776,9 @@ msgstr "Runda"
 msgid "Round glasses"
 msgstr "Okrągłe okulary"
 
+msgid "Round it, within (tiles)"
+msgstr "Wokół siebie, w promieniu (pola)"
+
 msgid "Round wins to take the match"
 msgstr "Wygrane rundy potrzebne do zwycięstwa w meczu"
 
@@ -2670,6 +2787,12 @@ msgstr "Rondo"
 
 msgid "Rules"
 msgstr "Zasady"
+
+msgid "Rune stone"
+msgstr "Kamień runiczny"
+
+msgid "Runs while on"
+msgstr "Działa, gdy włączony"
 
 msgid "SIZE"
 msgstr "ROZMIAR"
@@ -2746,6 +2869,9 @@ msgstr "Najpierw zaznacz coś do wycięcia (Shift+przeciągnij)"
 msgid "Selecting & clipboard"
 msgstr "Zaznaczanie i schowek"
 
+msgid "Sentry Gun"
+msgstr "Działko strażnicze"
+
 msgid "Settings"
 msgstr "Ustawienia"
 
@@ -2788,6 +2914,9 @@ msgstr "Pokaż pole, na którym liczy się każda bomba"
 msgid "Shuffle level order"
 msgstr "Losowa kolejność poziomów"
 
+msgid "Shut while on (open while off)"
+msgstr "Zamknięta, gdy włączony (otwarta, gdy wyłączony)"
+
 msgid "Shutter"
 msgstr "Przesłona"
 
@@ -2811,6 +2940,9 @@ msgstr "Czaszka"
 
 msgid "Sky Islands"
 msgstr "Podniebne wyspy"
+
+msgid "Sliding doors"
+msgstr "Drzwi przesuwne"
 
 msgid "Slippery"
 msgstr "Śliskość"
@@ -2992,6 +3124,9 @@ msgstr "Zaczyna się razem z poprzednim krokiem"
 msgid "Stay"
 msgstr "Zostań"
 
+msgid "Stays for (s, 0 = the whole round)"
+msgstr "Zostaje przez (s, 0 = całą rundę)"
+
 msgid "Stays gone for (s)"
 msgstr "Znika na (s)"
 
@@ -3091,8 +3226,17 @@ msgstr "Zamiatacz: po kolei bokami"
 msgid "Switchboard"
 msgstr "Centrala"
 
+msgid "Switched by the buttons on this channel"
+msgstr "Przełączany przyciskami na tym kanale"
+
 msgid "Switches off blessings (but a ghost's) and items too"
 msgstr "Wyłącza też błogosławieństwa (oprócz ducha) i przedmioty"
+
+msgid "Switches whatever's wired to this channel (any button on it does)"
+msgstr "Przełącza wszystko, co podłączone do tego kanału (robi to każdy przycisk na nim)"
+
+msgid "Switchyard"
+msgstr "Rozdzielnia"
 
 msgid "TILE SETTINGS  (%d, %d)"
 msgstr "USTAWIENIA POLA  (%d, %d)"
@@ -3196,6 +3340,9 @@ msgstr "ID wyrzutni - według niego działa jej strefa lądowania"
 msgid "The lobby is full (%d players)."
 msgstr "Lobby jest pełne (%d graczy)."
 
+msgid "The other way round (while off)"
+msgstr "Na odwrót (gdy wyłączony)"
+
 msgid "The port can be left out if it's 25565."
 msgstr "Port można pominąć, jeśli to 25565."
 
@@ -3286,6 +3433,12 @@ msgstr "Pola - 0: zasady meczu"
 msgid "Tiles fall away faster by (% each tile)"
 msgstr "Pola zapadają się szybciej o (% na pole)"
 
+msgid "Tiles of gas per puff"
+msgstr "Pól gazu na jedno wypuszczenie"
+
+msgid "Tiles per puff"
+msgstr "Pól na wypuszczenie"
+
 msgid "Time Stop"
 msgstr "Zatrzymanie czasu"
 
@@ -3355,6 +3508,9 @@ msgstr "Trójkąt"
 msgid "Turn to dust and blow away"
 msgstr "Rozsypanie w pył i zdmuchnięcie"
 
+msgid "Turns the controls around after this long in it (s)"
+msgstr "Odwraca sterowanie po takim czasie w niej (s)"
+
 msgid "Turret: throws all round"
 msgstr "Wieżyczka: rzuty dookoła"
 
@@ -3364,14 +3520,23 @@ msgstr "Cofnij / ponów"
 msgid "Undone"
 msgstr "Cofnięto"
 
+msgid "Unwired"
+msgstr "Odłączono"
+
 msgid "Up"
 msgstr "W górę"
+
+msgid "Up while on"
+msgstr "Jest, gdy włączony"
 
 msgid "Use item"
 msgstr "Użyj przedmiotu"
 
 msgid "Uses per item"
 msgstr "Użycia na przedmiot"
+
+msgid "Vault"
+msgstr "Skarbiec"
 
 msgid "Visor"
 msgstr "Wizjer"
@@ -3456,6 +3621,24 @@ msgstr "Rozdzielczość okna (tryb okienkowy)"
 
 msgid "Windowed"
 msgstr "W oknie"
+
+msgid "Wire"
+msgstr "Przewód"
+
+msgid "Wire\nDrag from a button to what it switches. Middle-click unwires."
+msgstr "Przewód\nPrzeciągnij od przycisku do tego, co przełącza. Środkowy klik odłącza."
+
+msgid "Wired to channel %d"
+msgstr "Podłączono do kanału %d"
+
+msgid "Wired: works only while its\nchannel is on."
+msgstr "Podłączony: działa tylko, gdy\njego kanał jest włączony."
+
+msgid "Wiring"
+msgstr "Okablowanie"
+
+msgid "Wiring · drag from a button to what it switches"
+msgstr "Okablowanie · przeciągnij od przycisku do tego, co przełącza"
 
 msgid "With a landing zone brush: takes the cell out of that zone"
 msgstr "Z pędzlem strefy lądowania: wyjmuje komórkę z tej strefy"

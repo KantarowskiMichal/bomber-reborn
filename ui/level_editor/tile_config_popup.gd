@@ -88,6 +88,13 @@ func edit(level: LevelData, cell: Vector2i) -> void:
 				_add_bridge(layer, level.get_tile(cell, layer), level.get_config(cell, layer))
 			LevelData.Tile.BOMB_SPAWNER:
 				_add_spawner(layer, level.get_config(cell, layer))
+			LevelData.Tile.GAS_VENT:
+				_add_vent(layer, level.get_config(cell, layer))
+			LevelData.Tile.BUTTON:
+				_add_button(layer, level.get_config(cell, layer))
+		var tile := level.get_tile(cell, layer)
+		if LevelData.is_wireable(tile):
+			_add_wiring(layer, tile, level.get_config(cell, layer))
 	reset_size()
 
 
@@ -364,6 +371,152 @@ func _add_spawner(layer: int, config: Dictionary) -> void:
 				changes[key] = GameSettings.get(fields[key][1])
 		_change(layer, changes)
 		show.call(on))
+
+
+func _add_vent(layer: int, config: Dictionary) -> void:
+	_box.add_child(_heading("Gas vent"))
+	var interval := _labeled_spin("VentInterval", "Puffs every (s)", LevelData.MIN_VENT_INTERVAL,
+		LevelData.MAX_VENT_INTERVAL, 0.1)
+	interval.value = float(config["interval"])
+	interval.value_changed.connect(func(value: float) -> void: _change(layer, { "interval": value }))
+	var amount := _labeled_spin("VentAmount", "Tiles per puff", 1, LevelData.MAX_VENT_AMOUNT, 1)
+	amount.value = int(config["amount"])
+	amount.tooltip_text = "Each puff fills this many more tiles, nearest first (1: one at a time)"
+	amount.value_changed.connect(func(value: float) -> void: _change(layer, { "amount": int(value) }))
+	var zone := _labeled_spin("VentZone", "Fills zone (0 = round it)", 0, LevelData.MAX_TELEPORTER_ID, 1)
+	zone.value = int(config["zone"])
+	zone.tooltip_text = "Paint a zone with the zone brush (as for launchers) to fill that instead"
+	var radius := _labeled_spin("VentRadius", "Round it, within (tiles)", LevelData.MIN_VENT_RADIUS,
+		LevelData.MAX_VENT_RADIUS, 0.5)
+	radius.value = float(config["radius"])
+	radius.editable = int(config["zone"]) == 0
+	radius.value_changed.connect(func(value: float) -> void: _change(layer, { "radius": value }))
+	zone.value_changed.connect(func(value: float) -> void:
+		radius.editable = int(value) == 0
+		_change(layer, { "zone": int(value) }))
+	var hint := Label.new()
+	hint.theme_type_variation = &"MutedLabel"
+	hint.text = tr("Gas doesn't go through walls.\nIts own tile is always filled.")
+	hint.add_theme_font_size_override("font_size", 13)
+	_box.add_child(hint)
+
+
+## What a button's modes are called (LevelData.BUTTON_MODES).
+const BUTTON_MODE_NAMES := {
+	"hold": "On while held down",
+	"toggle": "Each press: on / off",
+	"once": "First press: on for good",
+	"timer": "On for a while after a press",
+}
+
+
+func _add_button(layer: int, config: Dictionary) -> void:
+	_box.add_child(_heading("Button"))
+	_add_style_row(layer, LevelData.Tile.BUTTON, config, "ButtonStyle")
+	var channel := _labeled_spin("ButtonChannel", "Channel", 1, LevelData.MAX_CHANNEL, 1)
+	channel.value = int(config["channel"])
+	channel.tooltip_text = "Switches whatever's wired to this channel (any button on it does)"
+	channel.value_changed.connect(func(value: float) -> void: _change(layer, { "channel": int(value) }))
+	var modes := OptionButton.new()
+	modes.name = "ButtonMode"
+	for mode: String in LevelData.BUTTON_MODES:
+		modes.add_item(BUTTON_MODE_NAMES[mode])
+	modes.select(LevelData.BUTTON_MODES.find(String(config["mode"])))
+	_box.add_child(modes)
+	var time := _labeled_spin("ButtonTime", "On for (s)", 0.1, LevelData.MAX_BUTTON_TIME, 0.1)
+	time.value = float(config["time"])
+	time.get_parent().visible = config["mode"] == "timer"
+	time.value_changed.connect(func(value: float) -> void: _change(layer, { "time": value }))
+	modes.item_selected.connect(func(index: int) -> void:
+		time.get_parent().visible = LevelData.BUTTON_MODES[index] == "timer"
+		_change(layer, { "mode": LevelData.BUTTON_MODES[index] })
+		reset_size())
+	var hint := Label.new()
+	hint.theme_type_variation = &"MutedLabel"
+	hint.text = tr("Pressed by players and bombs\n(a sliding one, while it's over it).")
+	hint.add_theme_font_size_override("font_size", 13)
+	_box.add_child(hint)
+
+
+## What wired tiles do (LevelData.WIRE_MODES).
+const WIRE_MODE_NAMES := {
+	"up": "Up while on",
+	"down": "Down while on",
+	"cycle": "Its timer runs while on",
+	"run": "Runs while on",
+	"round": "Once through its sequence per switch-on",
+}
+
+
+## Wiring to a button's channel (LevelData.is_wireable) - also done by
+## dragging with the wire brush.
+func _add_wiring(layer: int, tile: int, config: Dictionary) -> void:
+	var gate := tile == LevelData.Tile.GATE
+	_box.add_child(_heading("Gate" if gate else "Wiring"))
+	if gate:
+		_add_style_row(layer, tile, config, "GateStyle")
+	var channel := _labeled_spin("WireChannel", "Channel" if gate else "Channel (0 = not wired)",
+		0, LevelData.MAX_CHANNEL, 1)
+	channel.value = int(config["channel"])
+	channel.tooltip_text = "Switched by the buttons on this channel"
+	var invert := CheckBox.new()
+	invert.name = "WireInvert"
+	invert.text = "Shut while on (open while off)" if gate else "The other way round (while off)"
+	invert.button_pressed = bool(config["invert"])
+	invert.toggled.connect(func(on: bool) -> void: _change(layer, { "invert": on }))
+	var mode_list: Array = LevelData.WIRE_MODES.get(tile, [])
+	var modes: OptionButton = null
+	if not mode_list.is_empty():
+		modes = OptionButton.new()
+		modes.name = "WireMode"
+		for mode: String in mode_list:
+			modes.add_item(WIRE_MODE_NAMES[mode])
+		modes.select(mode_list.find(String(config["wire_mode"])))
+		modes.item_selected.connect(func(index: int) -> void: _change(layer, { "wire_mode": mode_list[index] }))
+		_box.add_child(modes)
+	_box.add_child(invert)
+	var hint := Label.new()
+	hint.theme_type_variation = &"MutedLabel"
+	hint.text = tr("Open while its channel is on.") if gate \
+		else tr("Wired: works only while its\nchannel is on.") if mode_list.is_empty() else ""
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.visible = hint.text != ""
+	_box.add_child(hint)
+	var wired := func(value: int) -> void:
+		if modes:
+			modes.disabled = value == 0 and not gate
+		invert.disabled = value == 0 and not gate
+	wired.call(int(config["channel"]))
+	channel.value_changed.connect(func(value: float) -> void:
+		wired.call(int(value))
+		_change(layer, { "channel": int(value) }))
+
+
+## What the gates' and buttons' looks are called (LevelData.GATE_STYLES,
+## BUTTON_STYLES).
+const STYLE_NAMES := {
+	"portcullis": "Portcullis", "doors": "Sliding doors", "shutter": "Roller shutter", "field": "Force field",
+	"arcade": "Arcade button", "mushroom": "Mushroom button", "rune": "Rune stone",
+}
+
+
+## A "Look" row: which of the tile's looks (LevelData.styles_of) it has.
+func _add_style_row(layer: int, tile: int, config: Dictionary, node_name: String) -> void:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = tr("Look")
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var styles := OptionButton.new()
+	styles.name = node_name
+	for style: String in LevelData.styles_of(tile):
+		styles.add_item(tr(STYLE_NAMES[style]))
+		styles.set_item_metadata(styles.item_count - 1, style)
+		if style == config.get("style", ""):
+			styles.select(styles.item_count - 1)
+	styles.item_selected.connect(func(index: int) -> void: _change(layer, { "style": styles.get_item_metadata(index) }))
+	row.add_child(styles)
+	_box.add_child(row)
 
 
 ## A label and a number box beside it, in the settings; returns the box.

@@ -104,7 +104,7 @@ func test_bombs_lie_on_a_pad_like_on_floor() -> void:
 
 func test_the_editor_knows_the_pad() -> void:
 	assert_true(LevelData.is_configurable(LevelData.Tile.PLAYER_LAUNCHER))
-	assert_eq(LevelData.default_config(LevelData.Tile.PLAYER_LAUNCHER), { "id": 1 })
+	assert_eq(LevelData.default_config(LevelData.Tile.PLAYER_LAUNCHER), { "id": 1, "channel": 0, "invert": false })
 	assert_eq(LevelData.layer_of(LevelData.Tile.PLAYER_LAUNCHER), LevelData.Layer.FLOOR)
 
 

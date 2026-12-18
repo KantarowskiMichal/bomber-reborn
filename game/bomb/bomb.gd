@@ -559,6 +559,7 @@ func start_flying(direction: Vector2i, arena: Arena, tiles := 0) -> void:
 	_fly_direction = direction
 	_fly_tiles_remaining = tiles if tiles > 0 else GameSettings.bomb_throw_distance
 	is_flying = true
+	z_index = LOB_Z  # over what's overhead (a gate's shutter), like a lobbed bomb
 	_play_arc(THROW_ARC_HEIGHT, _fly_tiles_remaining * GameSettings.bomb_fly_delay)
 	_continue_flying()
 
@@ -679,6 +680,7 @@ func _land() -> void:
 			return
 
 	is_flying = false
+	z_index = NORMAL_Z
 	_fly_direction = Vector2i.ZERO
 	_play_landing()
 	if _arena:

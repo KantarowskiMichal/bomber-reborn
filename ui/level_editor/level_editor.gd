@@ -79,7 +79,8 @@ const BLESSINGS: Array[int] = [Powerup.Type.BLESS_CHOMP, Powerup.Type.BLESS_GHOS
 const ITEMS: Array[int] = [Powerup.Type.ITEM_MEGA_BOMB, Powerup.Type.ITEM_LASER, Powerup.Type.ITEM_ORBITAL,
 	Powerup.Type.ITEM_PANIC, Powerup.Type.ITEM_TELEPORT, Powerup.Type.ITEM_REMOTE_BOMB, Powerup.Type.ITEM_MINE,
 	Powerup.Type.ITEM_SWAP, Powerup.Type.ITEM_SHOCKWAVE, Powerup.Type.ITEM_CURSE_GRENADE, Powerup.Type.ITEM_DECOY,
-	Powerup.Type.ITEM_PORTAL, Powerup.Type.ITEM_SMOKE, Powerup.Type.ITEM_VOID_BOMB, Powerup.Type.ITEM_SUPPLY_DROP]
+	Powerup.Type.ITEM_PORTAL, Powerup.Type.ITEM_SMOKE, Powerup.Type.ITEM_VOID_BOMB, Powerup.Type.ITEM_SUPPLY_DROP,
+	Powerup.Type.ITEM_GAS_VENT]
 ## The Tiles page, top to bottom: a section of tile buttons each
 ## ([tile] or [tile, config]).
 static var PALETTE: Array = [
@@ -88,7 +89,10 @@ static var PALETTE: Array = [
 		[LevelData.Tile.BRITTLE_BRIDGE], [LevelData.Tile.TIMED_BRIDGE]] },
 	{ "title": "Movers · R turns them", "tiles": [[LevelData.Tile.CONVEYOR_RIGHT], [LevelData.Tile.ARROW_RIGHT]] },
 	{ "title": "Devices · right-click one to set it up", "tiles": [[LevelData.Tile.TELEPORTER], [LevelData.Tile.LAUNCHER],
-		[LevelData.Tile.PLAYER_LAUNCHER], [LAUNCH_ZONE, { "id": 1 }], [LevelData.Tile.BOMB_SPAWNER]] },
+		[LevelData.Tile.PLAYER_LAUNCHER], [LAUNCH_ZONE, { "id": 1 }], [LevelData.Tile.BOMB_SPAWNER],
+		[LevelData.Tile.GAS_VENT]] },
+	{ "title": "Wiring · drag from a button to what it switches", "tiles": [[LevelData.Tile.BUTTON],
+		[LevelData.Tile.GATE], [WIRE_BRUSH]] },
 	{ "title": "Mists · over the cell", "tiles": [[LevelData.Tile.SPEED_MIST], [LevelData.Tile.POISON_MIST],
 		[LevelData.Tile.DAZE_MIST], [LevelData.Tile.GAS_MIST], [LevelData.Tile.STORM_MIST]] },
 	{ "title": "Spawns", "tiles": range(LevelData.Tile.SPAWN_1, LevelData.Tile.SPAWN_8 + 1).map(
@@ -110,6 +114,9 @@ const PAINT_BRUSH := -100
 const PAINT_ERASER := -101
 ## Brush marking where launcher `id`'s bombs land (LevelData.launch_zones).
 const LAUNCH_ZONE := -102
+## Brush wiring things to buttons: drag from a button to what it switches
+## (or back); middle-click unwires.
+const WIRE_BRUSH := -103
 
 var _level := LevelData.new()
 ## The brush: the tile painted, and its settings.
@@ -345,10 +352,16 @@ func _on_cell_pressed(cell: Vector2i, button: MouseButton, shift: bool) -> void:
 				_set_selection(_rect_between(cell, cell))
 				return
 			_set_selection(Rect2i())
+			if _brush_tile == WIRE_BRUSH:
+				_start_wire(cell)
+				return
 			_record()
 			_stroke = "paint"
 			_paint(cell)
 		MOUSE_BUTTON_MIDDLE:
+			if _brush_tile == WIRE_BRUSH and not shift:
+				_unwire(cell)
+				return
 			_record()
 			_stroke = "clear" if shift else "erase"
 			_erase(cell, shift)
@@ -367,14 +380,91 @@ func _on_cell_dragged(cell: Vector2i, button: MouseButton) -> void:
 		_erase(cell, _stroke == "clear")
 
 
-func _on_released(_button: MouseButton) -> void:
+func _on_released(button: MouseButton) -> void:
 	_selecting = false
+	if _stroke == "wire" and button == MOUSE_BUTTON_LEFT:
+		_finish_wire(_canvas.wire_from, _canvas.hover_cell)
+		_canvas.wire_from = LevelCanvas.NO_CELL
 	_stroke = ""
 
 
 func _on_hovered(cell: Vector2i) -> void:
 	if _pasting and cell != LevelCanvas.NO_CELL:
 		_canvas.preview_origin = _paste_origin(cell)
+	_update_wire_view()
+
+
+# =============================================================================
+# WIRING
+# =============================================================================
+
+## The wire brush went down on `cell`: wiring from it, if it's a button or
+## something that can be wired.
+func _start_wire(cell: Vector2i) -> void:
+	if not _level.is_in_bounds(cell) or _wire_end(cell).is_empty():
+		_set_status("Drag from a button to what it switches - a gate, timed bridge, spawner, vent, belt, pad or launcher")
+		return
+	_stroke = "wire"
+	_canvas.wire_from = cell
+
+
+## A button or a wireable tile in `cell`: { "layer", "button" } - or {}.
+func _wire_end(cell: Vector2i) -> Dictionary:
+	for layer: int in [LevelData.Layer.SOLID, LevelData.Layer.FLOOR]:
+		var tile := _level.get_tile(cell, layer)
+		if tile == LevelData.Tile.BUTTON or LevelData.is_wireable(tile):
+			return { "layer": layer, "button": tile == LevelData.Tile.BUTTON }
+	return {}
+
+
+## Dragged from `from` to `to`: one end a button, the other wired to its
+## channel.
+func _finish_wire(from: Vector2i, to: Vector2i) -> void:
+	if from == to or not _level.is_in_bounds(to):
+		return
+	var a := _wire_end(from)
+	var b := _wire_end(to)
+	if a.is_empty() or b.is_empty() or a["button"] == b["button"]:
+		_set_status("A wire goes from a button to a tile it switches")
+		return
+	var button := from if a["button"] else to
+	var target := to if a["button"] else from
+	var target_layer: int = b["layer"] if a["button"] else a["layer"]
+	var channel := int(_level.get_config(button, LevelData.Layer.FLOOR)["channel"])
+	_record()
+	_level.set_config(target, target_layer, { "channel": channel })
+	_changed()
+	Audio.play(&"editor_paint")
+	_set_status(tr("Wired to channel %d") % channel)
+
+
+## Middle-click with the wire brush: `cell` isn't wired any more.
+func _unwire(cell: Vector2i) -> void:
+	var end := _wire_end(cell) if _level.is_in_bounds(cell) else {}
+	if end.is_empty() or end["button"] or int(_level.get_config(cell, end["layer"])["channel"]) == 0:
+		return
+	_record()
+	_level.set_config(cell, end["layer"], { "channel": 0 })
+	_changed()
+	Audio.play(&"editor_paint")
+	_set_status("Unwired")
+
+
+## Which wires the canvas shows: all of them with the wire brush (or a
+## button / gate brush), else the channel of the tile whose settings are
+## open, or the one under the mouse.
+func _update_wire_view() -> void:
+	var channel := -1
+	if _brush_tile in [WIRE_BRUSH, LevelData.Tile.BUTTON, LevelData.Tile.GATE]:
+		channel = 0
+	else:
+		for cell: Vector2i in [_config_popup.cell() if _config_popup.visible else LevelCanvas.NO_CELL, _canvas.hover_cell]:
+			if _level.is_in_bounds(cell):
+				var wire := LevelCanvas.wire_at(_level, cell)
+				if not wire.is_empty():
+					channel = wire["channel"]
+					break
+	_canvas.wire_channel = channel
 
 
 func _paint(cell: Vector2i) -> void:
@@ -469,16 +559,20 @@ func _brush_id() -> int:
 
 
 ## Shows the landing zone of the launcher picked: the launcher or zone
-## brush's id, or the launcher whose settings are open.
+## brush's id, or the launcher (or gas vent) whose settings are open.
 func _update_zone_view() -> void:
 	var id := -1
 	if _config_popup.visible:
 		var cell := _config_popup.cell()
-		if LevelData.is_launcher(_level.get_tile(cell, LevelData.Layer.FLOOR)):
+		var tile := _level.get_tile(cell, LevelData.Layer.FLOOR)
+		if LevelData.is_launcher(tile):
 			id = int(_level.get_config(cell, LevelData.Layer.FLOOR).get("id", 1))
+		elif tile == LevelData.Tile.GAS_VENT and int(_level.get_config(cell, LevelData.Layer.FLOOR)["zone"]) > 0:
+			id = int(_level.get_config(cell, LevelData.Layer.FLOOR)["zone"])
 	if id < 0 and _is_launch_brush():
 		id = _brush_id()
 	_canvas.shown_zone_id = id
+	_update_wire_view()  # (the wires of the tile whose settings are open, too)
 
 
 # =============================================================================
@@ -1107,6 +1201,21 @@ func _filter_tiles(query: String) -> void:
 
 ## A tile as it'll look on the canvas (on a plain floor tile).
 func _draw_tile_swatch(on: Control, rect: Rect2, tile: int, config: Dictionary) -> void:
+	if tile == WIRE_BRUSH:
+		on.draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false)
+		var a := rect.position + rect.size * Vector2(0.22, 0.75)
+		var b := rect.position + rect.size * Vector2(0.78, 0.25)
+		var mid := rect.position + rect.size * Vector2(0.3, 0.2)
+		var points := PackedVector2Array()
+		for i in 13:
+			var t := i / 12.0
+			points.append(a.lerp(mid, t).lerp(mid.lerp(b, t), t))
+		var color := WireColors.of(1)
+		on.draw_polyline(points, Color(0, 0, 0, 0.6), maxf(rect.size.x * 0.12, 3.0), true)
+		on.draw_polyline(points, color, maxf(rect.size.x * 0.07, 2.0), true)
+		on.draw_circle(a, rect.size.x * 0.1, color)
+		on.draw_circle(b, rect.size.x * 0.1, color)
+		return
 	if tile == LAUNCH_ZONE:
 		on.draw_texture_rect(TileLooks.FLOOR_TEXTURE, rect, false)
 		on.draw_rect(rect, Color(LevelCanvas.ZONE_COLOR, 0.3))
@@ -1189,12 +1298,16 @@ func brush_description() -> String:
 			return tr("Eraser\nClears whole cells")
 		LAUNCH_ZONE:
 			return tr("Landing zone of launcher %d\nIts bombs land only here. Middle-click takes a cell out.") % _brush_id()
+		WIRE_BRUSH:
+			return tr("Wire\nDrag from a button to what it switches. Middle-click unwires.")
 	return "%s\n%s" % [_full_name(_brush_tile, _brush_config), _layer_hint(_brush_tile)]
 
 
 static func _full_name(tile: int, config: Dictionary) -> String:
 	if tile == LAUNCH_ZONE:
 		return TranslationServer.translate("Launcher landing zone")
+	if tile == WIRE_BRUSH:
+		return TranslationServer.translate("Wire")
 	if tile == LevelData.Tile.POWERUP:
 		return TranslationServer.translate(Powerup.INFO[int(config.get("type", 0))]["name"])
 	return _label(tile, config)
@@ -1204,6 +1317,8 @@ static func _full_name(tile: int, config: Dictionary) -> String:
 static func _english_name(tile: int, config: Dictionary) -> String:
 	if tile == LevelData.Tile.POWERUP:
 		return Powerup.INFO[int(config.get("type", 0))]["name"]
+	if tile == WIRE_BRUSH:
+		return "Wire"
 	return LevelCanvas.info(tile)["label"] if tile >= 0 and tile != LAUNCH_ZONE else ""
 
 
@@ -1488,6 +1603,8 @@ static func _label(tile: int, config: Dictionary) -> String:
 		return TranslationServer.translate("Player Launch Pad %d") % int(config.get("id", 1))
 	if tile == LAUNCH_ZONE:
 		return TranslationServer.translate("Landing zone %d") % int(config.get("id", 1))
+	if tile == WIRE_BRUSH:
+		return TranslationServer.translate("Wire")
 	if LevelData.is_conveyor(tile):
 		return TranslationServer.translate("Belt %s") % LevelCanvas.info(tile)["glyph"]
 	if LevelData.is_arrow(tile):
@@ -1510,6 +1627,14 @@ static func _layer_hint_text(tile: int) -> String:
 		return "Floor - flings players who step on it into its landing zone (none: anywhere)"
 	if tile == LevelData.Tile.EMPTY:
 		return "Clears the whole cell"
+	if tile == WIRE_BRUSH:
+		return "Drag from a button to a gate, bridge, spawner, vent, belt, pad or launcher to wire it to the button's channel"
+	if tile == LevelData.Tile.GAS_VENT:
+		return "Floor - puffs explosive gas round it. Right-click it to set how much, how often and where."
+	if tile == LevelData.Tile.BUTTON:
+		return "Floor - pressed by players and bombs; switches what's wired to its channel. Right-click it to set it up."
+	if tile == LevelData.Tile.GATE:
+		return "A wall that opens while its channel is on. Right-click it to pick the channel."
 	if tile == LevelData.Tile.HOLE:
 		return "Takes the whole cell - nothing can stand on it or hang over it"
 	if tile == LevelData.Tile.BOMB_SPAWNER:

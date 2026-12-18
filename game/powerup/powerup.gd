@@ -89,6 +89,8 @@ enum Type {
 	ITEM_SUPPLY_DROP,
 	# More plain power-ups - last, so saved levels keep their numbers.
 	CLONE,        ## A second body, on the same controls (see Arena.clone_player)
+	# More items - last, so saved levels keep their numbers.
+	ITEM_GAS_VENT,
 }
 
 const LOG_TAG := "Powerup"
@@ -171,6 +173,7 @@ const INFO := {
 	Type.ITEM_SMOKE: { "color": Color(0.6, 0.62, 0.68), "icon": preload("res://game/powerup/icons/item_smoke.svg"), "name": "Item: Smoke Bomb" },
 	Type.ITEM_VOID_BOMB: { "color": Color(0.45, 0.2, 0.75), "icon": preload("res://game/powerup/icons/item_void_bomb.svg"), "name": "Item: Void Bomb" },
 	Type.ITEM_SUPPLY_DROP: { "color": Color(1.0, 0.45, 0.45), "icon": preload("res://game/powerup/icons/item_supply_drop.svg"), "name": "Item: Supply Drop" },
+	Type.ITEM_GAS_VENT: { "color": Color(0.85, 0.9, 0.25), "icon": preload("res://game/powerup/icons/item_gas_vent.svg"), "name": "Item: Gas Vent" },
 }
 const BADGE := preload("res://game/powerup/badge.svg")
 const CURSE_BADGE := preload("res://game/powerup/curse_badge.svg")
@@ -223,6 +226,7 @@ const _ITEMS := {
 	Type.ITEM_SMOKE: Player.ItemType.SMOKE,
 	Type.ITEM_VOID_BOMB: Player.ItemType.VOID_BOMB,
 	Type.ITEM_SUPPLY_DROP: Player.ItemType.SUPPLY_DROP,
+	Type.ITEM_GAS_VENT: Player.ItemType.GAS_VENT,
 }
 
 var grid_pos := Vector2i.ZERO

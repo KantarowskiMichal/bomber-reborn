@@ -97,6 +97,7 @@ enum ItemType {
 	SMOKE,          ## A cloud of smoke hides everyone in it.
 	VOID_BOMB,      ## A bomb that drags the 3 x 3 tiles round it into the void.
 	SUPPLY_DROP,    ## Pickups come down by parachute on the free tiles nearest them.
+	GAS_VENT,       ## Put down a vent that puffs explosive gas round it.
 }
 
 ## Sliding on ice is this much faster (cooldown multiplier).
@@ -209,8 +210,11 @@ var speed_boost_time := 0.0
 ## comes back before they're over it has less time left.
 var poison := 0.0
 ## Daze mist: seconds our controls stay turned around once out of it
-## (topped up to GameSettings.daze_mist_linger while in it).
+## (topped up to GameSettings.daze_mist_linger while dazed in it).
 var daze_time := 0.0
+## Daze mist: seconds we've been breathing it in - it takes hold at
+## GameSettings.daze_mist_delay. Out of it this goes back down as fast.
+var daze_build := 0.0
 
 ## Current grid cell: the logical position used for game rules (explosion
 ## hits, power-up pickups, bomb placement, holes). In FREE mode it is the
@@ -737,6 +741,7 @@ func _lose_life(by_falling: bool) -> void:
 	poison = 0.0
 	speed_boost_time = 0.0
 	daze_time = 0.0
+	daze_build = 0.0
 	velocity = Vector2.ZERO
 	Audio.play(&"player_fall" if by_falling else &"player_death")
 	Log.info(_tag(), "Lost a life - %d left" % root().lives)
@@ -1414,9 +1419,11 @@ func apply_curse_to_direction(direction: Vector2) -> Vector2:
 	return direction
 
 
-## Daze mist turns our controls around: in it, or not long out of it.
+## Daze mist turns our controls around: in it a while (daze_mist_delay),
+## or not long out of it (daze_mist_linger).
 func is_dazed() -> bool:
-	return daze_time > 0.0 or (_mist_here() == LevelData.Tile.DAZE_MIST and not is_ghost())
+	return daze_time > 0.0 or (_mist_here() == LevelData.Tile.DAZE_MIST and not is_ghost()
+		and daze_build >= GameSettings.daze_mist_delay)
 
 
 ## On ice - or anywhere, with the slippery curse.
@@ -2013,8 +2020,11 @@ func _tick_mists(delta: float) -> void:
 	else:
 		speed_boost_time = maxf(0.0, speed_boost_time - delta)
 	if mist == LevelData.Tile.DAZE_MIST:
-		daze_time = GameSettings.daze_mist_linger
+		daze_build = minf(daze_build + delta, GameSettings.daze_mist_delay)
+		if daze_build >= GameSettings.daze_mist_delay:
+			daze_time = GameSettings.daze_mist_linger
 	else:
+		daze_build = maxf(0.0, daze_build - delta)
 		daze_time = maxf(0.0, daze_time - delta)
 	if mist == LevelData.Tile.POISON_MIST:
 		poison += delta / maxf(GameSettings.poison_mist_time, 0.01)

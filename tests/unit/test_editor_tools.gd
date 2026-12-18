@@ -63,7 +63,7 @@ func test_teleporters_have_an_id_and_a_color() -> void:
 	data.set_tile(Vector2i(1, 1), LevelData.Tile.TELEPORTER)
 	assert_eq(data.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), LevelData.default_config(LevelData.Tile.TELEPORTER))
 	data.set_config(Vector2i(1, 1), LevelData.Layer.FLOOR, { "id": 7.0, "color": Color.RED, "junk": 1 })
-	assert_eq(data.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), { "id": 7, "color": "ff0000" },
+	assert_eq(data.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), { "id": 7, "color": "ff0000", "channel": 0, "invert": false },
 		"whole ids, colors as text, nothing else")
 
 
@@ -72,7 +72,8 @@ func test_settings_survive_saving_and_go_with_their_tile() -> void:
 	data.set_tile(Vector2i(1, 1), LevelData.Tile.TELEPORTER, { "id": 12, "color": "123456" })
 	data.set_tile(Vector2i(2, 1), LevelData.Tile.POWERUP, { "type": Powerup.Type.CURSE_BOMBS })
 	var copy := LevelData.from_json(data.to_json())
-	assert_eq(copy.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), { "id": 12, "color": "123456" })
+	assert_eq(copy.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), { "id": 12, "color": "123456", "channel": 0, "invert": false })
+	assert_false(data.to_json().contains("invert"), "unwired: not written out")
 	assert_eq(copy.get_config(Vector2i(2, 1), LevelData.Layer.SOLID)["type"], Powerup.Type.CURSE_BOMBS)
 	copy.set_tile(Vector2i(1, 1), LevelData.Tile.ICE)
 	assert_eq(copy.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), {}, "replaced: its settings go too")
@@ -83,7 +84,7 @@ func test_old_per_color_teleporters_become_ids() -> void:
 	var data := LevelData.from_dict({ "width": 2, "height": 1, "tiles": [[23], [25]] })
 	assert_eq(data.get_tile(Vector2i(1, 0), LevelData.Layer.FLOOR), LevelData.Tile.TELEPORTER)
 	assert_eq(data.get_config(Vector2i(1, 0), LevelData.Layer.FLOOR),
-		{ "id": 3, "color": LevelData.TELEPORTER_COLORS[2].to_html(false) })
+		{ "id": 3, "color": LevelData.TELEPORTER_COLORS[2].to_html(false), "channel": 0, "invert": false })
 	assert_eq(data.get_config(Vector2i(0, 0), LevelData.Layer.FLOOR)["id"], 1)
 
 
@@ -136,7 +137,7 @@ func test_right_click_sets_up_a_teleporter() -> void:
 	id.value = 4
 	color.color = Color.RED
 	color.color_changed.emit(Color.RED)
-	assert_eq(level.get_config(Vector2i(2, 2), LevelData.Layer.FLOOR), { "id": 4, "color": "ff0000" })
+	assert_eq(level.get_config(Vector2i(2, 2), LevelData.Layer.FLOOR), { "id": 4, "color": "ff0000", "channel": 0, "invert": false })
 	_click(Vector2i(5, 2))
 	assert_eq(level.get_config(Vector2i(5, 2), LevelData.Layer.FLOOR)["id"], 4, "the next pad painted is its twin")
 	popup.hide()
@@ -176,6 +177,22 @@ func test_a_bridges_look_is_picked_in_its_settings() -> void:
 	styles.item_selected.emit(2)
 	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR)["style"], "glass")
 	editor._config_popup.hide()
+
+
+func test_a_gates_and_a_buttons_look_are_picked_in_their_settings() -> void:
+	await _open()
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.GATE)
+	level.set_tile(Vector2i(2, 1), LevelData.Tile.BUTTON)
+	for case: Array in [[Vector2i(1, 1), "GateStyle", LevelData.Layer.SOLID, LevelData.GATE_STYLES],
+			[Vector2i(2, 1), "ButtonStyle", LevelData.Layer.FLOOR, LevelData.BUTTON_STYLES]]:
+		editor.configure(case[0])
+		var styles: OptionButton = editor._config_popup.find_child(case[1], true, false)
+		assert_eq(styles.item_count, (case[3] as Array).size())
+		assert_eq(styles.get_item_metadata(styles.selected), case[3][0])
+		styles.select(2)
+		styles.item_selected.emit(2)
+		assert_eq(level.get_config(case[0], case[2])["style"], case[3][2])
+		editor._config_popup.hide()
 
 
 func test_r_turns_a_timed_bridge_the_brush_and_a_selection() -> void:
@@ -721,3 +738,73 @@ func test_the_shortcuts_open_beside_the_canvas_not_in_a_popup() -> void:
 	assert_true(screen.encloses(panel.get_global_rect()), "it stays on the screen")
 	for window in editor.find_children("*", "Window", true, false):
 		assert_false((window as Window).visible, "no popup")
+
+
+# --- Wiring -------------------------------------------------------------------------
+
+func test_the_wire_brush_wires_a_tile_to_a_buttons_channel() -> void:
+	await _open()
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.BUTTON)
+	level.set_config(Vector2i(1, 1), LevelData.Layer.FLOOR, { "channel": 3 })
+	level.set_tile(Vector2i(5, 1), LevelData.Tile.GATE)
+	level.set_tile(Vector2i(5, 3), LevelData.Tile.TIMED_BRIDGE)
+	editor._select_brush(editor.WIRE_BRUSH, {})
+	assert_eq(editor._canvas.wire_channel, 0, "every wire shown")
+	editor._on_cell_pressed(Vector2i(1, 1), MOUSE_BUTTON_LEFT, false)
+	_hover(Vector2i(5, 1))
+	editor._on_released(MOUSE_BUTTON_LEFT)
+	assert_eq(level.get_config(Vector2i(5, 1), LevelData.Layer.SOLID)["channel"], 3, "the gate (a block)")
+	editor._on_cell_pressed(Vector2i(5, 3), MOUSE_BUTTON_LEFT, false)
+	_hover(Vector2i(1, 1))
+	editor._on_released(MOUSE_BUTTON_LEFT)
+	assert_eq(level.get_config(Vector2i(5, 3), LevelData.Layer.FLOOR)["channel"], 3, "and dragged the other way")
+	editor.undo()
+	assert_eq(editor._level.get_config(Vector2i(5, 3), LevelData.Layer.FLOOR)["channel"], 0, "undone")
+	_click(Vector2i(5, 1), MOUSE_BUTTON_MIDDLE)
+	assert_eq(editor._level.get_config(Vector2i(5, 1), LevelData.Layer.SOLID)["channel"], 0, "middle-click unwires")
+	assert_eq(editor._level.get_tile(Vector2i(5, 1), LevelData.Layer.SOLID), LevelData.Tile.GATE, "without deleting it")
+
+
+func test_a_wire_needs_a_button_at_one_end() -> void:
+	await _open()
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.GATE)
+	level.set_tile(Vector2i(3, 1), LevelData.Tile.TELEPORTER)
+	editor._select_brush(editor.WIRE_BRUSH, {})
+	editor._on_cell_pressed(Vector2i(1, 1), MOUSE_BUTTON_LEFT, false)
+	_hover(Vector2i(3, 1))
+	editor._on_released(MOUSE_BUTTON_LEFT)
+	assert_eq(level.get_config(Vector2i(3, 1), LevelData.Layer.FLOOR)["channel"], 0)
+
+
+func test_hovering_a_wired_tile_shows_its_channels_wires() -> void:
+	await _open()
+	level.set_tile(Vector2i(1, 1), LevelData.Tile.BUTTON)
+	level.set_tile(Vector2i(4, 1), LevelData.Tile.GATE)
+	level.set_tile(Vector2i(6, 1), LevelData.Tile.ICE)
+	editor._select_brush(LevelData.Tile.ICE, {})
+	_hover(Vector2i(4, 1))
+	assert_eq(editor._canvas.wire_channel, 1)
+	_hover(Vector2i(6, 1))
+	assert_eq(editor._canvas.wire_channel, -1)
+
+
+func test_wired_tiles_settings_open_with_their_wiring() -> void:
+	await _open()
+	level.set_tile(Vector2i(2, 2), LevelData.Tile.GAS_VENT)
+	editor.configure(Vector2i(2, 2))
+	var popup: TileConfigPopup = editor._config_popup
+	assert_not_null(popup.find_child("VentInterval", true, false))
+	var channel: SpinBox = popup.find_child("WireChannel", true, false)
+	channel.value = 2
+	assert_eq(level.get_config(Vector2i(2, 2), LevelData.Layer.FLOOR)["channel"], 2)
+	var zone: SpinBox = popup.find_child("VentZone", true, false)
+	zone.value = 4
+	assert_eq(editor._canvas.shown_zone_id, 4, "its zone shown, to paint")
+	popup.hide()
+	level.set_tile(Vector2i(4, 2), LevelData.Tile.BUTTON)
+	editor.configure(Vector2i(4, 2))
+	var mode: OptionButton = popup.find_child("ButtonMode", true, false)
+	mode.select(3)
+	mode.item_selected.emit(3)
+	assert_eq(level.get_config(Vector2i(4, 2), LevelData.Layer.FLOOR)["mode"], "timer")
+	popup.hide()

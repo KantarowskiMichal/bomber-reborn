@@ -711,6 +711,7 @@ func _start_round() -> void:
 	_arena.start_bridges()
 	if not is_client():
 		_arena.start_spawners()
+		_arena.start_vents()
 	if _sudden_death:
 		_sudden_death.start_clock()
 	Audio.play_battle_music()

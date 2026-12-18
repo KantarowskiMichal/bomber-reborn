@@ -21,12 +21,14 @@ extends RefCounted
 ##     "floor": [[...]...], "effect": [[...]...],
 ##     "config": [{ "x": 3, "y": 1, "layer": "floor", "id": 2, "color": "2ec4f1" }, ...] }
 ##
-## Launcher landing zones are in "launch_zones": [{ "x", "y", "ids": [1, 2] }].
+## Zones (launcher landing zones, gas vent areas) are in "launch_zones":
+## [{ "x", "y", "ids": [1, 2] }].
 ##
 ## Some tiles have settings (see is_configurable, default_config): a
 ## teleporter pad its id and color, a launcher its id, a placed power-up
 ## its type, a bridge its own timing (or the match's), a bomb spawner its
-## sequence. They're in
+## sequence, a gas vent how it puffs, a button its channel, and the tiles
+## a button can be wired to their channel (see is_wireable). They're in
 ## "config", one entry per configured tile, by cell and layer.
 ##
 ## A level can also bring its own match rules (`settings`, see
@@ -107,6 +109,19 @@ enum Tile {
 	## BombSpawnerProgram; "custom" - its own bombs instead of the match's -
 	## "range", "fuse").
 	BOMB_SPAWNER = 37,
+	## A grate in the floor that puffs explosive gas (GAS_MIST) out into
+	## the tiles round it, a few at a time, nearest first (config "amount"
+	## tiles every "interval" seconds; "zone": the zone it fills - see
+	## launch_zones - or 0: the tiles within "radius").
+	GAS_VENT = 38,
+	## A floor button: pressed while a player stands on it or a bomb lies
+	## on it or slides over it. Switches its channel on (config "channel";
+	## "mode": BUTTON_MODES; "time" for "timer") - the tiles wired to the
+	## channel act on it (see is_wireable).
+	BUTTON = 39,
+	## A wall that opens while its channel is on (config "channel"; "invert":
+	## closes while it's on instead). Unwired (channel 0): shut for good.
+	GATE = 40,
 }
 
 ## Properties tiles share - what the game asks about a tile, rather than
@@ -129,6 +144,7 @@ const TILE_FLAGS := {
 	Tile.BRITTLE_BRIDGE: TileFlag.SUPERBOMB_PROOF,  # (over the void: nothing to wipe away)
 	Tile.TIMED_BRIDGE: TileFlag.SUPERBOMB_PROOF,
 	Tile.BOMB_SPAWNER: TileFlag.NO_DROP_TARGET,  # (a block: only superbomb fire breaks it)
+	Tile.GATE: TileFlag.SUPERBOMB_PROOF,  # (a door: never blown away)
 }
 
 ## Teleporter colors to pick from first - and the old one-tile-per-color
@@ -188,10 +204,10 @@ var extra_large := false
 ## special floor tile - a spawn's fine) can be painted; a floor tile put on
 ## a cell takes its paint away. Just a look: it plays like any floor.
 var paints: Dictionary = {}
-## Launcher landing zones: cell -> the ids of the launchers (config "id")
-## whose bombs may come down there, sorted. A launcher with zones lobs only
-## into its own; one without lobs anywhere. Zones of different launchers
-## can overlap, and lie over any tiles (where no bomb can land is skipped).
+## Zones: cell -> the ids of the zones it's in, sorted. A launcher's
+## landing zone goes by its id (config "id"): with one it lobs only into
+## it, without anywhere. A gas vent with a "zone" fills that one. Zones can
+## overlap, and lie over any tiles (where nothing can go is skipped).
 var launch_zones: Dictionary = {}
 
 
@@ -431,7 +447,7 @@ func get_spawn_points() -> Dictionary:
 ## Which layer a tile goes in.
 static func layer_of(tile: int) -> Layer:
 	match tile:
-		Tile.HARD_BLOCK, Tile.SOFT_BLOCK, Tile.WARP, Tile.POWERUP, Tile.BOMB_SPAWNER:
+		Tile.HARD_BLOCK, Tile.SOFT_BLOCK, Tile.WARP, Tile.POWERUP, Tile.BOMB_SPAWNER, Tile.GATE:
 			return Layer.SOLID
 		Tile.SPEED_MIST, Tile.POISON_MIST, Tile.DAZE_MIST, Tile.GAS_MIST, Tile.STORM_MIST:
 			return Layer.EFFECT
@@ -485,7 +501,53 @@ static func is_directional(tile: int) -> bool:
 ## True for tiles with settings (see default_config).
 static func is_configurable(tile: int) -> bool:
 	return tile == Tile.TELEPORTER or tile == Tile.POWERUP or is_launcher(tile) or is_bridge(tile) \
-		or tile == Tile.BOMB_SPAWNER
+		or tile == Tile.BOMB_SPAWNER or tile == Tile.GAS_VENT or tile == Tile.BUTTON or tile == Tile.GATE \
+		or is_conveyor(tile)
+
+
+## Tiles a button can be wired to (config "channel", 0: not wired): they act
+## on their channel - a gate opens, a timed bridge or a bomb spawner does as
+## its "wire_mode" says, the rest (vents, belts, teleporter pads, launchers,
+## launch pads) work only while it's on. "invert": the other way round.
+static func is_wireable(tile: int) -> bool:
+	return tile in [Tile.TIMED_BRIDGE, Tile.BOMB_SPAWNER, Tile.GAS_VENT, Tile.TELEPORTER, Tile.LAUNCHER,
+		Tile.PLAYER_LAUNCHER, Tile.GATE] or is_conveyor(tile)
+
+
+## What a wired timed bridge / bomb spawner does with its channel (config
+## "wire_mode"), the default first:
+## - bridge: "up" - up while it's on (down while off), "down" - the other
+##   way, "cycle" - its timer runs only while it's on,
+## - spawner: "run" - goes through its sequence only while it's on, "round"
+##   - once round its sequence each time it comes on.
+const WIRE_MODES := {
+	Tile.TIMED_BRIDGE: ["up", "down", "cycle"],
+	Tile.BOMB_SPAWNER: ["run", "round"],
+}
+## How a button switches its channel (config "mode"), the default first:
+## "hold" - on while pressed, "toggle" - each press switches it, "once" -
+## on for good at the first press, "timer" - on while pressed and "time"
+## seconds after.
+const BUTTON_MODES: Array[String] = ["hold", "toggle", "once", "timer"]
+## Highest channel (and gas vent zone) number.
+const MAX_CHANNEL := 99
+## Gas vent limits: tiles round it, seconds between puffs, tiles per puff.
+const MIN_VENT_RADIUS := 0.5
+const MAX_VENT_RADIUS := 10.0
+const MIN_VENT_INTERVAL := 0.1
+const MAX_VENT_INTERVAL := 60.0
+const MAX_VENT_AMOUNT := 50
+## Longest a button's timer can be (seconds).
+const MAX_BUTTON_TIME := 120.0
+
+
+## The wiring settings of a wireable tile: its channel, whether it acts the
+## other way round, and (bridge, spawner) what it does.
+static func _wire_config(tile: int) -> Dictionary:
+	var wire := { "channel": 0, "invert": false }
+	if WIRE_MODES.has(tile):
+		wire["wire_mode"] = WIRE_MODES[tile][0]
+	return wire
 
 
 ## The brittle and the timed bridge: floor over the void that can fall away
@@ -502,6 +564,13 @@ static func is_launcher(tile: int) -> bool:
 
 ## A configurable tile's settings before anyone changes them.
 static func default_config(tile: int) -> Dictionary:
+	var config := _own_config(tile)
+	if is_wireable(tile):
+		config.merge(_wire_config(tile))
+	return config
+
+
+static func _own_config(tile: int) -> Dictionary:
 	match tile:
 		Tile.TELEPORTER:
 			return { "id": 1, "color": TELEPORTER_COLORS[0].to_html(false) }
@@ -520,6 +589,12 @@ static func default_config(tile: int) -> Dictionary:
 			return { "sequence": BombSpawnerProgram.DEFAULT_SEQUENCE, "custom": false,
 				"range": int(GameSettings.DEFAULTS.bomb_spawner_range),
 				"fuse": float(GameSettings.DEFAULTS.bomb_spawner_fuse) }
+		Tile.GAS_VENT:
+			return { "zone": 0, "radius": 2.0, "interval": 1.0, "amount": 1 }
+		Tile.BUTTON:
+			return { "channel": 1, "mode": BUTTON_MODES[0], "time": 3.0, "style": BUTTON_STYLES[0] }
+		Tile.GATE:
+			return { "channel": 1, "style": GATE_STYLES[0] }
 	return {}
 
 
@@ -528,6 +603,20 @@ const BRIDGE_STYLES := {
 	Tile.BRITTLE_BRIDGE: ["hover", "slab", "glass"],
 	Tile.TIMED_BRIDGE: ["shutter", "light"],
 }
+## How a gate and a button can look (config "style", see GateTile and
+## ButtonTile), the default first.
+const GATE_STYLES: Array[String] = ["portcullis", "doors", "shutter", "field"]
+const BUTTON_STYLES: Array[String] = ["arcade", "mushroom", "rune"]
+
+
+## The looks a tile can have (config "style"; [] if it has none), the
+## default first.
+static func styles_of(tile: int) -> Array:
+	if tile == Tile.GATE:
+		return GATE_STYLES
+	if tile == Tile.BUTTON:
+		return BUTTON_STYLES
+	return BRIDGE_STYLES.get(tile, [])
 ## Longest time a bridge setting can be (seconds).
 const MAX_BRIDGE_TIME := 120.0
 ## Shortest time a timed bridge stays up or down (seconds).
@@ -549,6 +638,22 @@ static func normalized_config(tile: int, config: Dictionary) -> Dictionary:
 		match key:
 			"id":
 				result[key] = clampi(int(value), 0, MAX_TELEPORTER_ID)
+			"channel", "zone":
+				result[key] = clampi(int(value), 0, MAX_CHANNEL)
+			"invert":
+				result[key] = value == true
+			"wire_mode":
+				result[key] = str(value) if str(value) in WIRE_MODES[tile] else WIRE_MODES[tile][0]
+			"mode":
+				result[key] = str(value) if str(value) in BUTTON_MODES else BUTTON_MODES[0]
+			"time":
+				result[key] = clampf(float(value), 0.1, MAX_BUTTON_TIME)
+			"radius":
+				result[key] = clampf(float(value), MIN_VENT_RADIUS, MAX_VENT_RADIUS)
+			"interval":
+				result[key] = clampf(float(value), MIN_VENT_INTERVAL, MAX_VENT_INTERVAL)
+			"amount":
+				result[key] = clampi(int(value), 1, MAX_VENT_AMOUNT)
 			"type":
 				result[key] = maxi(int(value), 0)
 			"color":
@@ -560,7 +665,9 @@ static func normalized_config(tile: int, config: Dictionary) -> Dictionary:
 			"up_time", "down_time":
 				result[key] = clampf(float(value), MIN_BRIDGE_PHASE, MAX_BRIDGE_TIME)
 			"style":
-				result[key] = str(value) if str(value) in BRIDGE_STYLES[tile] else BRIDGE_STYLES[tile][0]
+				var styles := styles_of(tile)
+				if not styles.is_empty():
+					result[key] = str(value) if str(value) in styles else styles[0]
 			"sequence":
 				result[key] = str(value).left(BombSpawnerProgram.MAX_LENGTH)
 			"range":
@@ -615,8 +722,19 @@ func to_dict() -> Dictionary:
 	var keys := configs.keys()
 	keys.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return [a.y, a.x, a.z] < [b.y, b.x, b.z])
 	for key: Vector3i in keys:
+		var config: Dictionary = configs[key]
+		var tile := get_tile(Vector2i(key.x, key.y), key.z)
+		if is_wireable(tile):
+			# Not wired: no need to say so (an unwired belt says nothing).
+			var defaults := default_config(tile)
+			for wire_key: String in _wire_config(tile):
+				if config.get(wire_key) == defaults.get(wire_key):
+					config = config.duplicate()
+					config.erase(wire_key)
+		if config.is_empty():
+			continue
 		var entry := { "x": key.x, "y": key.y, "layer": LAYER_KEYS[key.z] }
-		entry.merge(configs[key])
+		entry.merge(config)
 		entries.append(entry)
 	out["config"] = entries
 	if not settings.is_empty():

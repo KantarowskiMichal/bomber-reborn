@@ -684,6 +684,43 @@ def bridge_phase_out():
     return normalize(mix((hum, 0, 0.8), (fizz, 0, 0.25)), 0.45)
 
 
+def vent_puff():
+    # Gas hissing out of a grate: a soft breathy whoosh with a low burble.
+    hiss = env(bandpass(noise(0.4, 230), 600, 2600), attack=0.03, decay=0.22)
+    burble = env(lowpass(noise(0.3, 231), 260), attack=0.02, decay=0.15)
+    return normalize(mix((hiss, 0, 0.6), (burble, 0, 0.5)), 0.35)
+
+
+def vent_place():
+    # A grate dropped into the floor: a metallic clank and a first hiss.
+    clank = env(osc(sweep(700, 420, 0.06), 0.12, "square", 0.3), attack=0.0005, decay=0.04)
+    ring = env(osc(980, 0.3, "sine"), attack=0.0005, decay=0.12)
+    hiss = env(bandpass(noise(0.35, 232), 700, 2800), attack=0.05, decay=0.2)
+    return normalize(mix((clank, 0, 0.6), (ring, 0, 0.2), (hiss, 0.08, 0.4)), 0.5)
+
+
+def button_press():
+    # A floor button pushed in: a firm click and a tiny thunk.
+    click = env(osc(sweep(2200, 1200, 0.02), 0.03, "square", 0.3), attack=0.0005, decay=0.01)
+    thunk = env(osc(sweep(220, 120, 0.06), 0.08, "sine"), attack=0.001, decay=0.04)
+    return normalize(mix((click, 0, 0.5), (thunk, 0.01, 0.8)), 0.45)
+
+
+def gate_open():
+    # Bars sliding down into the floor: a falling grind and a settling clunk.
+    grind = env(bandpass(noise(0.3, 233), sweep(1400, 500, 0.3), 1200), attack=0.02, decay=0.12)
+    clunk = env(osc(sweep(260, 140, 0.08), 0.12, "square", 0.25), attack=0.001, decay=0.05)
+    return normalize(mix((grind, 0, 0.6), (lowpass(clunk, 1500), 0.24, 0.6)), 0.5)
+
+
+def gate_shut():
+    # ...and rising back up: a rising grind and a hard clang.
+    grind = env(bandpass(noise(0.3, 234), sweep(500, 1400, 0.3), 1200), attack=0.02, decay=0.12)
+    clang = env(osc(sweep(900, 650, 0.05), 0.2, "square", 0.3), attack=0.0005, decay=0.07)
+    ring = env(osc(1240, 0.3, "sine"), attack=0.0005, decay=0.12)
+    return normalize(mix((grind, 0, 0.6), (clang, 0.24, 0.5), (ring, 0.24, 0.15)), 0.5)
+
+
 def bridge_phase_in():
     # ...and coming back: a rising hum that settles with a soft click.
     hum = env(osc(sweep(160, 560, 0.3), 0.3, "sine"), attack=0.12, decay=0.12)
@@ -821,6 +858,10 @@ def airdrop_land():
 
 def pickup_item_supply_drop():
     return _item_pickup(['G5', 'D6', 'G6'], 211)
+
+
+def pickup_item_gas_vent():
+    return _item_pickup(['E5', 'B5', 'E6'], 235)
 
 
 def supply_flare():
@@ -1483,6 +1524,11 @@ SFX = {
     "spawner_arm": spawner_arm,
     "bridge_phase_out": bridge_phase_out,
     "bridge_phase_in": bridge_phase_in,
+    "vent_puff": vent_puff,
+    "vent_place": vent_place,
+    "button_press": button_press,
+    "gate_open": gate_open,
+    "gate_shut": gate_shut,
     "storm_strike": storm_strike,
     "powerup_burn": powerup_burn,
     "pickup_extra_bomb": pickup_extra_bomb,
@@ -1503,6 +1549,7 @@ SFX = {
     "airdrop_land": airdrop_land,
     "pickup_item_supply_drop": pickup_item_supply_drop,
     "supply_flare": supply_flare,
+    "pickup_item_gas_vent": pickup_item_gas_vent,
     "pickup_clone": pickup_clone,
     "clone_pop": clone_pop,
     "pickup_curse_speed": pickup_curse_speed,

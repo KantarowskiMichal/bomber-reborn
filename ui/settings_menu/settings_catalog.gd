@@ -110,6 +110,7 @@ const MENUS := {
 				{ "key": "poison_recovery_time", "label": "Full recovery takes (s outside)", "min": 0.25, "max": 15.0, "step": 0.25 },
 			]},
 			{ "title": "Daze mist", "titled": true, "items": [
+				{ "key": "daze_mist_delay", "label": "Turns the controls around after this long in it (s)", "min": 0.0, "max": 5.0, "step": 0.25 },
 				{ "key": "daze_mist_linger", "label": "Controls stay turned around after leaving it (s)", "min": 0.0, "max": 5.0, "step": 0.25 },
 			]},
 			{ "title": "Gas mist", "titled": true, "items": [
@@ -228,6 +229,7 @@ const MENUS := {
 				{ "key": "item_smoke_weight", "label": "Smoke bomb: hides everyone in a cloud", "min": 0, "max": 100, "step": 1, "linked": "items" },
 				{ "key": "item_void_bomb_weight", "label": "Void bomb: the tiles round it fall into the void", "min": 0, "max": 100, "step": 1, "linked": "items" },
 				{ "key": "item_supply_drop_weight", "label": "Supply drop: pickups come down by parachute next to you", "min": 0, "max": 100, "step": 1, "linked": "items" },
+				{ "key": "item_gas_vent_weight", "label": "Gas vent: puts down a vent that puffs explosive gas", "min": 0, "max": 100, "step": 1, "linked": "items" },
 			]},
 			{ "title": "Parachute drops", "items": [
 				{ "key": "airdrop_interval", "label": "A pickup comes down by parachute every (s, 0 = never)", "min": 0.0, "max": 120.0, "step": 5.0 },
@@ -450,6 +452,11 @@ const MENUS := {
 					"options": ["Just its own tile", "3 x 3", "5 x 5", "7 x 7"] },
 				{ "heading": "Supply drop" },
 				{ "key": "item_supply_drop_count", "label": "Pickups that come down", "min": 1, "max": 10, "step": 1 },
+				{ "heading": "Gas vent" },
+				{ "key": "item_gas_vent_time", "label": "Stays for (s, 0 = the whole round)", "min": 0.0, "max": 120.0, "step": 5.0 },
+				{ "key": "item_gas_vent_interval", "label": "Puffs gas every (s)", "min": 0.1, "max": 10.0, "step": 0.1 },
+				{ "key": "item_gas_vent_amount", "label": "Tiles of gas per puff", "min": 1, "max": 10, "step": 1 },
+				{ "key": "item_gas_vent_radius", "label": "Fills the tiles within (tiles)", "min": 0.5, "max": 6.0, "step": 0.5 },
 			]},
 		]},
 		{ "tab": "Sudden Death", "sections": [

@@ -70,8 +70,34 @@ var start_joined := false
 var end_join := EndJoin.ROLLER
 
 
+## Running (false: switched off - wired to a button, see
+## Arena.is_switched_off): the belt stands still, dimmed.
+var powered := true:
+	set(value):
+		if value == powered:
+			return
+		var now := Time.get_ticks_msec() / 1000.0
+		if value:
+			_stopped_for += now - _stopped_at
+		else:
+			_stopped_at = now
+		powered = value
+		modulate = Color.WHITE if powered else Color(0.6, 0.6, 0.66)
+		queue_redraw()
+
+## When it was switched off, and for how long in all it's stood still
+## (so it picks up where it stopped).
+var _stopped_at := 0.0
+var _stopped_for := 0.0
+
+
 func _process(_delta: float) -> void:
 	queue_redraw()  # the surface is always moving
+
+
+## How far it's run (seconds of running, for its moving surface and arrows).
+func belt_time(now: float) -> float:
+	return (_stopped_at if not powered else now) - _stopped_for
 
 
 func set_direction(dir: Vector2i) -> void:
@@ -193,7 +219,7 @@ func _draw() -> void:
 	draw_colored_polygon(left + right, BELT_COLOR)
 
 	# Moving seams across the belt.
-	var time := Time.get_ticks_msec() / 1000.0
+	var time := belt_time(Time.get_ticks_msec() / 1000.0)
 	var seam_count := maxi(1, roundi(length / SEAM_SPACING))
 	var seam_phase := fposmod(time * BELT_SPEED / SEAM_SPACING, 1.0)
 	for k in seam_count:
@@ -217,7 +243,7 @@ func _draw() -> void:
 func draw_arrows(canvas: CanvasItem, time: float) -> void:
 	var length := path_length(direction, entry)
 	var arrow_count := maxi(1, roundi(length / ARROW_SPACING))
-	var arrow_phase := fposmod(time * BELT_SPEED / ARROW_SPACING, 1.0)
+	var arrow_phase := fposmod(belt_time(time) * BELT_SPEED / ARROW_SPACING, 1.0)
 	var area := _arrow_area(length)
 	var start_roller := ROLLER_WIDTH * 0.5
 	var end_roller := length - ROLLER_WIDTH * 0.5
@@ -236,7 +262,7 @@ func draw_arrows(canvas: CanvasItem, time: float) -> void:
 		# A straight chevron, turned to face along the belt (also on curves),
 		# flattened and darkened as it wraps round a roller.
 		var half_length := ARROW_HALF_LENGTH * lerpf(0.15, 1.0, on_top)
-		var color := ARROW_COLOR.lerp(BELT_COLOR, (1.0 - on_top) * 0.75)
+		var color := ARROW_COLOR.lerp(BELT_COLOR, (1.0 - on_top) * 0.75) * modulate  # (switched off: dimmed too)
 		var middle := _point(s, 0.0)
 		var forward := Conveyor.flow_at(middle, direction, entry)
 		var side := forward.orthogonal()

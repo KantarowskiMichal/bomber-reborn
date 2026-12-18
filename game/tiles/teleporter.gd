@@ -12,6 +12,14 @@ const ARMS := 3
 var pad_id := 1
 var color := LevelData.TELEPORTER_COLORS[0]
 
+## Working (false: switched off - wired to a button, see Arena.is_switched_off):
+## dimmed and still.
+var powered := true:
+	set(value):
+		powered = value
+		modulate = Color.WHITE if powered else Color(0.5, 0.5, 0.56)
+		queue_redraw()
+
 var _time := 0.0
 
 
@@ -26,7 +34,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	if powered:
+		_time += delta
 	queue_redraw()
 
 

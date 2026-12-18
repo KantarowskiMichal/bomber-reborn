@@ -15,8 +15,9 @@ class_name TestLevel
 ##   bottom:  a pillar maze in poison mist; a ring of kick arrows round a
 ##            launcher (bombs go round and round); a belt into a hole and a
 ##            belt into a launcher; a race track round a wall in speed mist
-##   bottom right: a player launch pad (it flings you anywhere) and a bomb
-##            spawner
+##   bottom right: a player launch pad (it flings you anywhere), and a bomb
+##            spawner and a gas vent over it, wired to a button (each press:
+##            one round of the spawner; the vent puffs while it's held)
 ##   the lane under the bottom band: three pads that send you to one of the
 ##            others at random (NETWORK)
 ## Players start in the default spots (corners and edges), which are open.
@@ -25,7 +26,8 @@ class_name TestLevel
 ## Drawing key: # wall, s crate, . floor, o hole, i ice, g goo, w warp,
 ## ^ v < > belts, ↑ ↓ ← → kick arrows, A B C D teleporter pads, L launchers,
 ## J player launch pads, b brittle bridge, t timed bridge, X bomb spawner
-## (going through SMALL_SPAWNER_SEQUENCE).
+## (going through SMALL_SPAWNER_SEQUENCE), V gas vent, P button, G gate -
+## wired as WIRING says.
 const ROWS: Array[String] = [
 	"#####################################",
 	"#...................................#",
@@ -48,8 +50,8 @@ const ROWS: Array[String] = [
 	"#...#...#.....L.............#####...#",
 	"#.....#....↑.....←.L<<<<<<..........#",
 	"#...................................#",
-	"#.............................J.....#",
-	"#................................X..#",
+	"#.............................J..V..#",
+	"#..............................P.X..#",
 	"#...................................#",
 	"#####################################",
 ]
@@ -72,6 +74,14 @@ const SYMBOLS := {
 	"L": LevelData.Tile.LAUNCHER, "J": LevelData.Tile.PLAYER_LAUNCHER,
 	"b": LevelData.Tile.BRITTLE_BRIDGE, "t": LevelData.Tile.TIMED_BRIDGE,
 	"X": LevelData.Tile.BOMB_SPAWNER,
+	"V": LevelData.Tile.GAS_VENT, "P": LevelData.Tile.BUTTON, "G": LevelData.Tile.GATE,
+}
+
+## How the test arena's buttons are wired: cell -> its settings.
+const WIRING := {
+	Vector2i(31, 22): { "channel": 1 },
+	Vector2i(33, 22): { "channel": 1, "wire_mode": "round" },
+	Vector2i(33, 21): { "channel": 1, "radius": 1.0, "interval": 0.4 },
 }
 
 const WIDTH := 37
@@ -123,7 +133,7 @@ const ALL_ITEMS: Array[Powerup.Type] = [
 	Powerup.Type.ITEM_MEGA_BOMB, Powerup.Type.ITEM_LASER, Powerup.Type.ITEM_ORBITAL, Powerup.Type.ITEM_PANIC,
 	Powerup.Type.ITEM_TELEPORT, Powerup.Type.ITEM_REMOTE_BOMB, Powerup.Type.ITEM_MINE, Powerup.Type.ITEM_SWAP,
 	Powerup.Type.ITEM_SHOCKWAVE, Powerup.Type.ITEM_CURSE_GRENADE, Powerup.Type.ITEM_DECOY, Powerup.Type.ITEM_PORTAL,
-	Powerup.Type.ITEM_SMOKE, Powerup.Type.ITEM_VOID_BOMB, Powerup.Type.ITEM_SUPPLY_DROP,
+	Powerup.Type.ITEM_SMOKE, Powerup.Type.ITEM_VOID_BOMB, Powerup.Type.ITEM_SUPPLY_DROP, Powerup.Type.ITEM_GAS_VENT,
 ]
 
 
@@ -155,7 +165,16 @@ static func create() -> LevelData:
 		level.set_tile(pad, LevelData.Tile.TELEPORTER, NETWORK_CONFIG)
 	_set_spawner_sequences(level, SMALL_SPAWNER_SEQUENCE)
 	_set_bridge_ways(level)
+	_set_configs(level, WIRING)
 	return level
+
+
+## Sets each cell's configurable tile up (cell -> settings).
+static func _set_configs(level: LevelData, settings: Dictionary) -> void:
+	for cell: Vector2i in settings:
+		for layer in LevelData.Layer.size():
+			if LevelData.is_configurable(level.get_tile(cell, layer)):
+				level.set_config(cell, layer, settings[cell])
 
 
 ## Every bomb spawner in the level goes through `sequence`.
@@ -219,8 +238,9 @@ static func _spawn_row(arena: Arena, types: Array[Powerup.Type], rows: Array) ->
 #   top:     an ice rink (speed mist over its top) with a hole in it; a belt
 #            loop round some crates; a field of holes; sticky goo and a lane
 #            with kick arrows at both ends
-#   middle:  crossed teleporter pairs, and two more across a wall (left); the
-#            pickup hall; warp fields beside crates, and an L of them (right)
+#   middle:  wired buttons (top left: see LARGE_WIRING); crossed teleporter
+#            pairs, and two more across a wall (left); the pickup hall; warp
+#            fields beside crates, and an L of them (right)
 #   bottom:  a pillar maze in poison mist; a ring of kick arrows round a
 #            launcher; a belt into a hole and a belt into a launcher (and a
 #            player launch pad and a bomb spawner between them); a classic
@@ -275,6 +295,11 @@ const LARGE_AREAS: Array[Array] = [
 		"→........←",
 		"..........",
 		"↑........↓",
+	]],
+	[Vector2i(3, 11), [
+		"P.#G#.P.oto",
+		"...........",
+		"P...V.P..X.",
 	]],
 	[Vector2i(3, 15), [
 		"A.........B",
@@ -344,6 +369,21 @@ const LARGE_AREAS: Array[Array] = [
 	]],
 ]
 
+## The wiring corner's buttons and what they switch: a button opening a
+## gate while held, one putting a bridge up and down a press at a time,
+## one setting a vent going for a while, and one sending a spawner once
+## round its sequence a press.
+const LARGE_WIRING := {
+	Vector2i(3, 11): { "channel": 1 },
+	Vector2i(6, 11): { "channel": 1 },
+	Vector2i(9, 11): { "channel": 2, "mode": "toggle" },
+	Vector2i(12, 11): { "channel": 2, "wire_mode": "up" },
+	Vector2i(3, 13): { "channel": 3, "mode": "timer", "time": 5.0 },
+	Vector2i(7, 13): { "channel": 3, "radius": 1.5, "interval": 0.3 },
+	Vector2i(9, 13): { "channel": 4 },
+	Vector2i(12, 13): { "channel": 4, "wire_mode": "round" },
+}
+
 ## Mists over the areas: [area, tile].
 const LARGE_LAYERS: Array[Array] = [
 	[Rect2i(3, 3, 11, 3), LevelData.Tile.SPEED_MIST],
@@ -379,6 +419,7 @@ static func create_large() -> LevelData:
 		level.set_tile(pad, LevelData.Tile.TELEPORTER, NETWORK_CONFIG)
 	_set_spawner_sequences(level, SPAWNER_SEQUENCE)
 	_set_bridge_ways(level)
+	_set_configs(level, LARGE_WIRING)
 	level.set_tile(LARGE_START, LevelData.Tile.SPAWN_1)
 	for i in LARGE_DUMMIES.size():
 		level.set_tile(LARGE_DUMMIES[i], LevelData.Tile.SPAWN_2 + i)

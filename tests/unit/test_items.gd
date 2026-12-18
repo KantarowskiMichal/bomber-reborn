@@ -55,7 +55,7 @@ func _frames(count: int) -> void:
 
 func test_a_share_of_drops_are_items() -> void:
 	var weights := Powerup.item_weights()
-	assert_eq(weights.size(), 15)
+	assert_eq(weights.size(), 16)
 	var items := 0
 	for i in 1000:
 		if Powerup.is_item(Powerup.roll_type((i + 0.5) / 1000.0, 0.25, 0.1, Powerup.blessing_weights(), 0.1, weights)):
@@ -585,6 +585,35 @@ func test_a_supply_drop_calls_pickups_in_next_to_them() -> void:
 	assert_eq(player.items.held, Player.ItemType.NONE, "used up")
 	await wait_seconds(ParachuteDrop.FALL_TIME + 0.2)
 	assert_eq(arena.powerups.size(), 3, "down")
+
+
+func test_a_gas_vent_puffs_gas_round_them_for_a_while() -> void:
+	GameSettings.item_gas_vent_time = 0.6
+	GameSettings.item_gas_vent_interval = 0.1
+	GameSettings.item_gas_vent_amount = 2
+	GameSettings.item_gas_vent_radius = 1.0
+	_build()
+	player.spawn_at(Vector2i(4, 2))
+	arena.start_vents()
+	_give(Player.ItemType.GAS_VENT)
+	player.use_interact()
+	assert_true(arena.is_gas_vent(Vector2i(4, 2)), "put down where they stand")
+	assert_eq(player.items.held, Player.ItemType.NONE, "used up")
+	await wait_seconds(0.4)
+	assert_eq(arena.get_mist(Vector2i(4, 2)), LevelData.Tile.GAS_MIST)
+	assert_eq(arena.get_mist(Vector2i(4, 1)), LevelData.Tile.GAS_MIST, "and round them")
+	assert_eq(arena.get_mist(Vector2i(6, 2)), LevelData.Tile.EMPTY, "no further than its radius")
+	await wait_seconds(0.4)
+	assert_false(arena.is_gas_vent(Vector2i(4, 2)), "its time's up")
+	assert_eq(arena.get_mist(Vector2i(4, 2)), LevelData.Tile.GAS_MIST, "the gas stays")
+
+
+func test_a_gas_vent_only_goes_on_plain_floor() -> void:
+	_build(["#########", "#.i.....#", "#.......#", "#########"], Vector2i(2, 1))
+	_give(Player.ItemType.GAS_VENT)
+	player.use_interact()
+	assert_false(arena.is_gas_vent(Vector2i(2, 1)))
+	assert_eq(player.items.held, Player.ItemType.GAS_VENT, "not used up")
 
 
 func test_a_supply_drop_with_nowhere_to_land_isnt_used() -> void:

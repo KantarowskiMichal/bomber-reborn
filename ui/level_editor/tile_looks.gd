@@ -45,6 +45,10 @@ static func _key(tile: int, config: Dictionary) -> String:
 		return "powerup:%d" % int(config.get("type", 0))
 	if LevelData.is_bridge(tile):
 		return "bridge:%d:%s:%s" % [tile, config.get("style", ""), config.get("vertical", false)]
+	if tile == LevelData.Tile.BUTTON:
+		return "button:%s:%s:%s" % [config.get("channel", 1), config.get("mode", "hold"), config.get("style", "")]
+	if tile == LevelData.Tile.GATE:
+		return "gate:%s:%s" % [config.get("channel", 1), config.get("style", "")]
 	return str(tile)
 
 
@@ -88,6 +92,19 @@ static func _tile_nodes(tile: int, config: Dictionary) -> Array[Node]:
 			return [WarpTile.new()]
 		LevelData.Tile.BOMB_SPAWNER:
 			return [BombSpawnerTile.new()]
+		LevelData.Tile.GAS_VENT:
+			return [GasVentTile.new()]
+		LevelData.Tile.BUTTON:
+			var button := ButtonTile.new()
+			button.channel = int(config["channel"])
+			button.mode = String(config["mode"])
+			button.style = String(config["style"])
+			return [button]
+		LevelData.Tile.GATE:
+			var gate := GateTile.new()
+			gate.channel = int(config["channel"])
+			gate.style = String(config["style"])
+			return [gate]
 		LevelData.Tile.BRITTLE_BRIDGE, LevelData.Tile.TIMED_BRIDGE:
 			var bridge := BridgeTile.new()
 			bridge.setup(tile, Vector2i.ZERO, config["style"])

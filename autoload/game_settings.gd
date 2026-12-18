@@ -264,17 +264,18 @@ const DEFAULTS := {
 	"item_laser_weight": 7,
 	"item_orbital_weight": 7,
 	"item_panic_weight": 7,
-	"item_teleport_weight": 7,
-	"item_remote_bomb_weight": 7,
-	"item_mine_weight": 7,
-	"item_swap_weight": 7,
-	"item_shockwave_weight": 7,
-	"item_curse_grenade_weight": 7,
+	"item_teleport_weight": 6,
+	"item_remote_bomb_weight": 6,
+	"item_mine_weight": 6,
+	"item_swap_weight": 6,
+	"item_shockwave_weight": 6,
+	"item_curse_grenade_weight": 6,
 	"item_decoy_weight": 6,
 	"item_portal_weight": 6,
 	"item_smoke_weight": 6,
 	"item_void_bomb_weight": 6,
 	"item_supply_drop_weight": 6,
+	"item_gas_vent_weight": 6,
 	"item_aim_time": 5.0,
 	"item_orbital_aim_speed": 7.0,
 	"item_teleport_aim_speed": 7.0,
@@ -292,6 +293,10 @@ const DEFAULTS := {
 	"item_remote_bomb_range": 0,
 	"item_void_bomb_size": 1,
 	"item_supply_drop_count": 3,
+	"item_gas_vent_time": 15.0,
+	"item_gas_vent_interval": 0.5,
+	"item_gas_vent_amount": 1,
+	"item_gas_vent_radius": 2.5,
 	"item_decoy_speed": 3.0,
 	"item_laser_speed": 4.0,
 	"item_laser_grip": 1.0,
@@ -331,7 +336,8 @@ const DEFAULTS := {
 	# Gas mist: how long a burnt-out cloud takes to come back (0 = never).
 	# Storm mist: time between strikes (give or take a quarter), the warning
 	# before one lands, and a cloud's strikes - one per this many tiles.
-	"daze_mist_linger": 0.5,
+	"daze_mist_delay": 1.0,
+	"daze_mist_linger": 1.0,
 	"gas_mist_regrow": 0.0,
 	"storm_mist_interval": 4.0,
 	"storm_mist_warning": 1.0,
@@ -688,6 +694,7 @@ var item_portal_weight: int = DEFAULTS.item_portal_weight
 var item_smoke_weight: int = DEFAULTS.item_smoke_weight
 var item_void_bomb_weight: int = DEFAULTS.item_void_bomb_weight
 var item_supply_drop_weight: int = DEFAULTS.item_supply_drop_weight
+var item_gas_vent_weight: int = DEFAULTS.item_gas_vent_weight
 ## Aiming (orbital strike, teleport): seconds before it goes off wherever
 ## the crosshair is.
 var item_aim_time: float = DEFAULTS.item_aim_time
@@ -729,6 +736,13 @@ var item_void_bomb_size: int = DEFAULTS.item_void_bomb_size
 ## Supply drop: how many pickups come down (by parachute - see Airdrops),
 ## on the free tiles nearest the player.
 var item_supply_drop_count: int = DEFAULTS.item_supply_drop_count
+## Gas vent: how long it stays (s; 0 = the whole round), and how it puffs
+## explosive gas round it - this many tiles every item_gas_vent_interval
+## seconds, nearest first, onto the tiles within item_gas_vent_radius.
+var item_gas_vent_time: float = DEFAULTS.item_gas_vent_time
+var item_gas_vent_interval: float = DEFAULTS.item_gas_vent_interval
+var item_gas_vent_amount: int = DEFAULTS.item_gas_vent_amount
+var item_gas_vent_radius: float = DEFAULTS.item_gas_vent_radius
 ## Decoy: how fast it wanders (tiles/s; 0 = as fast as its player is).
 var item_decoy_speed: float = DEFAULTS.item_decoy_speed
 ## Orbital strike: the wait before the missiles (s), how many, over how
@@ -817,6 +831,9 @@ var speed_mist_linger: float = DEFAULTS.speed_mist_linger
 ## Poison mist: seconds in it (all told - see Player.poison) until it kills,
 ## and seconds out of it to get over a full dose.
 var poison_mist_time: float = DEFAULTS.poison_mist_time
+## Daze mist: seconds in it before the controls turn around, and seconds
+## they stay turned around after leaving it.
+var daze_mist_delay: float = DEFAULTS.daze_mist_delay
 var daze_mist_linger: float = DEFAULTS.daze_mist_linger
 var gas_mist_regrow: float = DEFAULTS.gas_mist_regrow
 var storm_mist_interval: float = DEFAULTS.storm_mist_interval

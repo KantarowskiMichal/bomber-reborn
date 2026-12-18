@@ -70,6 +70,9 @@ const TILE_INFO := {
 	LevelData.Tile.BRITTLE_BRIDGE: { "color": Color(0.60, 0.42, 0.24), "label": "Brittle Bridge" },
 	LevelData.Tile.TIMED_BRIDGE: { "color": Color(0.24, 0.35, 0.50), "label": "Timed Bridge" },
 	LevelData.Tile.BOMB_SPAWNER: { "color": Color(0.35, 0.37, 0.48), "label": "Bomb Spawner" },
+	LevelData.Tile.GAS_VENT: { "color": Color(0.55, 0.6, 0.2), "label": "Gas Vent" },
+	LevelData.Tile.BUTTON: { "color": Color(0.6, 0.62, 0.7), "label": "Button" },
+	LevelData.Tile.GATE: { "color": Color(0.45, 0.47, 0.58), "label": "Gate" },
 	LevelData.Tile.SPAWN_1: { "color": Color(0.20, 0.70, 0.30), "label": "Spawn P1", "glyph": "1" },
 	LevelData.Tile.SPAWN_2: { "color": Color(0.30, 0.50, 1.00), "label": "Spawn P2", "glyph": "2" },
 	LevelData.Tile.SPAWN_3: { "color": Color(0.90, 0.30, 0.30), "label": "Spawn P3", "glyph": "3" },
@@ -127,6 +130,19 @@ var shown_zone_id := -1:
 		if value != shown_zone_id:
 			shown_zone_id = value
 			queue_redraw()
+
+## Wires shown (buttons to what they switch): -1 none, 0 every channel,
+## else just that channel.
+var wire_channel := -1:
+	set(value):
+		if value != wire_channel:
+			wire_channel = value
+			queue_redraw()
+## Being wired: from this cell to the mouse (NO_CELL: not wiring).
+var wire_from := NO_CELL:
+	set(value):
+		wire_from = value
+		queue_redraw()
 
 var _held_button := MOUSE_BUTTON_NONE
 var _last_cell := NO_CELL
@@ -193,6 +209,7 @@ func _draw() -> void:
 		for y in range(0, level.height + 1, 5):
 			draw_line(Vector2(0, y * cell_size), Vector2(level.width * cell_size, y * cell_size), GRID_LINE_COLOR)
 	_draw_launch_zone()
+	_draw_wires()
 	_draw_preview()
 	if selection.has_area():
 		var rect := Rect2(Vector2(selection.position * cell_size), Vector2(selection.size * cell_size))
@@ -229,10 +246,89 @@ func _draw_launch_zone() -> void:
 	for x in level.width:
 		for y in level.height:
 			var cell := Vector2i(x, y)
-			if LevelData.is_launcher(level.get_tile(cell, LevelData.Layer.FLOOR)) \
-					and int(level.get_config(cell, LevelData.Layer.FLOOR).get("id", 1)) == shown_zone_id:
+			var floor_tile := level.get_tile(cell, LevelData.Layer.FLOOR)
+			var config := level.get_config(cell, LevelData.Layer.FLOOR)
+			if (LevelData.is_launcher(floor_tile) and int(config.get("id", 1)) == shown_zone_id) \
+					or (floor_tile == LevelData.Tile.GAS_VENT and int(config.get("zone", 0)) == shown_zone_id):
 				var rect := _cell_rect(cell)
 				draw_arc(rect.get_center(), rect.size.x * 0.62, 0.0, TAU, 32, ZONE_COLOR, 3.0, true)
+
+
+## What in `cell` is on a wiring channel: { "channel", "layer", "button"
+## (true: a button, false: wired to one) } - or {} for nothing (a tile
+## not wired: channel 0).
+static func wire_at(on: LevelData, cell: Vector2i) -> Dictionary:
+	for layer: int in [LevelData.Layer.SOLID, LevelData.Layer.FLOOR]:
+		var tile := on.get_tile(cell, layer)
+		if tile == LevelData.Tile.BUTTON or LevelData.is_wireable(tile):
+			var channel := int(on.get_config(cell, layer).get("channel", 0))
+			if channel > 0:
+				return { "channel": channel, "layer": layer, "button": tile == LevelData.Tile.BUTTON }
+	return {}
+
+
+## Wires (wire_channel's, or all): a line from each wired tile to the
+## nearest button on its channel - and the line being dragged out.
+func _draw_wires() -> void:
+	if wire_channel < 0 and wire_from == NO_CELL:
+		return
+	var buttons := {}  # channel -> [cell]
+	var wired: Array[Array] = []  # [cell, channel]
+	for x in level.width:
+		for y in level.height:
+			var cell := Vector2i(x, y)
+			var wire := wire_at(level, cell)
+			if wire.is_empty() or (wire_channel > 0 and wire["channel"] != wire_channel):
+				continue
+			if wire_channel < 0:
+				continue
+			if wire["button"]:
+				if not buttons.has(wire["channel"]):
+					buttons[wire["channel"]] = []
+				buttons[wire["channel"]].append(cell)
+			else:
+				wired.append([cell, wire["channel"]])
+	var width := maxf(cell_size * 0.08, 1.5)
+	for entry: Array in wired:
+		var cell: Vector2i = entry[0]
+		var color := WireColors.of(entry[1])
+		var nearest := NO_CELL
+		for button: Vector2i in buttons.get(entry[1], []):
+			if nearest == NO_CELL or (button - cell).length_squared() < (nearest - cell).length_squared():
+				nearest = button
+		if nearest != NO_CELL:
+			_draw_wire(_cell_rect(nearest).get_center(), _cell_rect(cell).get_center(), color, width)
+		_draw_wire_end(_cell_rect(cell), color, entry[1])
+	for channel: int in buttons:
+		for button: Vector2i in buttons[channel]:
+			_draw_wire_end(_cell_rect(button), WireColors.of(channel), channel)
+	if wire_from != NO_CELL and level.is_in_bounds(hover_cell):
+		var from := wire_at(level, wire_from)
+		var color := WireColors.of(from["channel"]) if not from.is_empty() else Color.WHITE
+		_draw_wire(_cell_rect(wire_from).get_center(), _cell_rect(hover_cell).get_center(), color, width)
+		draw_rect(_cell_rect(hover_cell).grow(-1), color, false, 2.0)
+
+
+## A wire: a dark-edged line, a little bowed so lines along a row part.
+func _draw_wire(a: Vector2, b: Vector2, color: Color, width: float) -> void:
+	var bow := (b - a).orthogonal() * 0.12
+	var points := PackedVector2Array()
+	for i in 17:
+		var t := i / 16.0
+		points.append(a.lerp(b, t) + bow * 4.0 * t * (1.0 - t))
+	draw_polyline(points, Color(0, 0, 0, 0.55), width + 2.0, true)
+	draw_polyline(points, color, width, true)
+
+
+## Where a wire ends: a ring round the tile and its channel number.
+func _draw_wire_end(rect: Rect2, color: Color, channel: int) -> void:
+	draw_rect(rect.grow(-1), color, false, 2.0)
+	if cell_size < MIN_GLYPH_CELL:
+		return
+	var badge := Rect2(rect.position, rect.size * 0.42)
+	draw_circle(badge.get_center(), badge.size.x * 0.5, Color(0.05, 0.06, 0.1, 0.9))
+	draw_arc(badge.get_center(), badge.size.x * 0.5, 0.0, TAU, 16, color, 1.5, true)
+	_draw_glyph(badge, str(channel), Color.WHITE, 0.62)
 
 
 func _draw_preview() -> void:

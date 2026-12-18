@@ -267,6 +267,11 @@ func interact() -> void:
 				return
 			Audio.play(&"supply_flare")
 			_done()
+		Player.ItemType.GAS_VENT:
+			if arena.place_item_vent(cell, player.player_color):
+				_done()
+			else:
+				_fail()
 
 
 ## Aiming: the bomb button puts it away (still theirs).

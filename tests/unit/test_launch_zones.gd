@@ -40,8 +40,8 @@ func _level() -> LevelData:
 
 func test_a_launcher_has_an_id() -> void:
 	var level := _level()
-	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), { "id": 1 }, "1 by default")
-	assert_eq(level.get_config(Vector2i(7, 1), LevelData.Layer.FLOOR), { "id": 2 })
+	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), { "id": 1, "channel": 0, "invert": false }, "1 by default")
+	assert_eq(level.get_config(Vector2i(7, 1), LevelData.Layer.FLOOR), { "id": 2, "channel": 0, "invert": false })
 
 
 func test_zones_overlap_and_are_saved() -> void:
@@ -52,7 +52,7 @@ func test_zones_overlap_and_are_saved() -> void:
 	assert_eq(level.get_launch_zones(Vector2i(3, 2)), [1, 2], "both, once each")
 	var loaded := LevelData.from_json(level.to_json())
 	assert_eq(loaded.get_launch_zones(Vector2i(3, 2)), [1, 2])
-	assert_eq(loaded.get_config(Vector2i(7, 1), LevelData.Layer.FLOOR), { "id": 2 })
+	assert_eq(loaded.get_config(Vector2i(7, 1), LevelData.Layer.FLOOR), { "id": 2, "channel": 0, "invert": false })
 	assert_eq(loaded.launch_zone_cells(2), [Vector2i(3, 2)] as Array[Vector2i])
 	level.set_launch_zone(Vector2i(3, 2), 1, false)
 	assert_eq(level.get_launch_zones(Vector2i(3, 2)), [2])
@@ -159,7 +159,7 @@ func test_the_launcher_and_zone_brushes_share_an_id() -> void:
 	editor._select_brush(LevelData.Tile.LAUNCHER, {})
 	editor._brush_id_spin.value = 4
 	_click(Vector2i(1, 1))
-	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), { "id": 4 })
+	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), { "id": 4, "channel": 0, "invert": false })
 	assert_eq(editor._canvas.shown_zone_id, 4)
 	var zone: Array = editor._palette_buttons.filter(func(slot: Array) -> bool: return slot[1] == editor.LAUNCH_ZONE)[0]
 	(zone[0] as Button).pressed.emit()
@@ -175,7 +175,7 @@ func test_right_clicking_a_launcher_shows_its_zone() -> void:
 	assert_eq(editor._canvas.shown_zone_id, 7)
 	var spin: SpinBox = editor._config_popup.find_child("LauncherId", true, false)
 	spin.value = 8
-	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), { "id": 8 })
+	assert_eq(level.get_config(Vector2i(1, 1), LevelData.Layer.FLOOR), { "id": 8, "channel": 0, "invert": false })
 	assert_eq(editor._canvas.shown_zone_id, 8)
 	editor._config_popup.hide()
 	assert_eq(editor._canvas.shown_zone_id, -1, "gone with the settings")

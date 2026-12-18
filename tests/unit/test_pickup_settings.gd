@@ -358,5 +358,5 @@ func test_starting_pickup_choices() -> void:
 	var choices := SettingsCatalog.choices_for({ "key": "start_item", "options_from": "start_items" })
 	assert_eq(choices[0], [GameSettings.START_NONE, "Nothing"])
 	assert_eq(choices[1], [GameSettings.START_RANDOM, "A random one"])
-	assert_eq(choices.size(), 2 + 15)
+	assert_eq(choices.size(), 2 + 16)
 	assert_has(choices, [Powerup.Type.ITEM_SMOKE, "Smoke Bomb"])

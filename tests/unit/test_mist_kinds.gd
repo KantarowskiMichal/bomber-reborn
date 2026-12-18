@@ -32,11 +32,14 @@ func _player_at(cell: Vector2i) -> Player:
 
 # --- Daze mist ---------------------------------------------------------------------
 
-func test_daze_mist_turns_controls_around_and_lingers() -> void:
+func test_daze_mist_turns_controls_around_after_a_while_and_lingers() -> void:
+	GameSettings.daze_mist_delay = 1.0
 	GameSettings.daze_mist_linger = 0.5
 	_build(["######", "#.z..#", "######"])
 	var player := _player_at(Vector2i(2, 1))
-	player._tick_mists(0.1)
+	player._tick_mists(0.6)
+	assert_eq(player.apply_curse_to_direction(Vector2.RIGHT), Vector2.RIGHT, "not yet")
+	player._tick_mists(0.5)
 	assert_eq(player.apply_curse_to_direction(Vector2.RIGHT), Vector2.LEFT, "turned around inside")
 	player.spawn_at(Vector2i(3, 1))
 	player._tick_mists(0.3)
@@ -45,11 +48,25 @@ func test_daze_mist_turns_controls_around_and_lingers() -> void:
 	assert_eq(player.apply_curse_to_direction(Vector2.RIGHT), Vector2.RIGHT, "back to normal")
 
 
+func test_a_quick_dash_through_daze_mist_doesnt_daze() -> void:
+	GameSettings.daze_mist_delay = 1.0
+	_build(["######", "#.z.z#", "######"])
+	var player := _player_at(Vector2i(2, 1))
+	player._tick_mists(0.7)
+	player.spawn_at(Vector2i(3, 1))
+	player.daze_build = 0.7  # (spawning resets it - as if they'd stepped out)
+	player._tick_mists(0.5)
+	player.spawn_at(Vector2i(4, 1))
+	player.daze_build = 0.2
+	player._tick_mists(0.6)
+	assert_eq(player.apply_curse_to_direction(Vector2.RIGHT), Vector2.RIGHT, "out of it, it wears off as fast")
+
+
 func test_daze_and_the_invert_curse_dont_cancel_out() -> void:
 	_build(["#####", "#.z.#", "#####"])
 	var player := _player_at(Vector2i(2, 1))
 	player.apply_curse(Player.CurseType.INVERT)
-	player._tick_mists(0.1)
+	player._tick_mists(1.5)
 	assert_eq(player.apply_curse_to_direction(Vector2.UP), Vector2.DOWN)
 
 

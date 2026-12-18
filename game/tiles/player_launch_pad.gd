@@ -15,6 +15,14 @@ const PAD_COLOR := Color("1f9e5d")
 const PAD_LIGHT := Color("7ff0b0")
 const FIRE_TIME := 0.5
 
+## Working (false: switched off - wired to a button, see Arena.is_switched_off):
+## dimmed and still.
+var powered := true:
+	set(value):
+		powered = value
+		modulate = Color.WHITE if powered else Color(0.5, 0.5, 0.56)
+		queue_redraw()
+
 var _time := 0.0
 ## Seconds since it last fired (the bounce and the ring).
 var _since_fired := 10.0
@@ -30,7 +38,8 @@ func fire() -> void:
 
 
 func _process(delta: float) -> void:
-	_time += delta
+	if powered:
+		_time += delta
 	_since_fired += delta
 	queue_redraw()
 
