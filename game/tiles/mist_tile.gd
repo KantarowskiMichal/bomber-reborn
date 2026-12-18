@@ -51,10 +51,13 @@ var neighbors := 0
 
 var _time := 0.0
 var _seed := 0
+## The haze's shape: worked out when the neighbours change, not every frame.
+var _outline := PackedVector2Array()
 
 
 func set_neighbors(mask: int) -> void:
 	neighbors = mask
+	_outline = TileConnections.outline(neighbors, INSET, RADIUS)
 	queue_redraw()
 
 
@@ -79,11 +82,12 @@ func _draw() -> void:
 	var size := float(Grid.TILE_SIZE)
 	# The haze itself, breathing a little.
 	var breath := 0.5 + 0.5 * sin(_time * float(look[2]))
-	var outline := TileConnections.outline(neighbors, INSET, RADIUS)
+	if _outline.is_empty():
+		_outline = TileConnections.outline(neighbors, INSET, RADIUS)
 	var haze := float(look[1]) + 0.05 * breath
 	if kind == LevelData.Tile.STORM_MIST:
 		haze += 0.25 * _storm_flash()
-	draw_colored_polygon(outline, Color(color, haze))
+	draw_colored_polygon(_outline, Color(color, haze))
 	# Puffs rolling through: placed in arena space, so they carry on across
 	# a cloud's tiles, and kept to this tile's surface.
 	var rect := Rect2(Vector2.ONE * INSET, Vector2.ONE * (size - INSET * 2.0))
