@@ -98,6 +98,7 @@ func make_snapshot() -> Dictionary:
 			player.poison, player.speed_boost_time, player.blessings, player.items.snapshot(), player.invulnerable_time,
 			player.has_radar, player.emote_serial, player.emote_index,
 			[player.has_pierce, player.has_superbomb, player.has_max_fire], player.lives,
+			[player.daze_build, player.daze_time],
 		]
 	return { "players": players, "bombs": _arena.bomb_snapshot(), "sudden_death": game.sudden_death_snapshot(),
 		"decoys": _arena.gadgets.snapshot() }
@@ -217,6 +218,9 @@ func on_snapshot(data: Dictionary) -> void:
 			player.has_max_fire = fire[2]
 		if state.size() > 21:
 			player.lives = state[21]
+		if state.size() > 22:
+			player.daze_build = state[22][0]
+			player.daze_time = state[22][1]
 	_arena.apply_bomb_snapshot(data.get("bombs", {}))
 	game.apply_sudden_death_snapshot(data.get("sudden_death", {}))
 	_arena.gadgets.apply_snapshot(data.get("decoys", {}))

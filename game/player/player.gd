@@ -449,6 +449,8 @@ func _show_state() -> void:
 	_sprite.set_slowed(arena != null and arena.is_time_stopped_for(self))
 	_sprite.set_invulnerable(is_invulnerable())
 	_sprite.set_poison(poison)
+	var daze := daze_look()
+	_sprite.set_daze(daze[0], daze[1])
 	_sprite.set_speed_boost(get_speed_boost_left(), _motion_direction)
 	_cell_marker.show_cell(grid_pos)
 	_ghost_marker.visible = has_blessing(BlessingType.GHOST)
@@ -1417,6 +1419,19 @@ func apply_curse_to_direction(direction: Vector2) -> Vector2:
 	if has_curse(CurseType.INVERT) or is_dazed():
 		return -direction
 	return direction
+
+
+## How far the daze mist has got to us, for the look: [building 0..1 (in
+## it, before it turns our controls round), dazed 0..1 (1 while it has us,
+## going down to 0 as we get over it out of the mist)].
+func daze_look() -> Array[float]:
+	var dazed := 0.0
+	if is_dazed():
+		dazed = 1.0 if daze_time <= 0.0 or GameSettings.daze_mist_linger <= 0.0 \
+			else clampf(daze_time / GameSettings.daze_mist_linger, 0.0, 1.0)
+	var building := 1.0 if GameSettings.daze_mist_delay <= 0.0 \
+		else clampf(daze_build / GameSettings.daze_mist_delay, 0.0, 1.0)
+	return [building, dazed]
 
 
 ## Daze mist turns our controls around: in it a while (daze_mist_delay),

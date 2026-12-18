@@ -63,6 +63,9 @@ extends Node2D
 ##   builds, then bubbles rise off it, then it sways and the eyes droop, and
 ##   near the end it shakes and the pupils roll round. Getting better plays
 ##   the same stages backwards (it's all worked out from the dose).
+## - dazed (set_daze): while the daze mist builds up, a spiral fades in
+##   over the head; once it turns the controls round, stars circle the head
+##   and the eyes are spirals - fading out as they get over it.
 ## - sped up (set_speed_boost): wind streaks trail behind - opposite the
 ##   way the player is moving, at any angle - fading as the boost runs out.
 
@@ -105,6 +108,12 @@ const POISON_SHAKE_AT := 0.8
 const POISON_BUBBLE_COLOR := Color(0.6, 1.0, 0.3)
 const POISON_SWAY := 0.22
 const POISON_SHAKE := 1.6
+## Daze: the spiral and stars over the head.
+const DAZE_SPIRAL_COLOR := Color(0.78, 0.6, 1.0)
+const DAZE_STAR_COLOR := Color(1.0, 0.9, 0.35)
+const DAZE_STARS := 3
+## How fast the stars go round (turns per second).
+const DAZE_STAR_SPEED := 0.8
 ## Blessing looks: colors of the props.
 const FLAME_COLORS: Array[Color] = [Color(1.0, 0.35, 0.1), Color(1.0, 0.7, 0.15), Color(1.0, 0.95, 0.6)]
 const FIELD_COLOR := Color(0.55, 0.65, 1.0)
@@ -162,6 +171,9 @@ var _stomp := 0.0
 ## Poison dose 0..1 and speed boost left 0..1 (see set_poison, set_speed_boost).
 var _poison := 0.0
 var _boost := 0.0
+## Daze mist: building up 0..1, and dazed 0..1 (see set_daze).
+var _daze_building := 0.0
+var _dazed := 0.0
 ## Which way the boosted player is moving (unit vector, any angle).
 var _boost_direction := Vector2.DOWN
 var _time := 0.0
@@ -274,12 +286,14 @@ func _process(delta: float) -> void:
 	_body.modulate = tint * Color.WHITE.lerp(POISON_TINT, _poison)
 	modulate.a = (GHOST_ALPHA if _ghost else 1.0) * _warning_alpha(delta)
 	var blessed := _blessing != Player.BlessingType.NONE
+	var daze_shows := _daze_building > 0.0 or _dazed > 0.0
 	if cursed or blessed or _invulnerable or _poison > 0.0 or _boost > 0.0:
 		queue_redraw()  # the aura pulses, blessing effects move, bubbles rise, streaks flicker
-	if panic or _poison >= POISON_SWAY_AT or _blessing in [Player.BlessingType.CHOMP, Player.BlessingType.GHOST]:
+	if panic or _poison >= POISON_SWAY_AT or _dazed > 0.0 \
+			or _blessing in [Player.BlessingType.CHOMP, Player.BlessingType.GHOST]:
 		_body.queue_redraw()  # darting, drooping or rolling eyes, a chomping mouth, a rippling hem
-	if blessed:
-		_props.queue_redraw()
+	if blessed or daze_shows:
+		_props.queue_redraw()  # (and the daze spiral and stars over the head)
 	_body.queue_redraw()  # (outfits move: a cape flutters, a balloon bobs)
 	_hand_layer.queue_redraw()
 	if _blessing == Player.BlessingType.MAX_FIRE:
@@ -339,6 +353,20 @@ func set_poison(amount: float) -> void:
 	if not is_equal_approx(amount, _poison):
 		_poison = clampf(amount, 0.0, 1.0)
 		_redraw()
+
+
+## How dazed the player is: `building` 0..1 (in the daze mist, before it
+## turns the controls round), `dazed` 0..1 (1 while it has them, down to 0
+## as they get over it).
+func set_daze(building: float, dazed: float) -> void:
+	building = clampf(building, 0.0, 1.0)
+	dazed = clampf(dazed, 0.0, 1.0)
+	if not is_equal_approx(building, _daze_building) or not is_equal_approx(dazed, _dazed):
+		_daze_building = building
+		_dazed = dazed
+		if _props:
+			_props.queue_redraw()
+			_body.queue_redraw()
 
 
 ## How much speed boost is left, 0 (none) to 1 (full), and which way the
@@ -702,7 +730,11 @@ func _draw_eyes(at: Vector2) -> void:
 		var eye := at + Vector2(side * eye_spacing, 0)
 		_body.draw_set_transform(eye + Vector2(0, eye_radius * 0.3 * droop), 0.0, Vector2(1.0, 1.0 - 0.45 * droop))
 		_body.draw_circle(Vector2.ZERO, eye_radius, Color.WHITE)
-		_body.draw_circle(pupil_offset, eye_radius * 0.55, Color(0.05, 0.06, 0.1))
+		if _dazed < 1.0:
+			_body.draw_circle(pupil_offset, eye_radius * 0.55, Color(0.05, 0.06, 0.1, 1.0 - _dazed))
+		if _dazed > 0.0:  # dazed: spiral eyes, turning
+			_draw_spiral(_body, Vector2.ZERO, eye_radius * 1.0, _time * 8.0 * side, Color(0.05, 0.06, 0.1, _dazed),
+				maxf(1.3, eye_radius * 0.24))
 	_body.draw_set_transform(Vector2.ZERO)
 
 
@@ -719,6 +751,42 @@ func _draw_props() -> void:
 			_draw_whirling_bombs()
 		Player.BlessingType.LUCKY:
 			_draw_clovers()
+	_draw_daze()
+
+
+## Dazed: stars circling the head - or, while the mist builds up, a faint
+## spiral fading in over it.
+func _draw_daze() -> void:
+	var head := Vector2(0, -_radius * 1.05)
+	if _dazed > 0.0:
+		for i in DAZE_STARS:
+			var angle := _time * TAU * DAZE_STAR_SPEED + TAU * i / DAZE_STARS
+			# Round in a flat ring: smaller and dimmer going round the back.
+			var depth := 0.5 + 0.5 * sin(angle)
+			var at := head + Vector2(cos(angle) * _radius * 0.9, sin(angle) * _radius * 0.28)
+			_draw_star(_props, at, (3.6 + 2.2 * depth) * (0.6 + 0.4 * _dazed), _time * 5.0 + i,
+				Color(DAZE_STAR_COLOR, _dazed * (0.55 + 0.45 * depth)))
+	elif _daze_building > 0.0:
+		_draw_spiral(_props, head, _radius * 0.5 * (0.5 + 0.5 * _daze_building), -_time * 6.0,
+			Color(DAZE_SPIRAL_COLOR, 0.3 + 0.65 * _daze_building), 2.2)
+
+
+## A little five-pointed star.
+static func _draw_star(canvas: CanvasItem, at: Vector2, size: float, spin: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 10:
+		var reach := size if i % 2 == 0 else size * 0.45
+		points.append(at + Vector2.UP.rotated(spin + PI * i / 5.0) * reach)
+	canvas.draw_colored_polygon(points, color)
+
+
+## A spiral (two and a half turns) round `at`, out to `size`, turned by `spin`.
+static func _draw_spiral(canvas: CanvasItem, at: Vector2, size: float, spin: float, color: Color, width: float) -> void:
+	var points := PackedVector2Array()
+	for i in 31:
+		var t := i / 30.0
+		points.append(at + Vector2.RIGHT.rotated(spin + t * TAU * 2.5) * size * t)
+	canvas.draw_polyline(points, color, width, true)
 
 
 ## Frenzy: three little bombs whirling round them.

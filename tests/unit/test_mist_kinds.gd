@@ -48,6 +48,28 @@ func test_daze_mist_turns_controls_around_after_a_while_and_lingers() -> void:
 	assert_eq(player.apply_curse_to_direction(Vector2.RIGHT), Vector2.RIGHT, "back to normal")
 
 
+func test_the_daze_shows_building_then_dazed_then_wearing_off() -> void:
+	GameSettings.daze_mist_delay = 1.0
+	GameSettings.daze_mist_linger = 1.0
+	_build(["######", "#.z..#", "######"])
+	var player := _player_at(Vector2i(2, 1))
+	assert_eq(player.daze_look(), [0.0, 0.0] as Array[float], "nothing yet")
+	player._tick_mists(0.5)
+	assert_almost_eq(player.daze_look()[0], 0.5, 0.001, "building up")
+	assert_eq(player.daze_look()[1], 0.0, "not dazed yet")
+	player._tick_mists(0.6)
+	assert_eq(player.daze_look()[1], 1.0, "dazed")
+	player.spawn_at(Vector2i(3, 1))
+	player.daze_build = 1.0  # (spawning resets it - as if they'd stepped out)
+	player.daze_time = 1.0
+	player._tick_mists(0.25)
+	assert_almost_eq(player.daze_look()[1], 0.75, 0.001, "wearing off out of it")
+	player._show_state()
+	assert_almost_eq(player._sprite._dazed, 0.75, 0.001, "the sprite shows it")
+	player._tick_mists(0.8)
+	assert_eq(player.daze_look()[1], 0.0, "over it")
+
+
 func test_a_quick_dash_through_daze_mist_doesnt_daze() -> void:
 	GameSettings.daze_mist_delay = 1.0
 	_build(["######", "#.z.z#", "######"])
