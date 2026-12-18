@@ -7,15 +7,22 @@ extends CanvasLayer
 ##   tile it would go off on right now (see Bomb).
 ## - debug_invincible: players can't die - not in fire, not in holes (see
 ##   Arena, Player). Online it's the host's that counts.
+## - debug_show_fps: a frames-per-second counter in the top right corner,
+##   shown with the menu closed too.
 ## And, during a round: start sudden death now, with the scenario picked
 ## (see Game.debug_start_sudden_death).
 
 ## Matched by position on the keyboard, so it is the same key on any layout.
 const TOGGLE_KEY := KEY_QUOTELEFT
+## How often the fps counter changes (seconds): steady enough to read.
+const FPS_REFRESH := 0.5
 
 var _panel: PanelContainer
 var _bomb_cells: CheckBox
 var _invincible: CheckBox
+var _show_fps: CheckBox
+var _fps_label: Label
+var _fps_wait := 0.0
 var _scenario: OptionButton
 var _start_button: Button
 var _status: Label
@@ -47,6 +54,13 @@ func _ready() -> void:
 		GameSettings.debug_invincible = on
 		GameSettings.save_settings())
 	content.add_child(_invincible)
+	_show_fps = CheckBox.new()
+	_show_fps.text = "Show frames per second"
+	_show_fps.toggled.connect(func(on: bool) -> void:
+		GameSettings.debug_show_fps = on
+		GameSettings.save_settings()
+		_update_fps(true))
+	content.add_child(_show_fps)
 
 	var sudden_title := Label.new()
 	sudden_title.theme_type_variation = &"SectionLabel"
@@ -67,6 +81,44 @@ func _ready() -> void:
 	_status.theme_type_variation = &"MutedLabel"
 	content.add_child(_status)
 	_panel.hide()
+	_build_fps_label()
+
+
+## The fps counter: top right, over everything, never in the mouse's way.
+func _build_fps_label() -> void:
+	_fps_label = Label.new()
+	_fps_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_fps_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_fps_label.offset_left = -96
+	_fps_label.offset_right = -8
+	_fps_label.offset_top = 6
+	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fps_label.add_theme_font_size_override("font_size", 16)
+	_fps_label.add_theme_color_override("font_color", Color(0.85, 1.0, 0.6))
+	_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_fps_label.add_theme_constant_override("outline_size", 4)
+	add_child(_fps_label)
+	_update_fps(true)
+
+
+func _process(delta: float) -> void:
+	_fps_wait -= delta
+	_update_fps(_fps_wait <= 0.0)
+
+
+## Shows or hides the counter as the setting says - and, `refresh`, puts
+## the latest count up.
+func _update_fps(refresh: bool) -> void:
+	_fps_label.visible = GameSettings.debug_show_fps
+	if refresh and _fps_label.visible:
+		_fps_wait = FPS_REFRESH
+		_fps_label.text = "%d FPS" % roundi(Engine.get_frames_per_second())
+
+
+## The fps counter's text ("" while it's hidden).
+func fps_text() -> String:
+	return _fps_label.text if _fps_label.visible else ""
 
 
 func _input(event: InputEvent) -> void:
@@ -88,6 +140,7 @@ func toggle() -> void:
 		return
 	_bomb_cells.set_pressed_no_signal(GameSettings.debug_bomb_cells)
 	_invincible.set_pressed_no_signal(GameSettings.debug_invincible)
+	_show_fps.set_pressed_no_signal(GameSettings.debug_show_fps)
 	var in_game := _game() != null
 	_scenario.disabled = not in_game
 	_start_button.disabled = not in_game

@@ -75,6 +75,19 @@ func test_invincible_players_survive_fire_and_holes() -> void:
 
 # --- Starting sudden death ------------------------------------------------------------
 
+func test_the_fps_counter_is_a_setting_shown_with_the_menu_closed() -> void:
+	assert_eq(DebugMenu.fps_text(), "", "hidden by default")
+	DebugMenu.toggle()
+	DebugMenu._show_fps.button_pressed = true
+	assert_true(GameSettings.debug_show_fps)
+	DebugMenu.toggle()
+	assert_false(DebugMenu.is_open())
+	assert_true(DebugMenu.fps_text().ends_with(" FPS"), DebugMenu.fps_text())
+	DebugMenu.toggle()
+	DebugMenu._show_fps.button_pressed = false
+	assert_eq(DebugMenu.fps_text(), "")
+
+
 func test_every_sudden_death_can_be_picked() -> void:
 	assert_eq(DebugMenu._scenario.item_count, SuddenDeath.Scenario.size())
 	DebugMenu.toggle()

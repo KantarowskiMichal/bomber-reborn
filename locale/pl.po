@@ -1558,6 +1558,9 @@ msgstr "Odwrócenie: odwrócone sterowanie"
 msgid "Invincible players (no death by fire or holes)"
 msgstr "Niezniszczalni gracze (bez śmierci od ognia i dziur)"
 
+msgid "Show frames per second"
+msgstr "Pokazuj klatki na sekundę"
+
 msgid "Is knocked away"
 msgstr "Zostaje odrzucone"
 

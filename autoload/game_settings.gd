@@ -473,6 +473,7 @@ const DEFAULTS := {
 	# Debug menu (~, see DebugMenu)
 	"debug_bomb_cells": false,
 	"debug_invincible": false,
+	"debug_show_fps": false,
 	# Audio, in percent
 	"master_volume": 80,
 	"music_volume": 60,
@@ -492,7 +493,7 @@ const DEFAULTS := {
 ## than gameplay tuning.
 const KEPT_ON_RESET: Array[String] = ["custom_level_path", "language", "master_volume", "music_volume", "sfx_volume",
 	"show_advanced_settings", "online_address", "online_port", "match_levels", "match_wins", "match_shuffle", "match_level_rules",
-	"debug_bomb_cells", "debug_invincible"]
+	"debug_bomb_cells", "debug_invincible", "debug_show_fps"]
 
 var movement_mode: MovementMode = DEFAULTS.movement_mode
 ## Diameter of the player's circular hitbox, in pixels.
@@ -967,6 +968,8 @@ var debug_bomb_cells: bool = DEFAULTS.debug_bomb_cells
 ## Debug menu: players can't die - fire doesn't kill them, they don't fall
 ## into holes (or the void).
 var debug_invincible: bool = DEFAULTS.debug_invincible
+## Debug menu: a frames-per-second counter in the top right corner.
+var debug_show_fps: bool = DEFAULTS.debug_show_fps
 
 ## Death animations for players killed by an explosion: each one's chance is
 ## its weight divided by the sum of all of them (all 0 = always dust).
