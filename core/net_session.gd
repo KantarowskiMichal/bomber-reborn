@@ -44,7 +44,7 @@ extends Node
 ## DROP_TIMEOUT_MS without an answer; shorter hiccups don't disconnect.
 
 ## Bumped whenever what machines send each other changes.
-const PROTOCOL_VERSION := 1
+const PROTOCOL_VERSION := 2
 const DEFAULT_PORT := 25565
 ## The host's machine id (and every player's in an offline game).
 const HOST_PEER := 1
@@ -183,7 +183,10 @@ func is_host() -> bool:
 func local_peer_id() -> int:
 	match state:
 		State.JOINED, State.CONNECTING:
-			return _api.get_unique_id() if _api.has_multiplayer_peer() else _my_id
+			# (a connection that just dropped has no id any more: ours is kept)
+			var live := _api.has_multiplayer_peer() and _api.multiplayer_peer.get_connection_status() \
+				!= MultiplayerPeer.CONNECTION_DISCONNECTED
+			return _api.get_unique_id() if live else _my_id
 		State.RECONNECTING:
 			return _my_id
 	return HOST_PEER
