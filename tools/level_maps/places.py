@@ -31,7 +31,7 @@ level("Harbor", "harbor", mirror_x(HARBOR),
 # barn in the middle with something in it.
 FARM = [
     "##########",
-    "#P.......s",
+    "#P.......Q",
     "#.ssss.s..",
     "#s.......s",
     "#.ssss.ss.",
@@ -39,7 +39,7 @@ FARM = [
     "#.ssss.##.",
     "#.......#.",
     "#.s.s.s...",
-    "#s.s.s.s.*",
+    "#R.s.s.s.*",
 ]
 level("Farm", "farm", mirror(FARM),
       paint=mirror_plain(layered(where(FARM, lambda x, y, c: floor_ok(c), "g"),
@@ -51,14 +51,14 @@ level("Farm", "farm", mirror(FARM),
 # reading room in the middle - and a secret passage (pads).
 LIBRARY = [
     "#########",
-    "#P..s.s.s",
+    "#P..s.s.Q",
     "#.######.",
     "#s.s.s.s.",
     "#.######s",
     "#s.s..s..",
     "#.####.##",
-    "#s.s..s..",
-    "#..s.s.A.",
+    "#..s..s..",
+    "#R.s.s.A.",
 ]
 level("Library", "library", mirror(LIBRARY),
       paint=mirror_plain(layered(where(LIBRARY, lambda x, y, c: floor_ok(c), "w"),
@@ -69,13 +69,13 @@ level("Library", "library", mirror(LIBRARY),
 # grave in the middle.
 GRAVES = [
     "###########",
-    "#P..s.s.s..",
+    "#P..s.s.s.Q",
     "#.#s.#.s#.s",
     "#s..x.s..x.",
     "#.#.s#.#s.#",
     "#s.x..s..s.",
     "#.#s.#.s#..",
-    "#s.s.x.s.so",
+    "#R.s.x.s.so",
 ]
 level("Graveyard", "graveyard", mirror(unmisted(GRAVES)), mirror(mists(GRAVES)),
       paint=mirror_plain(layered(where(GRAVES, lambda x, y, c: floor_ok(c), "m"),
@@ -86,15 +86,15 @@ level("Graveyard", "graveyard", mirror(unmisted(GRAVES)), mirror(mists(GRAVES)),
 # parked between, gravel everywhere.
 TRAINS = [
     "#########################",
-    "#1..s.s.s..s.s.s..s.s..3#",
-    "#.#s#.#s#.#s#.#s#.#s#.#.#",
+    "#1..s.s.s...5..s..s.s..3#",
+    "#.#s#.#s#.#.#.#s#.#s#.#.#",
     "#s.s.s..s.s.s.s.s..s.s.s#",
     "#>>>>>>>>>>>>>>>>>>>>>>>#",
     "#.s.s.##.s.s.s.s.##.s.s.#",
-    "#.s.s.s.s.s.#.s.s.s.s.s.#",
+    "#7..s.s.s.s.#.s.s.s.s..8#",
 ]
 level("Train Yard", "train_yard", rot180(TRAINS),
-      paint=rot180_plain(where(TRAINS, lambda x, y, c: floor_ok(c) or c in "13", "r")), legend={"r": GRAVEL})
+      paint=rot180_plain(where(TRAINS, lambda x, y, c: floor_ok(c) or c in "13578", "r")), legend={"r": GRAVEL})
 
 # A kitchen, no middle line: counters (walls), tiled floor, and the hot
 # stove rings marked out in red.

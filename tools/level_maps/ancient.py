@@ -7,13 +7,13 @@ from level_kit import *  # noqa: F401,F403
 # the sanctum leaps you to another; runes on its floor.
 TEMPLE = [
     "#########",
-    "#P..s.s.s",
+    "#P..s.s.Q",
     "#.#s#s#.#",
     "#s.s.s.s.",
     "#.#.###s#",
     "#s.s#A.s.",
     "#.#s#.s..",
-    "#s.s..s..",
+    "#R.s..s..",
 ]
 _sanctum = lambda x, y, c: x >= 5 and y >= 5 and floor_ok(c)
 level("Temple", "temple", mirror(TEMPLE),
@@ -40,7 +40,7 @@ level("Tomb", "tomb", mirror(unmisted(TOMB)), mirror(mists(TOMB)),
 # hurls bombs out over the walls anywhere at all.
 LABYRINTH = [
     "###########",
-    "#P..s#.s...",
+    "#P..s#.s..Q",
     "#.##.#.##.#",
     "#s...s.#s..",
     "#.#####.#.#",
@@ -48,8 +48,8 @@ LABYRINTH = [
     "###.#.###.#",
     "#s..#.s....",
     "#.###.#.###",
-    "#s.s..#.s..",
-    "#.##.##.#.L",
+    "#..s..#.s..",
+    "#R##.##.#.L",
 ]
 level("Labyrinth", "labyrinth", mirror(LABYRINTH),
       paint=mirror_plain(layered(where(LABYRINTH, lambda x, y, c: floor_ok(c), "k"),
@@ -59,7 +59,7 @@ level("Labyrinth", "labyrinth", mirror(LABYRINTH),
 # A tall hedge maze in a garden, a fountain (a hole) in the middle.
 HEDGES = [
     "#######",
-    "#P.s..s",
+    "#P.s..Q",
     "#.##.#.",
     "#s.#s.s",
     "##.#.##",
@@ -69,7 +69,7 @@ HEDGES = [
     "###.#..",
     "#s.s.#s",
     "#.#.##.",
-    "#s..s.o",
+    "#R..s.o",
 ]
 level("Hedge Maze", "hedge_maze", mirror(HEDGES),
       paint=mirror_plain(layered(where(HEDGES, lambda x, y, c: floor_ok(c), "g"),
@@ -80,12 +80,12 @@ level("Hedge Maze", "hedge_maze", mirror(HEDGES),
 # treasure chamber at its heart. Each way in is a step round from the last.
 PYRAMID = [
     "###########",
-    "#P..s.s.s..",
+    "#P..s.s.s.Q",
     "#.#s.s.s#.s",
     "#s.#####.##",
     "#.s#s.s.s.s",
-    "#s.s.s####.",
-    "#..#.s#s.*.",
+    "#..s.s####.",
+    "#R.#.s#s.*.",
 ]
 level("Pyramid", "pyramid", mirror(PYRAMID),
       paint=mirror_plain(layered(where(PYRAMID, lambda x, y, c: floor_ok(c), "s"),
@@ -107,8 +107,8 @@ SPIRE = [
     "##.###",
     "#s.s.B",
     "#.#.#s",
-    "#s.s.s",
-    "#.s.Cs",
+    "#..s.s",
+    "#R..Cs",
 ]
 level("Spire", "spire", mirror(SPIRE),
       paint=mirror_plain(where(SPIRE, lambda x, y, c: floor_ok(c), "k")), legend={"k": paint("3a3352", "bricks", "312b46")}, turned=True)
@@ -117,13 +117,13 @@ level("Spire", "spire", mirror(SPIRE),
 # another, a quarter round.
 RITUAL = [
     "#########",
-    "#1..s.s..",
+    "#1..s.s.5",
     "#.#s#.#s.",
     "#s.s.s.s.",
     "#.#s#.A..",
     "#s.s..s..",
     "#.#s.s...",
-    "#s.s.s...",
+    "#..s.s...",
 ]
 RITUAL_MAP = pinwheel(RITUAL, ".")
 _r = lambda x, y: max(abs(x - 8), abs(y - 8))

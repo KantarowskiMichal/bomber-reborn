@@ -45,8 +45,8 @@ def check(name, rows, mists=None):
             if rows[y][x] in "12345678":
                 spawns[int(rows[y][x])] = (x, y)
     count = sum(c in "12345678" for r in rows for c in r)
-    if count != len(spawns) or sorted(spawns) != list(range(1, count + 1)) or count not in (2, 4, 8):
-        problems.append("spawns should be numbered 1..4 or 1..8, got %s" % sorted(spawns))
+    if count != len(spawns) or sorted(spawns) != list(range(1, count + 1)) or count not in (2, 4, 6, 8):
+        problems.append("spawns should be numbered 1..4, 1..6 or 1..8, got %s" % sorted(spawns))
     for pad in {c for r in rows for c in r if is_pad(c)}:
         if sum(r.count(pad) for r in rows) == 1:
             problems.append("teleporter %s has no twin" % pad)

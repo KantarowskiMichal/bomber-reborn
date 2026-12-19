@@ -7,13 +7,13 @@ from level_kit import *  # noqa: F401,F403
 # middle, and a pad either side of the hub to cross it.
 STATION = [
     "###########",
-    "#P..s#s.s..",
+    "#P..s#s.s.Q",
     "#.#s.#.s#.s",
     "#s.s...s.s.",
     "###.###.###",
     "#s.s.#.s.s.",
     "#.#s.#s#o#.",
-    "#s.s.s.A.s.",
+    "#R.s.s.A.s.",
 ]
 level("Space Station", "space_station", mirror(STATION),
       paint=mirror_plain(layered(where(STATION, lambda x, y, c: floor_ok(c), "m"),
@@ -44,13 +44,13 @@ level("Reactor", "reactor", REACTOR_MAP, mirror(mists(REACTOR)),
 # gold traces painted between, and vias (pads) through the board.
 CIRCUIT_BOARD = [
     "############",
-    "#P..s.s..s..",
+    "#P..s.s..s.Q",
     "#.###.s.###.",
     "#s###...###s",
     "#...s.s.s...",
-    "#s.A.s.s.s.s",
+    "#..A.s.s.s.s",
     "#.###.s.###.",
-    "#s###...###.",
+    "#R###...###.",
 ]
 level("Circuit Board", "circuit_board", mirror(CIRCUIT_BOARD),
       paint=mirror_plain(layered(where(CIRCUIT_BOARD, lambda x, y, c: floor_ok(c), "g"),
@@ -61,12 +61,12 @@ level("Circuit Board", "circuit_board", mirror(CIRCUIT_BOARD),
 # lobs cargo onto the landing pad diagonally across.
 HANGAR = [
     "###########",
-    "#P..s.s.s..",
+    "#P..s.s.s.Q",
     "#.##..s.##.",
     "#s##.@..##s",
     "#...s...s..",
-    "#s.s....s.s",
-    "#.s.s...s..",
+    "#..s....s.s",
+    "#R.s....s..",
 ]
 _pad = lambda x, y, c: 5 <= x and 5 <= y and floor_ok(c) and c != "s"
 level("Hangar", "hangar", mirror(HANGAR),
@@ -91,8 +91,8 @@ level("Teleport Lab", "teleport_lab", mirror(LAB),
 # floor glows pink and blue.
 NEON_ROWS = [
     "#########",
-    "#P..s.s.s",
-    "#.#s#.#s#",
+    "#P..s.s.Q",
+    "#.#s#.#.#",
     "#s+++++++",
     "#.#.#s#.#",
     "#s.s.s.s.",
@@ -111,10 +111,12 @@ def _orbital(x, y):
         return "#"
     if (x, y) == (1, 1):
         return "1"
+    if (x, y) == (17, 1):
+        return "5"  # (and, turned, 8 6 7: the middle of every side)
     if d >= 12:
         if x % 2 == 0 and y % 2 == 0:
             return "#"
-        if x + y <= 4:
+        if x + y <= 4 or abs(x - 17) + abs(y - 1) <= 2:
             return "."
         return "s" if (x * 3 + y * 5) % 7 < 3 else "."
     if d >= 10:
@@ -127,7 +129,7 @@ def _orbital(x, y):
 ORBITAL = ["".join(_orbital(x, y) for x in range(18)) for y in range(17)]
 ORBITAL_MAP = pinwheel(ORBITAL, "L")
 level("Orbital Ring", "orbital_ring", ORBITAL_MAP,
-      paint=layered(where(ORBITAL_MAP, lambda x, y, c: floor_ok(c) or c in "1234", "m"),
+      paint=layered(where(ORBITAL_MAP, lambda x, y, c: floor_ok(c) or c in "12345678", "m"),
                     where(ORBITAL_MAP, lambda x, y, c: floor_ok(c) and max(abs(x - 17), abs(y - 17)) < 10, "g")),
       legend={"m": METAL, "g": GRATE}, extra_large=True)
 

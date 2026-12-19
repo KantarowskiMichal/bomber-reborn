@@ -76,10 +76,16 @@ func test_every_built_in_level_loads_and_has_crates() -> void:
 				if level.get_tile(Vector2i(x, y)) == LevelData.Tile.SOFT_BLOCK:
 					crates += 1
 		assert_true(crates >= 12, "%s has crates for power-ups" % entry["name"])
-		assert_has([4, 8], level.get_spawn_points().size(), "%s spawns" % entry["name"])
+		assert_has([4, 6, 8], level.get_spawn_points().size(), "%s spawns" % entry["name"])
 
 
 func test_some_built_in_levels_fit_eight() -> void:
 	var eight := LevelLibrary.PRESETS.filter(func(entry: Dictionary) -> bool:
 		return LevelLibrary.player_capacity(entry["path"]) >= 8)
-	assert_true(eight.size() >= 4)
+	assert_true(eight.size() >= 40)
+
+
+func test_some_long_built_in_levels_fit_six() -> void:
+	var six := LevelLibrary.PRESETS.filter(func(entry: Dictionary) -> bool:
+		return LevelLibrary.player_capacity(entry["path"]) == 6)
+	assert_true(six.size() >= 6)

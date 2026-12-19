@@ -178,6 +178,9 @@ msgstr "Szybkość celowania: celownik (pola/s)"
 msgid "Aiming: goes off by itself after (s)"
 msgstr "Celowanie: odpala samo po (s)"
 
+msgid "Airport"
+msgstr "Lotnisko"
+
 msgid "All levels"
 msgstr "Wszystkie poziomy"
 
@@ -210,6 +213,9 @@ msgstr "Dowolne zasady"
 
 msgid "Any size"
 msgstr "Dowolna wielkość"
+
+msgid "Aqueduct"
+msgstr "Akwedukt"
 
 msgid "Arcade button"
 msgstr "Przycisk arkadowy"
@@ -304,11 +310,23 @@ msgstr "Powrót do graczy"
 msgid "Balloon"
 msgstr "Balon"
 
+msgid "Ballroom"
+msgstr "Sala balowa"
+
+msgid "Bathhouse"
+msgstr "Łaźnia"
+
 msgid "Bayou"
 msgstr "Rozlewisko"
 
+msgid "Bazaar"
+msgstr "Bazar"
+
 msgid "Beanie"
 msgstr "Czapka"
+
+msgid "Beehive"
+msgstr "Ul"
 
 msgid "Belt %s"
 msgstr "Taśma %s"
@@ -553,11 +571,20 @@ msgstr "Czapka z daszkiem"
 msgid "Cape"
 msgstr "Peleryna"
 
+msgid "Carnival"
+msgstr "Wesołe miasteczko"
+
 msgid "Carousel"
 msgstr "Karuzela"
 
 msgid "Casino"
 msgstr "Kasyno"
+
+msgid "Castle Keep"
+msgstr "Donżon"
+
+msgid "Catacombs"
+msgstr "Katakumby"
 
 msgid "Chance of each one more, past the first (%)"
 msgstr "Szansa na każdą kolejną, po pierwszej (%)"
@@ -579,6 +606,9 @@ msgstr "Postacie"
 
 msgid "Checkers"
 msgstr "Szachownica"
+
+msgid "Chemistry Lab"
+msgstr "Laboratorium chemiczne"
 
 msgid "Chessboard"
 msgstr "Szachownica"
@@ -624,6 +654,9 @@ msgstr "Czyść całe komórki"
 
 msgid "Clears the whole cell"
 msgstr "Czyści całą komórkę"
+
+msgid "Clocktower"
+msgstr "Wieża zegarowa"
 
 msgid "Clone"
 msgstr "Klon"
@@ -718,6 +751,9 @@ msgstr "Kopiuj / wytnij zaznaczenie - lub komórkę pod myszą"
 msgid "Copy of %s"
 msgstr "Kopia: %s"
 
+msgid "Coral Reef"
+msgstr "Rafa koralowa"
+
 msgid "Could not connect to %s (error %d)."
 msgstr "Nie można połączyć z %s (błąd %d)."
 
@@ -747,6 +783,9 @@ msgstr "Skrzynki, z których coś wypada (%)"
 
 msgid "Create Match..."
 msgstr "Utwórz mecz..."
+
+msgid "Crop Circles"
+msgstr "Kręgi zbożowe"
 
 msgid "Cross"
 msgstr "Krzyż"
@@ -930,6 +969,9 @@ msgstr "Ustawienia ekranu"
 
 msgid "Display mode"
 msgstr "Tryb wyświetlania"
+
+msgid "Dominoes"
+msgstr "Domino"
 
 msgid "Done"
 msgstr "Gotowe"
@@ -1201,6 +1243,9 @@ msgstr "Zasięg ognia na start dla wszystkich"
 msgid "Fires out of these, if they're open (none ticked: every open one)"
 msgstr "Strzela z tych, jeśli są otwarte (żaden zaznaczony: z każdego otwartego)"
 
+msgid "Fireworks Factory"
+msgstr "Fabryka fajerwerków"
+
 msgid "First press: on for good"
 msgstr "Pierwsze wciśnięcie: włączony na stałe"
 
@@ -1405,8 +1450,20 @@ msgstr "Wielka arena"
 msgid "Grand Carousel"
 msgstr "Wielka karuzela"
 
+msgid "Grand Fortress"
+msgstr "Wielka forteca"
+
+msgid "Grand Funhouse"
+msgstr "Wielki gabinet śmiechu"
+
+msgid "Grand Moat"
+msgstr "Wielka fosa"
+
 msgid "Grand Prix"
 msgstr "Grand Prix"
+
+msgid "Grand Sinkholes"
+msgstr "Wielkie zapadliska"
 
 msgid "Graphics"
 msgstr "Grafika"
@@ -1417,11 +1474,17 @@ msgstr "Żwirownia"
 msgid "Graveyard"
 msgstr "Cmentarz"
 
+msgid "Great Wall"
+msgstr "Wielki mur"
+
 msgid "Green"
 msgstr "Zielony"
 
 msgid "Green Player wins the round!"
 msgstr "Zielony gracz wygrywa rundę!"
+
+msgid "Greenhouse"
+msgstr "Szklarnia"
 
 msgid "Grid"
 msgstr "Kratka"
@@ -1564,6 +1627,9 @@ msgstr "Ile boków"
 msgid "How unevenly it closes in (%)"
 msgstr "Jak nierówno się zbliża (%)"
 
+msgid "Ice Palace"
+msgstr "Lodowy pałac"
+
 msgid "Ice"
 msgstr "Lód"
 
@@ -1594,17 +1660,32 @@ msgstr "Odwrócenie: odwrócone sterowanie"
 msgid "Invincible players (no death by fire or holes)"
 msgstr "Niezniszczalni gracze (bez śmierci od ognia i dziur)"
 
+msgid "Island Chain"
+msgstr "Łańcuch wysp"
+
 msgid "Large"
 msgstr "Duży"
+
+msgid "Lighthouse"
+msgstr "Latarnia morska"
 
 msgid "Listed order"
 msgstr "Kolejność listy"
 
+msgid "Mail Room"
+msgstr "Sortownia poczty"
+
 msgid "Medium"
 msgstr "Średni"
 
+msgid "Megacity"
+msgstr "Megamiasto"
+
 msgid "No level matches - try Clear Filters."
 msgstr "Żaden poziom nie pasuje - spróbuj Wyczyść filtry."
+
+msgid "Observatory"
+msgstr "Obserwatorium"
 
 msgid "Only levels for this many players at most."
 msgstr "Tylko poziomy dla co najwyżej tylu graczy."
@@ -1617,6 +1698,12 @@ msgstr "Tylko poziomy z własnymi zasadami albo tylko te bez nich."
 
 msgid "Own rules"
 msgstr "Własne zasady"
+
+msgid "Pantry"
+msgstr "Spiżarnia"
+
+msgid "Pirate Cove"
+msgstr "Piracka zatoka"
 
 msgid "Room for only %d players - the party has %d."
 msgstr "Miejsce tylko dla %d graczy - w drużynie jest %d."
@@ -3007,6 +3094,9 @@ msgstr "Oblężenie"
 msgid "Sinkholes"
 msgstr "Zapadliska"
 
+msgid "Ski Slope"
+msgstr "Stok narciarski"
+
 msgid "Skull"
 msgstr "Czaszka"
 
@@ -3285,6 +3375,12 @@ msgstr "Zrzut zaopatrzenia"
 
 msgid "Supply drop: pickups come down by parachute next to you"
 msgstr "Zrzut zaopatrzenia: znajdźki spadają na spadochronach obok ciebie"
+
+msgid "Sushi Bar"
+msgstr "Bar sushi"
+
+msgid "Suspension Bridge"
+msgstr "Most wiszący"
 
 msgid "Swamp"
 msgstr "Bagno"
@@ -3577,8 +3673,17 @@ msgstr "Touchpad"
 msgid "Tower"
 msgstr "Wieża"
 
+msgid "Toxic Dump"
+msgstr "Toksyczne wysypisko"
+
 msgid "Train Yard"
 msgstr "Bocznica"
+
+msgid "Tram Line"
+msgstr "Linia tramwajowa"
+
+msgid "Treehouse"
+msgstr "Domek na drzewie"
 
 msgid "Trench"
 msgstr "Rów"
@@ -3588,6 +3693,9 @@ msgstr "Okopy"
 
 msgid "Triangle"
 msgstr "Trójkąt"
+
+msgid "Tundra"
+msgstr "Tundra"
 
 msgid "Turn to dust and blow away"
 msgstr "Rozsypanie w pył i zdmuchnięcie"

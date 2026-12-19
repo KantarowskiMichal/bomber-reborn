@@ -309,8 +309,8 @@ level("Hourglass", "hourglass", rot180([
 # it until it goes off.
 level("Fold", "fold", mirror([
     "###########",
-    "#P.sswwwss.",
-    "#.#s.www.#s",
+    "#P.sswwws.Q",
+    "#.#s.www.#.",
     "#ss→.www←s.",
     "#s#s.www.#s",
     "#ss.swwwss.",

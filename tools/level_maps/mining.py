@@ -139,12 +139,12 @@ level("Mine Shaft", "mine_shaft", [
 # crusher in the middle that flings any bomb dropped in it anywhere at all.
 level("Gravel Pit", "gravel_pit", mirror([
     "#########",
-    "#P..s.ss.",
-    "#.#s#s#s#",
+    "#P..s.s.Q",
+    "#.#s#s#.#",
     "#ssggg.s.",
     "#s#ggo#s#",
     "#.sgg.ss.",
-    "#..s.s.sL",
+    "#R.s.s.sL",
 ]), paint=mirror_plain([
     ".........",
     "...rr.rrr",

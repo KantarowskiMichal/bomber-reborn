@@ -397,6 +397,16 @@ def layered(*drawings):
     return ["".join(r) for r in out]
 
 
+def put(rows, cells):
+    """A drawing with some cells changed: {(x, y): character} - e.g. the
+    spawns 5-8 of a mirrored map that has them somewhere other than the
+    middles of its edges."""
+    out = [list(r) for r in rows]
+    for (x, y), c in cells.items():
+        out[y][x] = c
+    return ["".join(r) for r in out]
+
+
 def near(rows, x, y, chars, reach=1):
     """True if any cell within `reach` steps (4 ways) of x, y is in chars."""
     for dy in range(-reach, reach + 1):

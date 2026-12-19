@@ -8,7 +8,7 @@ from level_kit import *  # noqa: F401,F403
 # yours and their crates come down.
 DUEL = [
     "############",
-    "#P.ss#.s.s..",
+    "#P.ss#.s.s.Q",
     "#.#s.#s.#.s.",
     "#ss.s..s.s.s",
     "#s#s.#.s#.s.",
@@ -16,7 +16,7 @@ DUEL = [
     "#s#s.#.s#.s.",
     "#ss.s..s.s.s",
     "#.#s.#s.#.s.",
-    "#P.ss#.s.s..",
+    "#P.ss#.s.s.Q",
     "############",
 ]
 _fort = lambda x, y, c: 1 <= x <= 4 and floor_ok(c)
@@ -28,13 +28,13 @@ level("Artillery Duel", "artillery_duel", mirror_x(DUEL),
 # (cratered, wired with goo). Duckboards in the trenches, mud between.
 TRENCHES = [
     "##########",
-    "#P.s.s.ss.",
+    "#P.s.s.s.Q",
     "#.#s#.#s#.",
     "#ss.s@s.s.",
     "##.###.###",
     "#.s.gg.s.s",
-    "#s.o.s.go.",
-    "#.s.s.s.s.",
+    "#..o.s.go.",
+    "#R..s.s.s.",
 ]
 level("Trenches", "trenches", mirror(TRENCHES),
       paint=mirror_plain(layered(where(TRENCHES, lambda x, y, c: y <= 3 and floor_ok(c), "p"),
@@ -47,14 +47,14 @@ level("Trenches", "trenches", mirror(TRENCHES),
 # throws back into the camps.
 SIEGE = [
     "###########",
-    "#P..s.s..s.",
+    "#P..s.s...Q",
     "#.#s#.#s#..",
     "#s.L.s..s.s",
     "#.#s#oooooo",
     "#s..so#####",
     "#.#.so#s.s.",
-    "#s.s.o#.ss.",
-    "#..s....s.M",
+    "#..s.o#.ss.",
+    "#R.s....s.M",
 ]
 level("Siege", "siege", mirror(SIEGE),
       paint=mirror_plain(layered(where(SIEGE, lambda x, y, c: x >= 7 and y >= 6 and floor_ok(c), "k"),
@@ -85,7 +85,7 @@ level("Bunker", "bunker", mirror(BUNKER),
 # and mind where a kick sends a bomb.
 MINES = [
     "#########",
-    "#P.s.o.s.",
+    "#P.s.o..Q",
     "#.#s.s#.s",
     "#s.o.s.os",
     "#.os.#.s.",
@@ -103,7 +103,7 @@ level("Minefield", "minefield", mirror(MINES),
 # right up at the river.
 FRONT = [
     "########################",
-    "#P..s.s..s..s.s..s.s.ooo",
+    "#P..s.s..s....s..s.s.ooo",
     "#.#s#.#s#.#s#.#s#.#s.ooo",
     "#s.s.s..s..s..s..s.s.ooo",
     "#.#s#.#.#s#.#.#s#.#..ooo",
@@ -116,7 +116,9 @@ FRONT = [
     "#..s.s..s.s..s.s.s.s....",
 ]
 _rear = lambda x, y, c: 1 <= x <= 9 and floor_ok(c)
-level("Front Line", "front_line", mirror(FRONT),
+# Four to a side: the corners, and halfway to the river along the edges.
+FRONT_MAP = put(mirror(FRONT), {(11, 1): "5", (35, 21): "6", (35, 1): "7", (11, 21): "8"})
+level("Front Line", "front_line", FRONT_MAP,
       paint=mirror_plain(layered(where(FRONT, _rear, "r"),
                                  where(FRONT, lambda x, y, c: floor_ok(c) and near(FRONT, x, y, "o"), "s"))),
       legend={"r": SHELLED, "s": SAND},

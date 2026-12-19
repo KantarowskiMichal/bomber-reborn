@@ -8,12 +8,12 @@ from level_kit import *  # noqa: F401,F403
 # Moss on the firm ground.
 SWAMP = [
     "#########",
-    "#P..s.gg.",
-    "#.#sggo#s",
+    "#P..s.g.Q",
+    "#.#sggo#.",
     "#s.gg.s.s",
     "#.gg#.#gg",
-    "#s.s.gg.s",
-    "#.ss.ggoo",
+    "#..s.gg.s",
+    "#R.s.ggoo",
 ]
 SWAMP_MIST = [
     ".........",
@@ -31,12 +31,12 @@ level("Swamp", "swamp", mirror(SWAMP), mirror(SWAMP_MIST),
 # muddy. The ferries (pads) cross them; goo shallows wade across.
 BAYOU = [
     "#############",
-    "#P..s.s.oo.s.",
-    "#.#s#.#.oo#s#",
+    "#P..s.s.oo..Q",
+    "#.#s#.#.oo#.#",
     "#s.s.s.ggs.s.",
     "#oooo.#oo.#.s",
     "#.s.g.ooos.A.",
-    "#s.s.s.s.oo.s",
+    "#R.s.s.s.oo.s",
 ]
 level("Bayou", "bayou", mirror(BAYOU),
       paint=mirror_plain(layered(where(BAYOU, lambda x, y, c: floor_ok(c), "m"),
@@ -47,15 +47,15 @@ level("Bayou", "bayou", mirror(BAYOU),
 # overgrown ruin in the middle - its courtyard poisonous.
 JUNGLE = [
     "##########",
-    "#P.ss.sss.",
-    "#.#ss#ss#s",
+    "#P.ss.ss.Q",
+    "#.#ss#ss#.",
     "#ss.sss.ss",
     "#s#s#.#s#s",
     "#ss.ss.s.s",
     "#s#s#s####",
     "#ss.sss#s.",
     "#.#s.s.#..",
-    "#s.ss.s..s",
+    "#R.ss.s..s",
 ]
 JUNGLE_MIST = [".........." for _ in range(8)] + ["........xx", ".......xxx"]
 level("Jungle", "jungle", mirror(JUNGLE), mirror(JUNGLE_MIST),
@@ -82,12 +82,12 @@ level("Oasis", "oasis", mirror(unmisted(OASIS)), mirror(mists(OASIS)),
 # and the crests are piled with crates.
 DUNES = [
     "############",
-    "#P..s.ss.s.s",
+    "#P..s.ss.s.Q",
     "#.#ssss.ss#.",
     "#++++++++++.",
     "#s.sss.sss.s",
     "#.ss.#sss.ss",
-    "#++++++++++.",
+    "#R+++++++++.",
 ]
 level("Dunes", "dunes", mirror(unmisted(DUNES)), mirror(mists(DUNES)),
       paint=mirror_plain(where(DUNES, lambda x, y, c: floor_ok(c), "d")), legend={"d": DUNE})
@@ -97,14 +97,14 @@ level("Dunes", "dunes", mirror(unmisted(DUNES)), mirror(mists(DUNES)),
 # anywhere at all, and ash (poison) drifts in the crater.
 VOLCANO = [
     "#########",
-    "#P..s.s..",
-    "#.#s#s#s#",
+    "#P..s.s.Q",
+    "#.#s#s#.#",
     "#s.s.s.s.",
     "#.#s.ooo.",
     "#s.s.o.x.",
     "#.#.so.s.",
-    "#s.s.o.x.",
-    "#..s....L",
+    "#..s.o.x.",
+    "#R.s....L",
 ]
 level("Volcano", "volcano", mirror(unmisted(VOLCANO)), mirror(mists(VOLCANO)),
       paint=mirror_plain(layered(where(VOLCANO, lambda x, y, c: floor_ok(c), "c"),
@@ -115,7 +115,7 @@ level("Volcano", "volcano", mirror(unmisted(VOLCANO)), mirror(mists(VOLCANO)),
 # only into the other fort - and the pond between is slick.
 SNOWBALL = [
     "##########",
-    "#P..s..iii",
+    "#P..s..iiQ",
     "#.#.s.#iii",
     "#s.sss.iii",
     "#.s...s.ii",
@@ -123,7 +123,7 @@ SNOWBALL = [
     "#.s...s.ii",
     "#s.sss.iii",
     "#.#.s.#iii",
-    "#P..s..iii",
+    "#P..s..iiQ",
     "##########",
 ]
 _fort = lambda x, y, c: 1 <= x <= 6 and floor_ok(c)
@@ -161,9 +161,9 @@ WATERFALL = [
     "#.s.sv",
     "#s#..v",
     "#.s.sv",
-    "#s#s.v",
-    "#..s.v",
-    "#s#.sv",
+    "#.#s.v",
+    "#R.s.v",
+    "#.#.sv",
     "#.s.sv",
     "#s#s.v",
     "#.s..v",

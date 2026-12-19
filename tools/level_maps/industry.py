@@ -8,12 +8,12 @@ from level_kit import *  # noqa: F401,F403
 # away - it's someone else's problem.
 FACTORY = [
     "##########",
-    "#P..s.s.s.",
+    "#P..s.s..Q",
     "#.#s#s#.#.",
     "#s>>>>@.s.",
     "#.#.#.#s#s",
-    "#s.s.s.s.s",
-    "#.ss.s.s..",
+    "#..s.s.s.s",
+    "#R.s.s.s..",
 ]
 level("Factory Floor", "factory_floor", mirror(FACTORY),
       paint=mirror_plain(layered(where(FACTORY, lambda x, y, c: floor_ok(c), "m"),
@@ -43,12 +43,12 @@ level("Foundry", "foundry", mirror(FOUNDRY),
 # doesn't step off in time.
 RECYCLING = [
     "###########",
-    "#P..s.s.s..",
+    "#P..s.s.s.Q",
     "#.#s#.#s#.#",
     "#s.s>>>>>oo",
     "#.#s#.#.#s#",
-    "#ss.s.s.s.s",
-    "#.s.s.ss.s.",
+    "#.s.s.s.s.s",
+    "#R..s.ss.s.",
 ]
 level("Recycling Plant", "recycling_plant", mirror(RECYCLING),
       paint=mirror_plain(layered(where(RECYCLING, lambda x, y, c: floor_ok(c), "c"),
@@ -60,14 +60,14 @@ level("Recycling Plant", "recycling_plant", mirror(RECYCLING),
 # flings what it gets anywhere.
 WAREHOUSE = [
     "############",
-    "#P..s.s.s.s.",
+    "#P..s.s.s..Q",
     "#.########.#",
     "#s.s.ss.s.s.",
     "#.###.####.#",
     "#ss.s.s.ss.s",
     "#.########.#",
-    "#>>>>>>>>>>v",
-    "#.s.s.ss.s.L",
+    "#.>>>>>>>>>v",
+    "#R.s.ss.s..L",
 ]
 level("Warehouse", "warehouse", mirror(WAREHOUSE),
       paint=mirror_plain(layered(where(WAREHOUSE, lambda x, y, c: floor_ok(c), "c"),
@@ -98,14 +98,14 @@ level("Loading Dock", "loading_dock", mirror_y(DOCK),
 # far side. Sparks (a storm) arc round the core.
 PLANT = [
     "#########",
-    "#P..s.s.s",
+    "#P..s.s.Q",
     "#.#s#.#.#",
     "#s.>>v.s.",
     "#.#^#v#.s",
     "#s.^<<.s.",
     "#.#.#.#.#",
-    "#s.s.s.ww",
-    "#.s.s.sww",
+    "#..s.s.ww",
+    "#R..s.sww",
 ]
 PLANT_ARCS = [
     ".........",

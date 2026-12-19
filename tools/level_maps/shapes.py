@@ -42,14 +42,14 @@ level("Spiral", "spiral", SPIRAL_MAP,
 # A ring round a solid middle, frosted and sprinkled.
 DONUT = [
     "#########",
-    "#P..s.s.s",
+    "#P..s.s.Q",
     "#.#s#.#..",
     "#s.s.s.s.",
     "#.#s#####",
     "#s.s#####",
     "#.s.#####",
-    "#s.s#####",
     "#..s#####",
+    "#R.s#####",
 ]
 level("Donut", "donut", mirror(DONUT),
       paint=mirror_plain(where(DONUT, lambda x, y, c: floor_ok(c), "f")),
@@ -101,15 +101,16 @@ TOWER = [
     "##.s#",
     "#s.s.",
     "#.#s.",
-    "#s.s.",
-    "#..A.",
+    "#..s.",
+    "#R.A.",
 ]
 level("Tower", "tower", mirror(TOWER),
       paint=mirror_plain(where(TOWER, lambda x, y, c: floor_ok(c), "b")), legend={"b": paint("6a4b3a", "bricks", "5a3e30")}, turned=True)
 
 
 def _cross(x, y):
-    spawns = {(7, 1): "1", (13, 19): "2", (19, 7): "3", (1, 13): "4"}
+    spawns = {(7, 1): "1", (13, 19): "2", (19, 7): "3", (1, 13): "4",
+              (13, 1): "5", (7, 19): "6", (1, 7): "7", (19, 13): "8"}
     if (x, y) in spawns:
         return spawns[(x, y)]
     if x in (0, 20) or y in (0, 20):
@@ -123,9 +124,9 @@ def _cross(x, y):
     return "s" if (abs(x - 10) + abs(y - 10)) % 3 != 1 else "."
 
 
-# A plus sign: a spawn at the tip of each arm, the fight in the middle.
+# A plus sign: two spawns at the tip of each arm, the fight in the middle.
 CROSS = ["".join(_cross(x, y) for x in range(21)) for y in range(21)]
 level("Cross", "cross", CROSS,
-      paint=layered(where(CROSS, lambda x, y, c: floor_ok(c) or c in "1234", "k"),
+      paint=layered(where(CROSS, lambda x, y, c: floor_ok(c) or c in "12345678", "k"),
                     where(CROSS, lambda x, y, c: floor_ok(c) and 7 <= x <= 13 and 7 <= y <= 13, "r")),
       legend={"k": CONCRETE, "r": CANVAS_RED})

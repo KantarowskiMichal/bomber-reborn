@@ -8,13 +8,13 @@ from level_kit import *  # noqa: F401,F403
 # avenues.
 DOWNTOWN = [
     "###########",
-    "#P..s...s..",
+    "#P..s.....Q",
     "#.##.###.##",
     "#.##s###s##",
     "#s..s.s.B..",
     "#s##.###.##",
     "#.##.###s##",
-    "#.s.A..s...",
+    "#R..A..s...",
 ]
 _street = lambda x, y, c: floor_ok(c)
 _junction = lambda x, y, c: floor_ok(c) and x in (1, 4, 8) and y in (1, 4, 7)
@@ -27,7 +27,7 @@ level("Downtown", "downtown", mirror(DOWNTOWN),
 # cover, and the sidewalks the only calm.
 HIGHWAY = [
     "#########################",
-    "#1.s.s.ss.s...s.ss.s.s.3#",
+    "#1.s.s.ss.s.5.s.ss.s.s.3#",
     "#.#s#.#.#s#.#.#s#.#.#s#.#",
     "#>>>>>>>>>>>>>>>>>>>>>>>#",
     "#.......................#",
@@ -50,12 +50,12 @@ level("Highway", "highway", rot180(HIGHWAY), rot180(HIGHWAY_MIST),
 # and the aisles between to run down.
 LOT = [
     "#########",
-    "#P.......",
+    "#P......Q",
     "#.s.ss.s.",
     "#.#####.#",
     "#.ss.s.s.",
     "#........",
-    "#.s.ss.ss",
+    "#R..ss.ss",
 ]
 level("Parking Lot", "parking_lot", mirror(LOT),
       paint=mirror_plain(layered(where(LOT, lambda x, y, c: floor_ok(c), "a"),
@@ -84,12 +84,12 @@ level("Roundabout", "roundabout", pinwheel(ROUNDABOUT, "L"),
 # and a stairwell pad down one roof and up another.
 ROOFTOPS = [
     "##########",
-    "#P.s.so.s.",
+    "#P.s.so..Q",
     "#.#s.so.#s",
     "#s.s.s..s.",
     "#ooo.oo.oo",
-    "#s.s.so.s.",
-    "#.s.A.o.s.",
+    "#..s.so.s.",
+    "#R..A.o.s.",
 ]
 level("Rooftops", "rooftops", mirror(ROOFTOPS),
       paint=mirror_plain(layered(where(ROOFTOPS, lambda x, y, c: floor_ok(c), "r"),
@@ -100,7 +100,7 @@ level("Rooftops", "rooftops", mirror(ROOFTOPS),
 # few ways from one alley to the next.
 ALLEYS = [
     "#######",
-    "#P.s#.s",
+    "#P.s#.Q",
     "#.#s#s.",
     "#s..s..",
     "###.###",
@@ -109,7 +109,7 @@ ALLEYS = [
     "#s.g..s",
     "##.####",
     "#.s.s.s",
-    "#s.#g..",
+    "#R.#g..",
 ]
 level("Alleyways", "alleyways", mirror(ALLEYS),
       paint=mirror_plain(where(ALLEYS, lambda x, y, c: floor_ok(c), "a")), legend={"a": paint("3b3a3f", "bricks", "333237")}, turned=True)
@@ -145,15 +145,15 @@ level("Subway", "subway", rot180(SUBWAY),
 # each pad going to the others on its line.
 METRO = [
     "########",
-    "#P..s.s.",
-    "#.#s#A#s",
+    "#P..s..Q",
+    "#.#s#A#.",
     "#s.s.s.s",
     "#.#B#.#.",
     "#s...s.s",
     "#.#s#.#C",
     "#s.s.s..",
     "#.#.#D#.",
-    "#s.s....",
+    "#R.s....",
 ]
 _numbers = {(5, 1): "1", (3, 5): "2", (7, 7): "3", (5, 9): "4"}
 level("Metro", "metro", mirror(METRO),

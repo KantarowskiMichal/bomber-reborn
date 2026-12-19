@@ -7,7 +7,7 @@ from level_kit import *  # noqa: F401,F403
 # launchers that lob only into the other team's end zone.
 _GRID_TOP = [
     "#############",
-    "#P.s.s..s.s..",
+    "#P.s.s..s.s.Q",
     "#..#.s#.s.#s.",
     "#s..s..s.s..s",
     "#.s.#s.s#.s.s",
@@ -17,10 +17,10 @@ _GRID_TOP = [
 GRIDIRON = mirror_x(_GRID_TOP + _GRID_TOP[-2::-1])
 _W = len(GRIDIRON[0])
 level("Gridiron", "gridiron", GRIDIRON,
-      paint=layered(where(GRIDIRON, lambda x, y, c: floor_ok(c) or c in "1234", "t"),
-                    where(GRIDIRON, lambda x, y, c: (floor_ok(c) or c in "1234") and x in (4, 8, 12, 16, 20), "l"),
-                    where(GRIDIRON, lambda x, y, c: (floor_ok(c) or c in "1234") and x <= 3, "b"),
-                    where(GRIDIRON, lambda x, y, c: (floor_ok(c) or c in "1234") and x >= _W - 4, "r")),
+      paint=layered(where(GRIDIRON, lambda x, y, c: floor_ok(c) or c in "12345678", "t"),
+                    where(GRIDIRON, lambda x, y, c: (floor_ok(c) or c in "12345678") and x in (4, 8, 12, 16, 20), "l"),
+                    where(GRIDIRON, lambda x, y, c: (floor_ok(c) or c in "12345678") and x <= 3, "b"),
+                    where(GRIDIRON, lambda x, y, c: (floor_ok(c) or c in "12345678") and x >= _W - 4, "r")),
       legend={"t": TURF, "l": TURF_LINE, "b": paint("2d5ea8"), "r": paint("b8322f")},
       zones=zone_rows(layered(where(GRIDIRON, lambda x, y, c: floor_ok(c) and x <= 3, "b"),
                               where(GRIDIRON, lambda x, y, c: floor_ok(c) and x >= _W - 4, "a"))))
@@ -45,7 +45,7 @@ level("Bowling Alley", "bowling_alley", rot180([
 # the nets either end.
 RINK = [
     "###########",
-    "#P.iii.iii.",
+    "#P.iii.iiiQ",
     "#.#ii#.#ii.",
     "#s.is..sii.",
     "#.#ii#.#is.",
@@ -61,37 +61,37 @@ level("Ice Rink", "ice_rink", mirror(RINK),
 # you to another knight.
 CHESS = [
     "#########",
-    "#P.s.s.s.",
+    "#P.s.s..Q",
     "#.#.#s#.#",
     "#s.s.s.s.",
     "#.#s#.#s#",
     "#s.A.s.s.",
     "#.#s#.#.#",
-    "#s.s.s.s.",
-    "#.s.s.s..",
+    "#..s.s.s.",
+    "#R..s.s..",
 ]
 CHESSBOARD = mirror(CHESS)
 _square = lambda x, y: (x // 2 + y // 2) % 2  # 2 x 2 squares: both colors show between the crates
 level("Chessboard", "chessboard", CHESSBOARD,
-      paint=layered(where(CHESSBOARD, lambda x, y, c: (floor_ok(c) or c in "1234") and _square(x, y) == 0, "l"),
-                    where(CHESSBOARD, lambda x, y, c: (floor_ok(c) or c in "1234") and _square(x, y) == 1, "d")),
+      paint=layered(where(CHESSBOARD, lambda x, y, c: (floor_ok(c) or c in "12345678") and _square(x, y) == 0, "l"),
+                    where(CHESSBOARD, lambda x, y, c: (floor_ok(c) or c in "12345678") and _square(x, y) == 1, "d")),
       legend={"l": CHECK_LIGHT, "d": CHECK_DARK})
 
 # The roulette wheel (a belt loop) spins round the jackpot in the middle;
 # slot machines (launchers) pay out anywhere on the carpet.
 CASINO = [
     "##########",
-    "#P..s.s.s.",
-    "#.#s#.#.#s",
+    "#P..s.s..Q",
+    "#.#s#.#.#.",
     "#s.s.L.s..",
     "#.#.#.....",
     "#s.s..ss.s",
     "#.#s#.s.s.",
-    "#s.s.s.s.*",
+    "#R.s.s.s.*",
 ]
 CASINO_MAP = loop(mirror(CASINO), 6, 4, 12, 10)
 level("Casino", "casino", CASINO_MAP,
-      paint=layered(where(CASINO_MAP, lambda x, y, c: floor_ok(c) or c in "1234", "c"),
+      paint=layered(where(CASINO_MAP, lambda x, y, c: floor_ok(c) or c in "12345678", "c"),
                     where(CASINO_MAP, lambda x, y, c: floor_ok(c) and 7 <= x <= 11 and 5 <= y <= 9 and (x + y) % 2 == 0, "r"),
                     where(CASINO_MAP, lambda x, y, c: floor_ok(c) and 7 <= x <= 11 and 5 <= y <= 9 and (x + y) % 2 == 1, "k")),
       legend={"c": CARPET, "r": CANVAS_RED, "k": CANVAS_BLACK})
@@ -100,7 +100,7 @@ level("Casino", "casino", CASINO_MAP,
 # cushions (arrows) that turn any kicked bomb back into play.
 POOL = [
     "############",
-    "#P..s.s..s..",
+    "#P..s.s..s.Q",
     "#.o↓↓s↓↓↓↓.o",
     "#.→.s.s.s.s.",
     "#s→.s...s.s.",
@@ -116,12 +116,12 @@ level("Pool Hall", "pool_hall", mirror(POOL),
 # slopes (arrows) that send a bomb off down the fairway.
 GOLF = [
     "#########",
-    "#P..s.s..",
+    "#P..s.s.Q",
     "#.#s→s#.s",
     "#s.gg.o.s",
     "#.#gg#.↓.",
-    "#s..s.s.s",
-    "#.s.oo.s.",
+    "#...s.s.s",
+    "#R..oo.s.",
 ]
 level("Mini Golf", "mini_golf", mirror(GOLF),
       paint=mirror_plain(layered(where(GOLF, lambda x, y, c: floor_ok(c), "t"),
@@ -157,18 +157,18 @@ DART = [
 DARTBOARD = pinwheel(DART, ".")
 _ring = lambda x, y: max(abs(x - 7), abs(y - 7))
 level("Dartboard", "dartboard", DARTBOARD,
-      paint=layered(where(DARTBOARD, lambda x, y, c: (floor_ok(c) or c in "1234") and _ring(x, y) % 2 == 0, "k"),
-                    where(DARTBOARD, lambda x, y, c: (floor_ok(c) or c in "1234") and _ring(x, y) % 2 == 1, "w"),
+      paint=layered(where(DARTBOARD, lambda x, y, c: (floor_ok(c) or c in "12345678") and _ring(x, y) % 2 == 0, "k"),
+                    where(DARTBOARD, lambda x, y, c: (floor_ok(c) or c in "12345678") and _ring(x, y) % 2 == 1, "w"),
                     where(DARTBOARD, lambda x, y, c: floor_ok(c) and _ring(x, y) == 1, "g"),
                     where(DARTBOARD, lambda x, y, c: floor_ok(c) and _ring(x, y) == 0, "r")),
       legend={"k": CANVAS_BLACK, "w": paint("efe3c4"), "g": paint("2f8a4a"), "r": CANVAS_RED},
       zones=zone_rows(where(DARTBOARD, lambda x, y, c: floor_ok(c) and _ring(x, y) <= 2, "a")))
 
-# The arena: a round floor of sand, gates (pads) at either side, the crowd
-# behind the walls.
+# The arena: a round floor of sand, gates (pads) either side of the middle,
+# the crowd behind the walls.
 COLOSSEUM = [
     "##########",
-    "######....",
+    "######...Q",
     "####P..s.s",
     "###..s.s..",
     "##.s.s.s.s",
@@ -176,7 +176,7 @@ COLOSSEUM = [
     "#..s.s.s.s",
     "#.s.s.s...",
     "#.s.s.s.s.",
-    "#A.s.s.s.s",
+    "#R.s.A.s.s",
 ]
 level("Colosseum", "colosseum", mirror(COLOSSEUM),
       paint=mirror_plain(where(COLOSSEUM, lambda x, y, c: floor_ok(c), "s")), legend={"s": SAND})
