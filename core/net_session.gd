@@ -56,6 +56,11 @@ const KICK_DELAY := 0.3
 const DROP_TIMEOUT_MS := 4000
 ## How long a client keeps trying to reconnect (s), and how often.
 const RECONNECT_TIME := 60.0
+## ENet's packet throttle (see _configure_connection): how often it's
+## measured (ms, ENet's default) and how fast it goes up and down (in 32nds).
+const THROTTLE_INTERVAL := 5000
+const THROTTLE_ACCELERATION := 2
+const THROTTLE_DECELERATION := 0
 const RECONNECT_INTERVAL := 1.5
 
 ## Hosting, connecting, joined; or offline.
@@ -609,20 +614,28 @@ func _deliver_queued_events() -> void:
 # =============================================================================
 
 func _on_connected_to_server() -> void:
-	_set_drop_timeout(HOST_PEER)
+	_configure_connection(HOST_PEER)
 	_hello.rpc_id(HOST_PEER, PROTOCOL_VERSION, game_version(), token, _local_slots)
 
 
 func _on_peer_connected(peer: int) -> void:
 	if state == State.HOSTING:
-		_set_drop_timeout(peer)
+		_configure_connection(peer)
 
 
-## Notice a dead connection within DROP_TIMEOUT_MS (ENet waits up to 30 s).
-func _set_drop_timeout(peer: int) -> void:
+## Sets up a new connection: a dead one is noticed within DROP_TIMEOUT_MS
+## (ENet waits up to 30 s), and ENet's packet throttle never drops anything.
+## The throttle is meant for congested links: each time the round trip time
+## jumps it drops a share of the unreliable packets before they're sent -
+## snapshots and held directions, which are small and already sent at a set
+## rate, and a client missing snapshots sees the game stutter. With
+## THROTTLE_DECELERATION 0 it stays at full (ENet tells the other end too).
+func _configure_connection(peer: int) -> void:
 	var enet := _api.multiplayer_peer as ENetMultiplayerPeer
-	if enet and enet.get_peer(peer):
-		enet.get_peer(peer).set_timeout(32, DROP_TIMEOUT_MS / 2, DROP_TIMEOUT_MS)
+	var connection := enet.get_peer(peer) if enet else null
+	if connection:
+		connection.set_timeout(32, DROP_TIMEOUT_MS / 2, DROP_TIMEOUT_MS)
+		connection.throttle_configure(THROTTLE_INTERVAL, THROTTLE_ACCELERATION, THROTTLE_DECELERATION)
 
 
 func _on_connection_failed() -> void:
