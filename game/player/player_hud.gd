@@ -1,9 +1,8 @@
 class_name PlayerHud
 extends Node2D
 ## Small HUD drawn around a player (when the HUD is set to follow players):
-## - above: a pill with one bomb icon per bomb - solid when ready, filling up
-##   like a pie chart while reloading,
-## - below (SNAP mode only): a bar showing the cooldown until the next step.
+## a pill above them with one bomb icon per bomb - solid when ready, filling
+## up like a pie chart while reloading - their lives and the item they hold.
 ##
 ## Curses aren't shown here: the player's own curse animation (PlayerSprite)
 ## already says it right where you're looking. The corner panels still show
@@ -54,11 +53,6 @@ func _should_show() -> bool:
 func _draw() -> void:
 	var radius := GameSettings.player_hitbox_size * 0.5
 	_draw_bombs(Vector2(0, -radius - 10.0))
-	if GameSettings.movement_mode == GameSettings.MovementMode.SNAP:
-		var left := _player.get_move_cooldown_left()
-		if left > 0.0:
-			var width := radius * 1.5
-			HudDrawing.bar(self, Rect2(-width * 0.5, radius + 5.0, width, 3.0), left, Color(1, 1, 1, 0.9))
 
 
 func _draw_bombs(center: Vector2) -> void:

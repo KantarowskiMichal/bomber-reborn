@@ -8,7 +8,6 @@ var arena: Arena
 
 
 func before_each() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	GameSettings.bomb_move_delay = 0.03
 	GameSettings.bomb_fuse_time = 10.0
 
@@ -59,9 +58,9 @@ func test_goo_slows_players_down() -> void:
 	GameSettings.sticky_slowdown = 50.0
 	var player := _player_at(Vector2i(1, 1))
 	var normal := player.get_speed()
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_almost_eq(player.get_speed(), normal * 0.5, 0.001, "half speed in the goo")
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_almost_eq(player.get_speed(), normal, 0.001, "full speed out of it")
 
 
@@ -70,9 +69,8 @@ func test_goo_slows_players_down() -> void:
 func test_walking_into_a_warp_field_comes_out_the_other_side() -> void:
 	_build(["########", "#..www.#", "########"])
 	var player := _player_at(Vector2i(2, 1))
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_eq(player.grid_pos, Vector2i(6, 1), "straight through the field")
-	assert_eq(player.position, Grid.grid_to_world(Vector2i(6, 1)))
 
 
 func test_the_way_out_is_where_the_line_leaves_the_field() -> void:
@@ -83,20 +81,21 @@ func test_the_way_out_is_where_the_line_leaves_the_field() -> void:
 		"a wall where it would come out: no way through")
 
 
-func test_a_blocked_warp_lets_you_stand_on_it() -> void:
+func test_a_warp_with_its_way_out_blocked_sends_you_back() -> void:
 	_build(["#######", "#..ww.#", "#######"])
 	arena.place_bomb(Vector2i(5, 1), 1)
 	var player := _player_at(Vector2i(2, 1))
-	player.try_move(Vector2i.RIGHT)
-	assert_eq(player.grid_pos, Vector2i(3, 1), "the exit is blocked by a bomb")
+	for i in 20:
+		player.walk(Vector2.RIGHT, 1.0 / 60.0)
+		assert_false(arena.is_warp(player.grid_pos), "never left standing in the field")
+	assert_eq(player.grid_pos, Vector2i(2, 1), "the exit is blocked by a bomb: back out the way in")
 
 
 func test_free_movement_warps_too() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_build(["########", "#..www.#", "########"])
 	var player := _player_at(Vector2i(2, 1))
 	for i in 20:
-		player.free_move(Vector2.RIGHT, 1.0 / 60.0)
+		player.walk(Vector2.RIGHT, 1.0 / 60.0)
 	assert_eq(player.grid_pos, Vector2i(6, 1))
 
 
@@ -129,18 +128,18 @@ func test_a_kicked_bomb_bounces_off_a_warp_with_a_crate_behind_it() -> void:
 func test_a_teleporter_takes_you_to_its_twin() -> void:
 	_build(["#########", "#.A...A.#", "#########"])
 	var player := _player_at(Vector2i(1, 1))
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_eq(player.grid_pos, Vector2i(6, 1), "on the other pad")
-	player.try_move(Vector2i.RIGHT)
-	player.try_move(Vector2i.LEFT)
+	walk_tile(player, Vector2i.RIGHT)
+	walk_tile(player, Vector2i.LEFT)
 	assert_eq(player.grid_pos, Vector2i(2, 1), "stepping back on takes you back")
 
 
 func test_arriving_on_a_pad_doesnt_send_you_back() -> void:
 	_build(["#########", "#.A...A.#", "#########"])
 	var player := _player_at(Vector2i(1, 1))
-	player.try_move(Vector2i.RIGHT)
-	player.try_move(Vector2i.UP)  # bumps the wall, stays on the pad
+	walk_tile(player, Vector2i.RIGHT)
+	walk_tile(player, Vector2i.UP)  # bumps the wall, stays on the pad
 	assert_eq(player.grid_pos, Vector2i(6, 1))
 
 
@@ -149,7 +148,7 @@ func test_standing_on_a_pad_sends_you_again() -> void:
 	# The right pad is walled in: you'd be stuck there.
 	_build(["#########", "#.A...#A#", "#########"])
 	var player := _player_at(Vector2i(1, 1))
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_eq(player.grid_pos, Vector2i(7, 1), "on the walled-in pad")
 	player._tick_teleporter_wait(1.5)
 	assert_eq(player.grid_pos, Vector2i(7, 1), "not long enough yet")
@@ -157,9 +156,9 @@ func test_standing_on_a_pad_sends_you_again() -> void:
 	assert_eq(player.grid_pos, Vector2i(2, 1), "sent back out")
 	assert_eq(player.position, Grid.grid_to_world(Vector2i(2, 1)))
 	player._tick_teleporter_wait(1.5)
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	player._tick_teleporter_wait(1.0)
-	player.try_move(Vector2i.LEFT)  # back on: over to the walled-in pad
+	walk_tile(player, Vector2i.LEFT)  # back on: over to the walled-in pad
 	assert_eq(player.grid_pos, Vector2i(7, 1))
 	player._tick_teleporter_wait(1.5)
 	assert_eq(player.grid_pos, Vector2i(7, 1), "stepping off started the wait over")
@@ -230,7 +229,7 @@ func test_no_teleport_onto_a_bomb() -> void:
 	arena.place_bomb(Vector2i(2, 1), 1)  # it teleports over, and stays on the twin
 	assert_true(await _until(func() -> bool: return arena.bombs.has(Vector2i(6, 1))))
 	var player := _player_at(Vector2i(1, 1))
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_eq(player.grid_pos, Vector2i(2, 1), "the twin is taken: stays on the pad")
 
 
@@ -338,14 +337,13 @@ func test_special_tiles_fall_into_the_void() -> void:
 
 
 func test_free_movement_warps_at_an_angle() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_build(["##########", "#........#", "#..www...#", "#..www...#", "#..www...#", "#........#", "##########"])
 	var player := _player_at(Vector2i(2, 1))
 	player.position = Grid.grid_to_world(Vector2i(2, 1)) + Vector2(10, 10)
 	var heading := Vector2(1, 1).normalized()
 	var start := player.position
 	for i in 60:
-		player.free_move(heading, 1.0 / 60.0)
+		player.walk(heading, 1.0 / 60.0)
 		if player.grid_pos.x >= 6:
 			break
 	assert_eq(player.grid_pos, Vector2i(6, 5), "came out diagonally, at the far corner")
@@ -424,7 +422,6 @@ func test_fully_sticky_goo_stops_a_kicked_bomb() -> void:
 
 
 func test_a_bomb_slows_only_from_the_goo_edge() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.SMOOTH
 	GameSettings.bomb_move_delay = 0.4
 	GameSettings.sticky_bomb_slowdown = 100.0
 	_build(["#######", "#..g..#", "#######"])
@@ -438,11 +435,10 @@ func test_a_bomb_slows_only_from_the_goo_edge() -> void:
 
 
 func test_wading_through_goo_ripples() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_build(["#######", "#.ggg.#", "#######"])
 	var player := _player_at(Vector2i(1, 1))
 	for i in 30:
-		player.free_move(Vector2.RIGHT, 1.0 / 60.0)
+		player.walk(Vector2.RIGHT, 1.0 / 60.0)
 		player._ripple_goo()
 	var ripples := arena.get_children().filter(func(child: Node) -> bool: return child is GooRipple)
 	assert_true(ripples.size() >= 2, "rings in the goo: %d" % ripples.size())
@@ -473,7 +469,7 @@ func test_a_thrown_bomb_bounces_off_a_warp_with_a_wall_behind_it() -> void:
 func test_going_through_a_warp_shows_the_way_through() -> void:
 	_build(["########", "#..www.#", "########"])
 	var player := _player_at(Vector2i(2, 1))
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_true(arena.get_children().any(func(child: Node) -> bool: return child is WarpTrail), "a bolt across the field")
 	assert_true(player.get_children().any(func(child: Node) -> bool: return child is TeleportFlash), "a flash on the player")
 

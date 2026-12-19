@@ -12,7 +12,6 @@ var arena: Arena
 
 func before_each() -> void:
 	super.before_each()
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	GameSettings.bomb_fuse_time = 10.0
 	GameSettings.bomb_move_delay = 0.03
 

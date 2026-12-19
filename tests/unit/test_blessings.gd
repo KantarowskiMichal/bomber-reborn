@@ -15,7 +15,6 @@ var player: Player
 
 func before_each() -> void:
 	super.before_each()
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	GameSettings.explosion_duration = 0.2
 	for type: Player.BlessingType in Player.BlessingType.values().slice(1):
 		_duration(type, 30.0)
@@ -147,7 +146,7 @@ func test_picking_one_up_blesses_for_a_while() -> void:
 	_build()
 	_duration(Player.BlessingType.MAX_FIRE, 0.3)
 	arena.spawn_powerup(Vector2i(2, 1), Powerup.Type.BLESS_MAX_FIRE)
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	await _frames(2)
 	assert_true(player.has_blessing(Player.BlessingType.MAX_FIRE))
 	await wait_seconds(0.4)
@@ -217,7 +216,7 @@ func test_a_chomper_eats_players_it_touches() -> void:
 	assert_false(arena.is_chomper_hunting(player))
 	arena._chomp()
 	assert_true(other.is_alive, "not touching yet")
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	other.position = player.position + Vector2(30, 0)
 	arena._chomp()
 	assert_false(other.is_alive, "eaten")
@@ -240,21 +239,19 @@ func test_chompers_dont_eat_each_other_or_ghosts() -> void:
 func test_a_ghost_floats_through_walls_and_crates() -> void:
 	_build(["#######", "#.s#..#", "#######"])
 	_bless(Player.BlessingType.GHOST)
-	assert_true(player.try_move(Vector2i.RIGHT), "into the crate")
-	player._move_timer = 0.0
-	assert_true(player.try_move(Vector2i.RIGHT), "into the wall")
+	assert_true(walk_tile(player, Vector2i.RIGHT), "into the crate")
+	assert_true(walk_tile(player, Vector2i.RIGHT), "into the wall")
 	assert_eq(player.grid_pos, Vector2i(3, 1))
-	assert_true(player.try_move(Vector2i.UP), "the outer wall too")
-	assert_false(player.try_move(Vector2i.UP), "but not out of the arena")
+	assert_true(walk_tile(player, Vector2i.UP), "the outer wall too")
+	assert_false(walk_tile(player, Vector2i.UP), "but not out of the arena")
 
 
 func test_a_ghost_floats_through_walls_moving_freely() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_build(["#######", "#..#..#", "#######"])
 	player.spawn_at(Vector2i(2, 1))
 	_bless(Player.BlessingType.GHOST)
 	for i in 60:
-		player.free_move(Vector2.RIGHT, STEP)
+		player.walk(Vector2.RIGHT, STEP)
 	assert_true(player.grid_pos.x >= 4, "through the wall: %s" % player.grid_pos)
 
 
@@ -264,9 +261,8 @@ func test_nothing_hurts_a_ghost() -> void:
 	arena.explode_at(Vector2i(1, 1), 1)
 	await _frames(3)
 	assert_true(player.is_alive, "fire")
-	player.try_move(Vector2i.RIGHT)
-	player._move_timer = 0.0
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_eq(player.grid_pos, Vector2i(3, 1))
 	assert_true(player.is_alive, "over a hole")
 
@@ -277,7 +273,7 @@ func test_a_ghost_cant_drop_bombs_or_pick_things_up() -> void:
 	player.use_bomb_action()
 	assert_false(arena.has_bomb_at(player.grid_pos), "no bombs")
 	var powerup := arena.spawn_powerup(Vector2i(2, 1), Powerup.Type.EXTRA_BOMB)
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	await _frames(2)
 	assert_true(is_instance_valid(powerup) and not powerup.is_queued_for_deletion(), "floats over it")
 	assert_eq(player.max_bombs, 1)
@@ -293,7 +289,7 @@ func test_the_ghost_ends_solid_on_a_floor_tile() -> void:
 	_build(["#######", "#..#..#", "#######"])
 	_duration(Player.BlessingType.GHOST, 0.2)
 	_bless(Player.BlessingType.GHOST)
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	await wait_seconds(0.3)
 	assert_false(player.is_ghost())
 	assert_true(player.is_alive, "on floor: fine")
@@ -303,9 +299,8 @@ func test_the_ghost_ending_inside_a_wall_kills() -> void:
 	_build(["#######", "#..#..#", "#######"])
 	_duration(Player.BlessingType.GHOST, 0.2)
 	_bless(Player.BlessingType.GHOST)
-	player.try_move(Vector2i.RIGHT)
-	player._move_timer = 0.0
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_false(player.can_become_solid())
 	await wait_seconds(0.3)
 	assert_false(player.is_alive, "stuck in the wall")
@@ -315,7 +310,7 @@ func test_the_ghost_ending_over_a_hole_falls() -> void:
 	_build(["#######", "#.o...#", "#######"])
 	_duration(Player.BlessingType.GHOST, 0.2)
 	_bless(Player.BlessingType.GHOST)
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	await wait_seconds(0.3)
 	assert_false(player.is_alive)
 
@@ -323,13 +318,11 @@ func test_the_ghost_ending_over_a_hole_falls() -> void:
 func test_interact_ends_the_ghost_early_where_its_safe() -> void:
 	_build(["#######", "#..#..#", "#######"])
 	_bless(Player.BlessingType.GHOST)
-	player.try_move(Vector2i.RIGHT)
-	player._move_timer = 0.0
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	player.use_interact()
 	assert_true(player.is_ghost(), "in a wall: not now")
-	player._move_timer = 0.0
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	player.use_interact()
 	assert_false(player.is_ghost(), "on the floor: solid again")
 	assert_true(player.is_alive)
@@ -407,17 +400,8 @@ func test_time_stop_holds_everyone_elses_fuses_and_slows_them() -> void:
 func test_juggernaut_smashes_crates_it_walks_into() -> void:
 	_build(["#######", "#.s...#", "#######"])
 	_bless(Player.BlessingType.JUGGERNAUT)
-	assert_true(player.try_move(Vector2i.RIGHT))
-	assert_eq(player.grid_pos, Vector2i(1, 1), "the step was the smash")
-	assert_ne(arena.get_cell_type(Vector2i(2, 1)), Arena.CellType.SOFT_BLOCK, "smashed")
-
-
-func test_juggernaut_smashes_crates_moving_freely() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
-	_build(["#######", "#.s...#", "#######"])
-	_bless(Player.BlessingType.JUGGERNAUT)
 	for i in 30:
-		player.free_move(Vector2.RIGHT, STEP)
+		player.walk(Vector2.RIGHT, STEP)
 	assert_ne(arena.get_cell_type(Vector2i(2, 1)), Arena.CellType.SOFT_BLOCK)
 
 
@@ -425,42 +409,32 @@ func test_juggernaut_kicks_without_kick() -> void:
 	_build()
 	_bless(Player.BlessingType.JUGGERNAUT)
 	var bomb := arena.place_bomb(Vector2i(2, 1), 1)
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_true(bomb.is_moving, "kicked")
-
-
-func test_a_sapper_defuses_other_players_bombs_and_walks_on() -> void:
-	_build()
-	_bless(Player.BlessingType.SAPPER)
-	var theirs := arena.place_bomb(Vector2i(2, 1), 1, Color.WHITE, -1.0, &"bomb_place", 2)
-	assert_true(player.try_move(Vector2i.RIGHT))
-	assert_eq(player.grid_pos, Vector2i(2, 1), "walked onto its tile")
-	assert_true(theirs.is_defused())
-	assert_false(arena.has_bomb_at(Vector2i(2, 1)))
-	var exploded := [false]
-	theirs.exploded.connect(func(_cell: Vector2i, _range: int) -> void: exploded[0] = true)
-	theirs.trigger_explosion()
-	assert_false(exploded[0], "it never goes off")
 
 
 func test_a_sappers_own_bombs_stay_solid() -> void:
 	_build()
 	_bless(Player.BlessingType.SAPPER)
 	arena.place_bomb(Vector2i(2, 1), 1, Color.WHITE, -1.0, &"bomb_place", 1)
-	assert_false(player.try_move(Vector2i.RIGHT))
+	assert_false(walk_tile(player, Vector2i.RIGHT))
 	assert_false((arena.bombs[Vector2i(2, 1)] as Bomb).is_defused())
 
 
-func test_a_sapper_defuses_bombs_it_touches_moving_freely() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
+func test_a_sapper_defuses_other_players_bombs_it_touches_and_walks_on() -> void:
 	_build()
 	_bless(Player.BlessingType.SAPPER)
 	var theirs := arena.place_bomb(Vector2i(3, 1), 1, Color.WHITE, -1.0, &"bomb_place", 2)
 	for i in 30:
-		player.free_move(Vector2.RIGHT, STEP)
+		player.walk(Vector2.RIGHT, STEP)
 		arena._defuse_for_sappers()
 	assert_true(theirs.is_defused())
+	assert_false(arena.has_bomb_at(Vector2i(3, 1)))
 	assert_true(player.position.x > Grid.grid_to_world(Vector2i(2, 1)).x, "walked on over it")
+	var exploded := [false]
+	theirs.exploded.connect(func(_cell: Vector2i, _range: int) -> void: exploded[0] = true)
+	theirs.trigger_explosion()
+	assert_false(exploded[0], "it never goes off")
 
 
 # --- Blink and magnet ------------------------------------------------------------
@@ -503,7 +477,7 @@ func test_a_chomper_drops_no_bombs() -> void:
 func test_a_ghost_cant_become_solid_in_a_warp_field() -> void:
 	_build(["#######", "#.w...#", "#######"])
 	_bless(Player.BlessingType.GHOST)
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_false(player.can_become_solid())
 	player.use_interact()
 	assert_true(player.is_ghost(), "not there")
@@ -512,7 +486,7 @@ func test_a_ghost_cant_become_solid_in_a_warp_field() -> void:
 func test_a_ghost_ending_on_a_teleporter_pad_goes_through() -> void:
 	_build(["#######", "#.A.A.#", "#######"])
 	_bless(Player.BlessingType.GHOST)
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	player.use_interact()
 	assert_false(player.is_ghost())
 	assert_eq(player.grid_pos, Vector2i(4, 1), "sent on to the other pad")
@@ -536,24 +510,22 @@ func test_magnet_pulls_power_ups_but_not_curses() -> void:
 # --- Looks and feel ----------------------------------------------------------
 
 func test_a_juggernaut_shakes_the_ground_as_they_walk() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_build()
 	_bless(Player.BlessingType.JUGGERNAUT)
 	var shakes := [0]
 	arena.shake_requested.connect(func(_strength: float) -> void: shakes[0] += 1)
 	for i in 40:
-		player.free_move(Vector2.RIGHT, STEP)
+		player.walk(Vector2.RIGHT, STEP)
 		player._show_state()
 	assert_true(shakes[0] >= 2, "a shake every few steps: %d" % shakes[0])
 	assert_true(arena.get_children().any(func(child: Node) -> bool: return child is TremorEffect))
 
 
 func test_a_fire_walker_leaves_burning_footprints() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_build()
 	_bless(Player.BlessingType.MAX_FIRE)
 	for i in 40:
-		player.free_move(Vector2.RIGHT, STEP)
+		player.walk(Vector2.RIGHT, STEP)
 		player._show_state()
 	assert_true(arena.get_children().any(func(child: Node) -> bool: return child is FireFootprint))
 

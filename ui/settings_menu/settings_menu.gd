@@ -423,9 +423,14 @@ func get_option(key: String) -> Control:
 
 
 func _focus_first_option() -> void:
-	for control in _sections_box.find_children("*", "Control", true, false):
+	var controls := _sections_box.find_children("*", "Control", true, false)
+	for control: Control in controls:
 		if control.has_meta(&"setting_key"):
-			(control as Control).grab_focus()
+			control.grab_focus()
+			return
+	for control: Control in controls:  # (a tab with no settings, e.g. Controls: its first button)
+		if control.focus_mode == Control.FOCUS_ALL and control.is_visible_in_tree():
+			control.grab_focus()
 			return
 	_back_button.grab_focus()
 

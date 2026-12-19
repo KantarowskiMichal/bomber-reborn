@@ -2,6 +2,7 @@
 # Runs the unit tests headless.
 #   ./tests/run_tests.sh           all tests
 #   ./tests/run_tests.sh arena     only test files whose name contains "arena"
+#   ./tests/run_tests.sh arena bomb   ...or any of several
 # Set GODOT=/path/to/godot if the binary isn't called "godot".
 set -uo pipefail
 cd "$(dirname "$0")/.."

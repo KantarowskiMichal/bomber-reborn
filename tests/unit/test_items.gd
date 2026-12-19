@@ -12,7 +12,6 @@ var player: Player
 
 func before_each() -> void:
 	super.before_each()
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	GameSettings.explosion_duration = 0.2
 	GameSettings.bomb_fuse_time = 10.0
 
@@ -66,7 +65,7 @@ func test_a_share_of_drops_are_items() -> void:
 func test_picking_one_up_holds_it() -> void:
 	_build()
 	_item_on_floor(Vector2i(2, 1), Powerup.Type.ITEM_SHOCKWAVE)
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	await _frames(2)
 	assert_eq(player.items.held, Player.ItemType.SHOCKWAVE)
 
@@ -544,7 +543,6 @@ func test_a_decoy_speed_of_0_is_its_players() -> void:
 ## Free movement: it never pushes into a wall, and it isn't always in the
 ## middle of its tile (as it would be going tile to tile).
 func test_in_free_movement_a_decoy_moves_freely() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	GameSettings.item_decoy_time = 60.0
 	_build(["#########", "#.......#", "#.#.#.#.#", "#.......#", "#.#.#.#.#", "#.......#", "#########"])
 	_give(Player.ItemType.DECOY)

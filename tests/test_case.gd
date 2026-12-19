@@ -73,6 +73,36 @@ func wait_seconds(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 
 
+## Walks `player` one tile `direction`-wards, as if that key were held (in
+## steps of 1/60 s, no frames passing): on until they're in the next tile
+## and at its middle - or sent elsewhere on the way in (a warp field, a
+## teleporter pad), or no longer getting anywhere (a wall, a bomb), or dead.
+## True if they got into another tile.
+static func walk_tile(player: Player, direction: Vector2i, max_steps := 240) -> bool:
+	const STEP := 1.0 / 60.0
+	var start := player.grid_pos
+	var target := start + direction
+	var center := Grid.grid_to_world(target)
+	var stuck := 0
+	for i in max_steps:
+		if not player.is_alive:
+			break
+		if player.grid_pos != start and player.grid_pos != target:
+			break  # sent on elsewhere
+		var to_go := (center - player.position).dot(Vector2(direction))
+		if player.grid_pos == target and to_go <= 0.01:
+			break
+		# Slows down for the last bit, so it ends up right in the middle.
+		var speed := float(Grid.TILE_SIZE) * player.get_speed() * STEP
+		var push := clampf(to_go / speed, 0.05, 1.0) if player.grid_pos == target else 1.0
+		var before := player.position
+		player.walk(Vector2(direction) * push, STEP)
+		stuck = stuck + 1 if player.position.distance_to(before) < 0.01 else 0
+		if stuck >= 3:
+			break
+	return player.grid_pos != start
+
+
 # =============================================================================
 # ASSERTIONS
 # =============================================================================

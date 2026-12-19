@@ -25,7 +25,6 @@ func _busy_player() -> Player:
 	player.has_kick = true
 	player.has_radar = true
 	player.has_superbomb = true
-	player._move_timer = 0.125
 	player.poison = 1.5
 	player.speed_boost_time = 4.0
 	player.invulnerable_time = 0.75
@@ -64,7 +63,6 @@ func test_a_player_comes_out_as_they_went_in() -> void:
 	assert_true(client_side.has_radar)
 	assert_true(client_side.has_superbomb)
 	assert_false(client_side.has_pierce)
-	assert_almost_eq(client_side._move_timer, 0.125, 0.0001)
 	assert_almost_eq(client_side.poison, 1.5, 0.0001)
 	assert_almost_eq(client_side.speed_boost_time, 4.0, 0.0001)
 	assert_almost_eq(client_side.invulnerable_time, 0.75, 0.0001)

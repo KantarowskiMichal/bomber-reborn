@@ -434,7 +434,6 @@ func test_block_breaks_instantly_when_setting_off() -> void:
 
 func test_player_pushing_against_exploding_block_survives() -> void:
 	GameSettings.powerup_drop_chance = 0.0
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_build(["#..s..#"])
 	var player := _player_at(Vector2i(4, 0))
 	arena.place_bomb(Vector2i(1, 0), 2).trigger_explosion()
@@ -442,7 +441,7 @@ func test_player_pushing_against_exploding_block_survives() -> void:
 	var end_time := Time.get_ticks_msec() + int((GameSettings.explosion_duration + 0.4) * 1000.0)
 	while Time.get_ticks_msec() < end_time:
 		await get_tree().process_frame
-		player.free_move(Vector2.LEFT, get_process_delta_time())
+		player.walk(Vector2.LEFT, get_process_delta_time())
 	assert_true(player.is_alive)
 	assert_eq(player.grid_pos, Vector2i(3, 0), "walked into the block's cell after it broke")
 
@@ -547,15 +546,14 @@ func test_chain_reaction_through_physics() -> void:
 
 
 func test_player_survives_passable_bomb_being_freed() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_build(["....."])
 	var player := _player_at(Vector2i(1, 0))
 	var bomb := arena.place_bomb(Vector2i(1, 0), 1)
-	player.free_move(Vector2.ZERO, 0.016)  # standing on it: becomes passable
+	player.walk(Vector2.ZERO, 0.016)  # standing on it: becomes passable
 	assert_true(bomb in player._passable_bombs)
 	arena.bombs.erase(Vector2i(1, 0))
 	bomb.free()  # e.g. kicked away and exploded
-	player.free_move(Vector2.RIGHT, 0.016)  # used to be a script error
+	player.walk(Vector2.RIGHT, 0.016)  # used to be a script error
 	assert_true(player._passable_bombs.is_empty())
 
 
@@ -628,7 +626,7 @@ func test_blast_pushes_away_from_the_bomb() -> void:
 func test_player_falling_is_out_at_once_and_animates() -> void:
 	_build(["..o"])
 	var player := _player_at(Vector2i(1, 0))
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_false(player.is_alive, "out of the game immediately")
 	assert_false(player.visible)
 	assert_eq(arena.get_effect_count(), 1, "a look-alike falls in")
@@ -686,7 +684,6 @@ func test_a_bomb_going_off_mid_slide_leaves_the_grid() -> void:
 # --- Bombs are where they're seen -------------------------------------------------------
 
 func test_a_bomb_going_off_early_in_a_step_explodes_where_it_still_is() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.SMOOTH
 	GameSettings.bomb_move_delay = 0.4
 	_build(["#######", "#.....#", "#######"])
 	var bomb := arena.place_bomb(Vector2i(1, 1), 1)
@@ -698,7 +695,6 @@ func test_a_bomb_going_off_early_in_a_step_explodes_where_it_still_is() -> void:
 
 
 func test_a_bomb_turns_back_if_its_tile_is_taken_halfway() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.SMOOTH
 	GameSettings.bomb_move_delay = 0.4
 	_build(["#######", "#.....#", "#######"])
 	var bomb := arena.place_bomb(Vector2i(1, 1), 1)

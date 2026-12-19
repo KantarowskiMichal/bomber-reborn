@@ -16,7 +16,6 @@ var player: Player
 
 func before_each() -> void:
 	super.before_each()
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	GameSettings.explosion_duration = 0.2
 
 

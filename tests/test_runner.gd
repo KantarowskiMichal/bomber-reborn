@@ -5,7 +5,7 @@ extends Node
 ## Run from the project folder:
 ##   godot --headless --path . res://tests/test_runner.tscn
 ##   godot --headless --path . res://tests/test_runner.tscn -- arena   (only files containing "arena")
-## or simply: ./tests/run_tests.sh [filter]
+## or simply: ./tests/run_tests.sh [filter...] (several: files containing any of them)
 ##
 ## Each test starts from default settings and no match; nothing is written to
 ## your real settings file.
@@ -18,22 +18,18 @@ var _failed := 0
 
 func _ready() -> void:
 	Log.level = Log.Level.ERROR  # keep the report readable
-	var filter := ""
-	if not OS.get_cmdline_user_args().is_empty():
-		filter = OS.get_cmdline_user_args()[0]
-
-	for file_name in _find_test_files(filter):
+	for file_name in _find_test_files(OS.get_cmdline_user_args()):
 		await _run_suite(TEST_DIR.path_join(file_name))
 
 	print("\n%d tests: %d passed, %d failed" % [_passed + _failed, _passed, _failed])
 	Audio.quit_game(1 if _failed > 0 else 0)
 
 
-func _find_test_files(filter: String) -> Array[String]:
+func _find_test_files(filters: PackedStringArray) -> Array[String]:
 	var files: Array[String] = []
 	for file_name in DirAccess.get_files_at(TEST_DIR):
 		if file_name.begins_with("test_") and file_name.ends_with(".gd") \
-				and (filter == "" or filter in file_name):
+				and (filters.is_empty() or Array(filters).any(func(filter: String) -> bool: return filter in file_name)):
 			files.append(file_name)
 	files.sort()
 	return files

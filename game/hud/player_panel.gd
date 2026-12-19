@@ -1,8 +1,8 @@
 class_name PlayerPanel
 extends Control
 ## One player's HUD panel for the "screen corners" HUD position: shape and
-## name, bomb icons with reload, curses and blessings with seconds left, and (in
-## SNAP mode) the step cooldown along the bottom. Dimmed once the player is out.
+## name, bomb icons with reload, curses and blessings with seconds left.
+## Dimmed once the player is out.
 ## Drawn with HudDrawing, like the PlayerHud that follows players around.
 
 const SIZE := Vector2(200, 70)
@@ -88,12 +88,6 @@ func _draw() -> void:
 	if alive and body.items.held != Player.ItemType.NONE:
 		var count_width := HudDrawing.bombs_width(maxi(body.get_max_bombs(), body.current_bombs), BOMB_RADIUS, BOMB_SPACING)
 		HudDrawing.item_badges(self, Vector2(56 + count_width + 8.0 + ITEM_RADIUS, 47), ITEM_RADIUS, body.items)
-
-	# Step cooldown along the bottom edge.
-	if alive and GameSettings.movement_mode == GameSettings.MovementMode.SNAP:
-		var left := body.get_move_cooldown_left()
-		if left > 0.0:
-			HudDrawing.bar(self, Rect2(10, size.y - 7, size.x - 20, 2.5), left, Color(1, 1, 1, 0.85))
 
 
 ## Where the badge in `slot` goes: the first at the right edge, the next

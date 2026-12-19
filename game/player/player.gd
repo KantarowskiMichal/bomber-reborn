@@ -7,15 +7,12 @@ extends CharacterBody2D
 ## all set by the Game from the Lobby before the round starts.
 ##
 ## Input is read as a Vector2 (so diagonals exist, and an analog stick gives
-## partial speed). In SNAP/SMOOTH movement modes it is snapped to one grid
-## direction (Vector2i) and the player steps tile by tile with a cooldown -
-## one step per key press, or continuously while held if
-## GameSettings.hold_to_move is on (or the speed curse is active). In FREE
-## mode the player moves continuously with a `velocity` and is kept out of
-## walls by clamping; on ice the velocity only drifts towards the input, so
-## the player keeps momentum.
+## partial speed). The player moves continuously with a `velocity` and is
+## kept out of walls by clamping; on ice the velocity only drifts towards the
+## input, so the player keeps momentum. The rules (fire, pickups, holes...)
+## go by the cell they're in (grid_pos), never by their hitbox.
 ##
-## Rule of thumb: Vector2i for grid cells and grid steps, Vector2 for
+## Rule of thumb: Vector2i for grid cells and directions, Vector2 for
 ## continuous input/velocity/positions. to_cardinal() converts between them.
 
 ## Emitted when the player wants to drop a bomb at grid_pos.
@@ -100,13 +97,11 @@ enum ItemType {
 	GAS_VENT,       ## Put down a vent that puffs explosive gas round it.
 }
 
-## Sliding on ice is this much faster (cooldown multiplier).
-const ICE_SLIDE_MULTIPLIER := 0.5
-## FREE mode: how quickly velocity follows input on ice (per second).
-## Lower = slipperier. On normal ground velocity follows input instantly.
+## How quickly velocity follows input on ice (per second). Lower =
+## slipperier. On normal ground velocity follows input instantly.
 const ICE_GRIP := 2.5
-## FREE mode: longest move per collision step, so very fast players
-## (speed curse) can't tunnel through walls in one frame.
+## Longest move per collision step, so very fast players (speed curse) can't
+## tunnel through walls in one frame.
 const MAX_STEP := 8.0
 
 ## Which player this is, 1-8. Used for scores, spawn point and names in logs.
@@ -126,9 +121,8 @@ var session: NetSession = null
 ## says they are (see GameSync), gliding there smoothly.
 var replicated := false
 ## Online, on the host: another machine's inputs for this player (GameSync
-## fills them in): held direction, last pressed direction, bomb pressed.
+## fills them in): held direction, bomb and interact pressed.
 var remote_held := Vector2.ZERO
-var remote_pressed := Vector2i.ZERO
 var remote_bomb := false
 var remote_interact := false
 ## Seconds nothing can hurt them (after a panic button, a swap).
@@ -142,7 +136,7 @@ var target_position := Vector2.ZERO
 ## Replicated: how quickly the shown position catches up (per second), and
 ## the distance beyond which it jumps instead (e.g. a respawn).
 const CATCH_UP_RATE := 18.0
-const SNAP_DISTANCE := 96.0
+const JUMP_DISTANCE := 96.0
 
 ## Input device id, e.g. "kb_wasd" or "joy0" (see Controls).
 var device := "kb_arrows":
@@ -217,9 +211,9 @@ var daze_time := 0.0
 var daze_build := 0.0
 
 ## Current grid cell: the logical position used for game rules (explosion
-## hits, power-up pickups, bomb placement, holes). In FREE mode it is the
-## walkable cell containing the player's center; the hitbox is only used for
-## bumping into walls and bombs (and kicking bombs by running into them).
+## hits, power-up pickups, bomb placement, holes): the walkable cell
+## containing the player's center. The hitbox is only used for bumping into
+## walls and bombs (and kicking bombs by running into them).
 var grid_pos := Vector2i.ZERO
 ## False while the round hasn't started (countdown): no moving, no bombs.
 var controls_enabled := true
@@ -274,21 +268,19 @@ var _blessing_sound_time := 0.0
 var _escape_cell := Vector2i(-1, -1)
 var _escape_time_left := 0.0
 
-## FREE mode: bombs the hitbox was overlapping when they appeared (just
+## Bombs the hitbox was overlapping when they appeared (just
 ## placed, landed or slid onto the player). They can be walked through until
 ## the hitbox has fully left them, then they become solid.
 var _passable_bombs: Array[Bomb] = []
 ## Bombs on the ground as last seen, and how many times each had teleported
 ## (see _update_passable_bombs).
 var _seen_bombs: Dictionary = {}  # Bomb -> int
-## FREE mode: bombs overlapping the player that didn't appear on them - one
+## Bombs overlapping the player that didn't appear on them - one
 ## that slid up next to them, stopping in the middle of its tile with part
 ## of them on it. Moving towards one kicks it; moving away or along it is
 ## free - it neither blocks nor pushes. Once clear of it, it's solid again.
 var _overlapping_bombs: Array[Bomb] = []
 
-var is_sliding := false
-var _slide_direction := Vector2i.ZERO
 ## The teleporter pad we last came out on (we don't go straight back);
 ## (-1, -1) once we've moved on.
 var _arrived_at := Vector2i(-1, -1)
@@ -308,22 +300,8 @@ var _last_shown_position := Vector2.ZERO
 ## Moves shorter than this (px per frame) are jitter, not a direction.
 const MIN_MOTION := 0.05
 
-## Movement cooldown remaining.
-var _move_timer := 0.0
-## Length of the last step's cooldown (for the HUD's cooldown bar).
-var _last_move_cooldown := 0.0
 ## Seconds left until each used bomb slot comes back, soonest first.
 var _bomb_reloads: Array[float] = []
-## SMOOTH mode: the cell the player is walking into. grid_pos only switches
-## to it once the sprite is halfway there (see _update_smooth_movement).
-var _pending_cell := Vector2i.ZERO
-var _has_pending_step := false
-var _pending_direction := Vector2i.ZERO
-## Grid modes without hold-to-move: the last key press, waiting for the
-## cooldown to end so quick taps aren't lost.
-var _queued_direction := Vector2i.ZERO
-## SMOOTH mode: visual speed in px/s (so the sprite arrives as the cooldown ends).
-var _smooth_speed := 0.0
 ## Input action names for this player, e.g. "kb_wasd_up" (cached).
 var _actions := {}
 
@@ -351,7 +329,6 @@ var items: ItemUser
 
 func _ready() -> void:
 	grid_pos = Grid.world_to_grid(position)
-	_smooth_speed = float(Grid.TILE_SIZE) * GameSettings.player_speed
 	_apply_hitbox_size()
 	_ghost_marker = GhostMarker.new()
 	_ghost_marker.name = "GhostMarker"
@@ -379,7 +356,6 @@ func _process(delta: float) -> void:
 		_follow_host(delta)
 		return
 
-	_move_timer = maxf(0.0, _move_timer - delta)
 	_tick_void_escape(delta)
 	if not is_alive:
 		return  # too slow: fell
@@ -406,14 +382,9 @@ func _process(delta: float) -> void:
 		if items.holds_still() or waiting:
 			if items.holds_still():
 				items.steer(_read_input_vector(), delta)
-			if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
-				free_move(Vector2.ZERO, delta)
-			else:
-				_read_pressed_direction()  # (a press now isn't a step later)
-		elif GameSettings.movement_mode == GameSettings.MovementMode.FREE:
-			_handle_free_movement(delta)
+			walk(Vector2.ZERO, delta)
 		else:
-			grid_move(_read_input_vector(), _read_pressed_direction())
+			_walk_with_controls(delta)
 
 		if _is_bomb_just_pressed() and not waiting:
 			if items.is_aiming():
@@ -427,9 +398,6 @@ func _process(delta: float) -> void:
 		_handle_curse_effects(delta)
 		_tick_teleporter_wait(delta)
 		_blessing_sounds(delta)
-
-	if GameSettings.movement_mode == GameSettings.MovementMode.SMOOTH:
-		_update_smooth_movement(delta)
 
 	_tick_idle(delta)
 	_show_state()
@@ -465,7 +433,7 @@ func _show_state() -> void:
 func _update_motion_direction() -> void:
 	var moved := position - _last_shown_position
 	_last_shown_position = position
-	if moved.length() > MIN_MOTION and moved.length() <= Grid.TILE_SIZE:  # (a snap step is a tile)
+	if moved.length() > MIN_MOTION and moved.length() <= Grid.TILE_SIZE:
 		_motion_direction = moved.normalized()
 	elif _motion_direction == Vector2.ZERO:
 		_motion_direction = Vector2(facing_direction)
@@ -550,7 +518,7 @@ func _tick_idle(delta: float) -> void:
 
 ## Replicated: glide to where the host says, and keep the visuals current.
 func _follow_host(delta: float) -> void:
-	if position.distance_to(target_position) > SNAP_DISTANCE:
+	if position.distance_to(target_position) > JUMP_DISTANCE:
 		position = target_position
 	else:
 		position = position.lerp(target_position, 1.0 - exp(-CATCH_UP_RATE * delta))
@@ -600,7 +568,6 @@ func spawn_at(cell: Vector2i) -> void:
 	_passable_bombs.clear()
 	_seen_bombs.clear()
 	_overlapping_bombs.clear()
-	_has_pending_step = false
 	if _cell_marker:
 		_cell_marker.show_cell(cell)
 
@@ -682,11 +649,6 @@ func get_curse_time_left(curse_type: CurseType = CurseType.NONE) -> float:
 	if curse_type == CurseType.NONE:
 		curse_type = active_curse
 	return curses.get(curse_type, 0.0)
-
-
-## For the HUD: fraction of the current step cooldown still to wait (0 = can move).
-func get_move_cooldown_left() -> float:
-	return _move_timer / _last_move_cooldown if _last_move_cooldown > 0.0 else 0.0
 
 
 ## Out of the round without dying - no animation or sound (their controller
@@ -832,8 +794,6 @@ func launch_to(pad: Vector2i, target: Vector2i) -> void:
 	is_airborne = true
 	is_alive = false
 	velocity = Vector2.ZERO
-	_has_pending_step = false
-	_stop_sliding()
 	if items and items.is_aiming():
 		items.cancel_aim()
 	stop_idling()
@@ -1137,13 +1097,8 @@ func _end_ghost() -> void:
 		arena.kill_player(self, Vector2.ZERO)
 		return
 	velocity = Vector2.ZERO
-	_stop_sliding()
-	_has_pending_step = false
-	if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
-		position = _clamp_to_walls(position)
-		_push_out_of_corners()
-	else:
-		position = Grid.grid_to_world(grid_pos)
+	position = _clamp_to_walls(position)
+	_push_out_of_corners()
 	_passable_bombs.clear()
 	for bomb: Bomb in arena.ground_bombs():
 		if _overlaps_rect(position, bomb.get_hitbox_rect()):
@@ -1152,59 +1107,6 @@ func _end_ghost() -> void:
 	_arrived_at = Vector2i(-1, -1)
 	if arena.get_teleporter_id(grid_pos) >= 0 and _check_passage(grid_pos, Vector2i.ZERO):
 		position = Grid.grid_to_world(grid_pos)  # (sent on through the pad)
-
-
-## Tries to step one tile in direction. Kicks a bomb if one is in the way and
-## the player can kick. Returns true if the player moved or kicked.
-## A ghost goes anywhere in the arena; a juggernaut smashes a crate in the
-## way (that's their step); a sapper defuses others' bombs and walks on.
-func try_move(direction: Vector2i) -> bool:
-	if not arena:
-		return false
-
-	facing_direction = direction
-	var target := grid_pos + direction
-
-	if is_ghost():
-		if not arena.is_in_bounds(target):
-			return false
-		if GameSettings.movement_mode == GameSettings.MovementMode.SMOOTH:
-			_pending_cell = target
-			_pending_direction = direction
-			_has_pending_step = true
-			return true
-		grid_pos = target
-		if GameSettings.movement_mode == GameSettings.MovementMode.SNAP:
-			position = Grid.grid_to_world(grid_pos)
-		return true
-
-	if has_blessing(BlessingType.SAPPER):
-		_defuse_bombs_at(target)
-	if eats_bombs():
-		for bomb in arena.bombs_at(target):
-			arena.defuse_bomb(bomb, &"chomp")
-	if can_kick() and arena.has_bomb_at(target):
-		arena.kick_bomb(target, direction, GameSettings.kick_distance)
-		return true
-	if has_blessing(BlessingType.JUGGERNAUT) and arena.get_cell_type(target) == Arena.CellType.SOFT_BLOCK:
-		arena.smash_block(target)
-		return true
-
-	if arena.is_tile_walkable(target):
-		if GameSettings.movement_mode == GameSettings.MovementMode.SMOOTH:
-			# Walk there first; the step counts once we're halfway.
-			_pending_cell = target
-			_pending_direction = direction
-			_has_pending_step = true
-			return true
-		grid_pos = target
-		if GameSettings.movement_mode == GameSettings.MovementMode.SNAP:
-			position = Grid.grid_to_world(grid_pos)
-		_check_tile_effects(direction)
-		return true
-
-	_stop_sliding()
-	return false
 
 
 ## Bomb button: with the throw ability, deflect a bomb flying over our tile
@@ -1244,8 +1146,6 @@ func blink_to(target: Vector2i) -> void:
 	position = Grid.grid_to_world(target)
 	_last_shown_position = position
 	velocity = Vector2.ZERO
-	_has_pending_step = false
-	_stop_sliding()
 	_arrived_at = target  # (a pad there doesn't send us straight on)
 	arena.show_teleport(from, position, self)
 
@@ -1350,13 +1250,6 @@ func lose_powerup(type: Powerup.Type) -> void:
 			has_max_fire = false
 
 
-## Sapper: defuses every bomb on `cell` that isn't ours.
-func _defuse_bombs_at(cell: Vector2i) -> void:
-	for bomb in arena.bombs_at(cell):
-		if not is_own_id(bomb.owner_id):
-			arena.defuse_bomb(bomb)
-
-
 ## Drops a new bomb on our tile if we have one available (frenzy: always)
 ## and the tile is free. True if one was dropped.
 func _try_place_bomb() -> bool:
@@ -1406,14 +1299,6 @@ func get_speed_boost_left() -> float:
 	return clampf(speed_boost_time / maxf(GameSettings.speed_mist_linger, 0.001), 0.0, 1.0)
 
 
-## Seconds per tile (the wait between grid steps), including ice sliding.
-func get_move_cooldown() -> float:
-	var cooldown := 1.0 / get_speed()
-	if is_sliding and not is_ghost():
-		cooldown *= ICE_SLIDE_MULTIPLIER
-	return cooldown
-
-
 ## Applies the invert curse (or daze mist) to an input vector. Both at once
 ## don't cancel out: turned around is turned around.
 func apply_curse_to_direction(direction: Vector2) -> Vector2:
@@ -1457,13 +1342,13 @@ static func to_cardinal(v: Vector2) -> Vector2i:
 	return Vector2i.RIGHT if v.x > 0 else Vector2i.LEFT
 
 
-## One FREE-mode movement step. input is the wanted direction (length <= 1,
+## One movement step. input is the wanted direction (length <= 1,
 ## diagonals allowed). Separate from input reading so tests can drive it.
-func free_move(input: Vector2, delta: float) -> void:
+func walk(input: Vector2, delta: float) -> void:
 	if not arena:
 		return
 
-	var max_speed := float(Grid.TILE_SIZE) / get_move_cooldown()
+	var max_speed := float(Grid.TILE_SIZE) * get_speed()
 	# input's length is how hard the player pushes (always 1 on a keyboard,
 	# 0..1 on an analog stick); the conveyor push is added on top.
 	var target_velocity := input.limit_length(1.0) * max_speed + (_conveyor_push() if not is_ghost() else Vector2.ZERO)
@@ -1488,14 +1373,6 @@ func free_move(input: Vector2, delta: float) -> void:
 # =============================================================================
 # PRIVATE - INPUT
 # =============================================================================
-
-const _ACTION_DIRECTIONS := {
-	"up": Vector2i.UP,
-	"down": Vector2i.DOWN,
-	"left": Vector2i.LEFT,
-	"right": Vector2i.RIGHT,
-}
-
 
 func _action(action_name: String) -> StringName:
 	if not _actions.has(action_name):
@@ -1530,123 +1407,22 @@ func _is_interact_just_pressed() -> bool:
 
 
 ## This machine's raw controls for the player (no curse applied): held
-## direction, direction pressed this frame, bomb and interact pressed this
-## frame, and the emote picked (-1 for none) - what a client sends the host.
-## While the keyboard's emote wheel is open the movement keys are the
-## wheel's: no direction.
+## direction, bomb and interact pressed this frame, and the emote picked (-1
+## for none) - what a client sends the host. While the keyboard's emote
+## wheel is open the movement keys are the wheel's: no direction.
 func read_raw_input() -> Array:
-	var pressed := Vector2.ZERO
 	var held := Vector2.ZERO
 	if not _emote_wheel.holds_still():
-		for action_name: String in _ACTION_DIRECTIONS:
-			if Input.is_action_just_pressed(_action(action_name)):
-				pressed += Vector2(_ACTION_DIRECTIONS[action_name])
 		held = Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down"))
 	var emote := _outgoing_emote
 	_outgoing_emote = -1
-	return [held, to_cardinal(pressed), Input.is_action_just_pressed(_action("bomb")),
+	return [held, Input.is_action_just_pressed(_action("bomb")),
 		Input.is_action_just_pressed(_action("interact")), emote]
 
 
-## Direction key pressed this frame (not just held), as one grid direction,
-## with the invert curse applied. ZERO if none.
-func _read_pressed_direction() -> Vector2i:
-	if not is_local():
-		var remote := remote_pressed
-		remote_pressed = Vector2i.ZERO
-		return to_cardinal(apply_curse_to_direction(Vector2(remote)))
-	var pressed := Vector2.ZERO
-	for action_name: String in _ACTION_DIRECTIONS:
-		if Input.is_action_just_pressed(_action(action_name)):
-			pressed += Vector2(_ACTION_DIRECTIONS[action_name])
-	if _emote_wheel.holds_still():
-		pressed = Vector2.ZERO  # picking an emote
-	return to_cardinal(apply_curse_to_direction(pressed))
-
-
 # =============================================================================
-# PRIVATE - GRID MOVEMENT (SNAP / SMOOTH)
+# PRIVATE - FLOORS
 # =============================================================================
-
-## True if holding a direction keeps stepping (setting, or speed curse).
-func can_hold_to_move() -> bool:
-	return GameSettings.hold_to_move or has_curse(CurseType.SPEED)
-
-
-## One grid-mode update. held = the held movement keys as a vector,
-## pressed = a direction key pressed this frame (ZERO if none).
-## Separate from input reading so tests can drive it.
-func grid_move(held: Vector2, pressed: Vector2i) -> void:
-	if pressed != Vector2i.ZERO:
-		_queued_direction = pressed
-	if _move_timer > 0:
-		return
-	var direction := _next_grid_direction(held)
-	if direction != Vector2i.ZERO and try_move(direction):
-		var cooldown := get_move_cooldown()
-		_move_timer = cooldown
-		_last_move_cooldown = cooldown
-		_smooth_speed = float(Grid.TILE_SIZE) / cooldown
-
-
-## The direction to step in now: an ice slide overrides input; otherwise the
-## held direction (hold-to-move) or the last key press (tap-to-move).
-func _next_grid_direction(held: Vector2) -> Vector2i:
-	if is_sliding and _slide_direction != Vector2i.ZERO:
-		_queued_direction = Vector2i.ZERO
-		return _slide_direction
-	if has_curse(CurseType.AUTORUN):
-		# Can't stop: a key turns them, and on they go that way.
-		var turn := _queued_direction if _queued_direction != Vector2i.ZERO else to_cardinal(held)
-		_queued_direction = Vector2i.ZERO
-		return turn if turn != Vector2i.ZERO else facing_direction
-	if can_hold_to_move():
-		_queued_direction = Vector2i.ZERO
-		return to_cardinal(held)
-	var direction := _queued_direction
-	_queued_direction = Vector2i.ZERO
-	return direction
-
-
-## Holes kill, ice starts (or continues) a slide, anything else stops it.
-## A warp or teleporter sends us on first (and the tile we come out on
-## counts instead).
-func _check_tile_effects(move_direction: Vector2i) -> void:
-	if _check_passage(grid_pos - move_direction, move_direction):
-		if GameSettings.movement_mode != GameSettings.MovementMode.FREE:
-			position = Grid.grid_to_world(grid_pos)
-	if _check_hole():
-		return
-
-	if is_on_ice():
-		is_sliding = true
-		_slide_direction = move_direction
-	else:
-		_stop_sliding()
-
-
-## SMOOTH mode: slides the sprite towards the cell being walked into (or the
-## current cell). Once the sprite is halfway - visually in the new cell -
-## the step counts: grid_pos switches and tile effects (holes, ice) apply.
-## If the cell got blocked meanwhile (e.g. a kicked bomb slid in), the step
-## is cancelled and the player walks back.
-func _update_smooth_movement(delta: float) -> void:
-	var target_cell := _pending_cell if _has_pending_step else grid_pos
-	position = position.move_toward(Grid.grid_to_world(target_cell), _smooth_speed * delta)
-	if not _has_pending_step:
-		return
-	if position.distance_to(Grid.grid_to_world(_pending_cell)) > Grid.TILE_SIZE * 0.5:
-		return
-
-	_has_pending_step = false
-	if is_ghost():
-		grid_pos = _pending_cell
-	elif arena.is_tile_walkable(_pending_cell):
-		grid_pos = _pending_cell
-		_check_tile_effects(_pending_direction)
-	else:
-		_stop_sliding()
-
 
 ## Wading through sticky goo: a ring spreads every little way we go.
 func _ripple_goo() -> void:
@@ -1711,21 +1487,16 @@ func _check_hole() -> bool:
 	return true
 
 
-func _stop_sliding() -> void:
-	is_sliding = false
-	_slide_direction = Vector2i.ZERO
-
-
 # =============================================================================
-# PRIVATE - FREE MOVEMENT
+# PRIVATE - MOVEMENT
 # =============================================================================
 
 ## With the autorun curse, no input is still on the way they face.
-func _handle_free_movement(delta: float) -> void:
+func _walk_with_controls(delta: float) -> void:
 	var input := _read_input_vector()
 	if has_curse(CurseType.AUTORUN) and input.is_zero_approx():
 		input = Vector2(facing_direction)
-	free_move(input, delta)
+	walk(input, delta)
 
 
 ## Constant push (px/s) from a conveyor in the player's cell, or ZERO.
@@ -1784,7 +1555,7 @@ func _update_free_cell() -> void:
 		_check_hole()
 
 
-## Free movement into a warp field: straight through along the way we're
+## Into a warp field: straight through along the way we're
 ## actually moving - at an angle too - bouncing off its edges where they're
 ## blocked, out where that line leaves the field (Arena.warp_path). Speed
 ## carries on, in the way we came out.
@@ -1816,11 +1587,10 @@ func _check_passage(came_from: Vector2i, direction: Vector2i) -> bool:
 	var exit := arena.passage_exit(grid_pos, came_from, step, false)
 	if exit == Arena.NO_EXIT:
 		return false
-	# Seen going in where we are (free movement) or at the field's edge, and
-	# coming out at its far edge - or on the pads themselves.
+	# Seen going in where we are, and coming out at the field's far edge - or
+	# on the pads themselves.
 	var half := Vector2(step) * Grid.TILE_SIZE * 0.5 if arena.is_warp(grid_pos) else Vector2.ZERO
-	var from := position if GameSettings.movement_mode == GameSettings.MovementMode.FREE \
-		else Grid.grid_to_world(grid_pos) - half
+	var from := position
 	grid_pos = exit
 	arena.show_teleport(from, Grid.grid_to_world(exit) - half, self)
 	if arena.get_teleporter_id(exit) >= 0:
@@ -1846,7 +1616,6 @@ func _tick_teleporter_wait(delta: float) -> void:
 	_pad_time = 0.0
 	_arrived_at = Vector2i(-1, -1)
 	if _check_passage(grid_pos, Vector2i.ZERO):
-		_stop_sliding()
 		velocity = Vector2.ZERO
 		position = Grid.grid_to_world(grid_pos)
 
@@ -1894,7 +1663,7 @@ func _push_out_of_corners() -> void:
 
 
 # =============================================================================
-# PRIVATE - FREE MOVEMENT: BOMBS
+# PRIVATE - MOVEMENT: BOMBS
 # =============================================================================
 
 func _hitbox_radius() -> float:

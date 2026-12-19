@@ -10,7 +10,6 @@ var arena: Arena
 
 
 func before_each() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	GameSettings.bomb_fuse_time = 10.0
 	GameSettings.powerup_drop_chance = 0.0  # (a power-up would cover the floor)
 

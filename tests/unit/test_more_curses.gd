@@ -13,7 +13,6 @@ var player: Player
 
 func before_each() -> void:
 	super.before_each()
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 
 
 ## Builds an arena from rows and puts Player 1 on the "1" tile.
@@ -136,41 +135,34 @@ func test_sluggish_sets_a_slow_fixed_speed() -> void:
 
 
 func test_slippery_makes_every_floor_ice() -> void:
-	GameSettings.hold_to_move = false  # (a tap: one press sends them sliding)
 	_setup(["1.....#"])
+	assert_false(player.is_on_ice())
 	player.apply_curse(Player.CurseType.SLIPPERY)
-	player.grid_move(Vector2.ZERO, Vector2i.RIGHT)
-	assert_true(player.is_sliding, "slides on plain floor")
+	assert_true(player.is_on_ice(), "plain floor is ice")
 	for i in 10:
-		player._move_timer = 0.0
-		player.grid_move(Vector2.ZERO, Vector2i.ZERO)
-	assert_eq(player.grid_pos, Vector2i(5, 0), "all the way to the wall")
-	assert_false(player.is_sliding)
+		player.walk(Vector2.RIGHT, 1.0 / 60.0)
+	assert_true(player.velocity.x < Grid.TILE_SIZE * player.get_speed() * 0.5, "gets going only slowly")
+	var speed := player.velocity.x
+	player.walk(Vector2.ZERO, 1.0 / 60.0)
+	assert_true(player.velocity.x > speed * 0.9, "and keeps going with no key held")
 
 
-func test_autorun_keeps_going_and_turns() -> void:
-	GameSettings.hold_to_move = false
+func test_autorun_keeps_going_the_way_they_turned() -> void:
 	_setup(["1....", ".....", "....."])
 	player.apply_curse(Player.CurseType.AUTORUN)
-	player.facing_direction = Vector2i.RIGHT
-	for i in 2:
-		player._move_timer = 0.0
-		player.grid_move(Vector2.ZERO, Vector2i.ZERO)
-	assert_eq(player.grid_pos, Vector2i(2, 0), "on without a key held")
-	player._move_timer = 0.0
-	player.grid_move(Vector2.ZERO, Vector2i.DOWN)
-	player._move_timer = 0.0
-	player.grid_move(Vector2.ZERO, Vector2i.ZERO)
-	assert_eq(player.grid_pos, Vector2i(2, 2), "a key turns them - and on they go")
+	player.walk(Vector2.DOWN, 1.0 / 60.0)  # a key turns them...
+	var start := player.position
+	player._walk_with_controls(0.1)  # ...and with none held, on they go that way
+	assert_true(player.position.y > start.y)
+	assert_almost_eq(player.position.x, start.x, 0.001)
 
 
-func test_autorun_in_free_movement() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
+func test_autorun_moves_with_no_input() -> void:
 	_setup(["1...."])
 	player.apply_curse(Player.CurseType.AUTORUN)
 	player.facing_direction = Vector2i.RIGHT
 	var start := player.position.x
-	player._handle_free_movement(0.1)
+	player._walk_with_controls(0.1)
 	assert_true(player.position.x > start, "moves with no input")
 
 
@@ -262,15 +254,14 @@ func test_paranoia_of_another_machines_player_shows_nothing_here() -> void:
 	assert_true(arena.visions._fakes.is_empty())
 
 
-func test_slippery_is_slipperier_than_ice_in_free_movement() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
+func test_slippery_is_slipperier_than_ice() -> void:
 	_setup(["1...i", ".....", ".....", "....."])
 	var ice_player := _add_player(2, Vector2i(4, 0))
 	for p: Player in [player, ice_player]:
 		p.velocity = Vector2(0, 300)
 	player.apply_curse(Player.CurseType.SLIPPERY)
-	player.free_move(Vector2.ZERO, 0.1)
-	ice_player.free_move(Vector2.ZERO, 0.1)
+	player.walk(Vector2.ZERO, 0.1)
+	ice_player.walk(Vector2.ZERO, 0.1)
 	assert_true(player.velocity.y > ice_player.velocity.y, "keeps more of its speed than on ice")
 	assert_true(player.velocity.y > 0.0, "still sliding with no input")
 

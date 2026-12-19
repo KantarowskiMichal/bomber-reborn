@@ -33,7 +33,6 @@ func test_the_bomb_tile_option_is_a_setting() -> void:
 
 
 func test_bombs_tint_the_tile_they_count_as_being_on() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.SMOOTH
 	GameSettings.bomb_move_delay = 0.4
 	var arena: Arena = add_temp(ArenaScene.instantiate())
 	arena.build(level_from_rows(["#######", "#.....#", "#######"]))

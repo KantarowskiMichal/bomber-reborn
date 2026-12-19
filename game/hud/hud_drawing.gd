@@ -158,15 +158,3 @@ static func lives(canvas: CanvasItem, center: Vector2, radius: float, lives_left
 		-1, int(radius * 2.0), Color.WHITE)
 	return radius * 2.0 + 4.0 + font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(radius * 2.0)).x
 
-
-static func bar(canvas: CanvasItem, rect: Rect2, fraction: float, color: Color) -> void:
-	var back := StyleBoxFlat.new()
-	back.bg_color = BACKDROP
-	back.set_corner_radius_all(int(rect.size.y))
-	back.anti_aliasing = true
-	canvas.draw_style_box(back, rect.grow(1.0))
-	if fraction <= 0.0:
-		return
-	var fill := back.duplicate() as StyleBoxFlat
-	fill.bg_color = color
-	canvas.draw_style_box(fill, Rect2(rect.position, Vector2(maxf(rect.size.x * fraction, rect.size.y), rect.size.y)))

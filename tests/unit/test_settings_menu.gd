@@ -39,15 +39,17 @@ func test_every_setting_is_in_exactly_one_menu() -> void:
 func test_every_tab_shows_something_without_advanced() -> void:
 	for menu: String in SettingsCatalog.MENUS:
 		for tab: Dictionary in SettingsCatalog.tabs(menu):
+			if tab.has("custom"):
+				continue  # (shows its own: Controls, the control profiles)
 			assert_false(SettingsCatalog.visible_sections(tab, false).is_empty(), "%s / %s" % [menu, tab["tab"]])
 
 
 func test_personal_and_match_settings_are_split() -> void:
 	var user := SettingsCatalog.keys(SettingsCatalog.USER)
 	var match_keys := SettingsCatalog.keys(SettingsCatalog.MATCH)
-	for key in ["master_volume", "hold_to_move", "show_player_hud", "gore_family_friendly"]:
+	for key in ["master_volume", "show_player_hud", "gore_family_friendly"]:
 		assert_has(user, key)
-	for key in ["bomb_fuse_time", "movement_mode", "starting_max_bombs", "powerup_drop_chance"]:
+	for key in ["bomb_fuse_time", "player_speed", "starting_max_bombs", "powerup_drop_chance"]:
 		assert_has(match_keys, key)
 	# What everyone sees happen is the match's call; only how gore looks is personal.
 	for key in ["bodies_stay", "death_weight_dust", "death_weight_gore"]:
@@ -86,7 +88,8 @@ func test_shoulder_buttons_switch_tabs_and_focus_the_first_option() -> void:
 	screen._unhandled_input(_press(&"ui_tab_next"))
 	assert_eq(screen.current_tab(), 1)
 	var focused := screen.get_viewport().gui_get_focus_owner()
-	assert_eq(focused.get_meta(&"setting_key", ""), "hold_to_move")
+	assert_true(screen.find_child("ControlsEditor", true, false).is_ancestor_of(focused),
+		"Controls has no settings rows: its own first button")
 	screen._unhandled_input(_press(&"ui_tab_previous"))
 	screen._unhandled_input(_press(&"ui_tab_previous"))
 	assert_eq(screen.current_tab(), SettingsCatalog.tabs(SettingsCatalog.USER).size() - 1, "wraps round")
@@ -109,11 +112,12 @@ func test_focused_row_is_highlighted() -> void:
 
 func test_reset_only_resets_its_own_menu() -> void:
 	GameSettings.bomb_fuse_time = 4.0
-	GameSettings.hold_to_move = true
+	GameSettings.show_player_hud = false
 	var screen := _open(SettingsCatalog.MATCH)
 	screen._reset_button.pressed.emit()
 	assert_eq(GameSettings.bomb_fuse_time, GameSettings.DEFAULTS["bomb_fuse_time"])
-	assert_true(GameSettings.hold_to_move, "a personal setting: untouched")
+	assert_false(GameSettings.show_player_hud, "a personal setting: untouched")
+	GameSettings.show_player_hud = true
 
 
 func test_changing_an_option_changes_the_setting() -> void:

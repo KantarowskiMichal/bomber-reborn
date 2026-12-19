@@ -14,7 +14,6 @@ var player: Player
 
 func before_each() -> void:
 	super.before_each()
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	GameSettings.bomb_fuse_time = 10.0
 	GameSettings.bomb_move_delay = 0.03
 	GameSettings.bomb_fly_delay = 0.03
@@ -255,9 +254,14 @@ func test_a_chomper_can_eat_bombs() -> void:
 	_build()
 	player.add_blessing(Player.BlessingType.CHOMP)
 	var bomb := arena.place_bomb(Vector2i(2, 1), 1)
-	assert_false(player.try_move(Vector2i.RIGHT), "a bomb in the way")
+	assert_false(walk_tile(player, Vector2i.RIGHT), "a bomb in the way")
 	GameSettings.blessing_chomp_eats_bombs = true
-	assert_true(player.try_move(Vector2i.RIGHT), "eaten: on they go")
+	for i in 60:
+		if player.grid_pos == Vector2i(2, 1):
+			break
+		player.walk(Vector2.RIGHT, 1.0 / 60.0)
+		arena._eat_bombs_for_chompers()
+	assert_eq(player.grid_pos, Vector2i(2, 1), "eaten: on they go")
 	assert_true(bomb.is_defused())
 	assert_false(arena.has_bomb_at(Vector2i(2, 1)))
 	var own := arena.place_bomb(Vector2i(2, 1), 1, Color.WHITE, -1.0, &"bomb_place", 1)

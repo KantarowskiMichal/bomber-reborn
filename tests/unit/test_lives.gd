@@ -13,7 +13,6 @@ var player: Player
 
 func before_each() -> void:
 	super.before_each()
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	GameSettings.starting_lives = 2
 	GameSettings.lives_respawn_delay = 0.2
 	GameSettings.lives_respawn_invulnerability = 3.0

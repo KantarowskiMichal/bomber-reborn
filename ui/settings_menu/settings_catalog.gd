@@ -47,11 +47,7 @@ const MENUS := {
 				{ "key": "sfx_volume", "label": "Sound effects volume (%)", "min": 0, "max": 100, "step": 5 },
 			]},
 		]},
-		{ "tab": "Controls", "custom": "controls", "sections": [
-			{ "title": "Movement", "items": [
-				{ "key": "hold_to_move", "label": "Hold a direction to keep moving (grid movement)" },
-			]},
-		]},
+		{ "tab": "Controls", "custom": "controls", "sections": []},
 		{ "tab": "Display", "sections": [
 			{ "title": "Graphics", "items": [
 				{ "key": "window_mode", "label": "Display mode", "options": ["Windowed", "Fullscreen"] },
@@ -137,8 +133,6 @@ const MENUS := {
 		]},
 		{ "tab": "Players", "sections": [
 			{ "title": "Movement", "items": [
-				{ "key": "movement_mode", "label": "Movement mode",
-					"options": ["Snap (grid, instant)", "Smooth (grid, animated)", "Free (pixel movement)"] },
 				{ "key": "player_speed", "label": "Player speed (tiles/s)", "min": 1.0, "max": 20.0, "step": 0.1 },
 				{ "key": "player_hitbox_size", "label": "Player hitbox size (px)", "min": 10, "max": 62, "step": 2, "advanced": true },
 			]},
@@ -325,7 +319,7 @@ const MENUS := {
 				{ "key": "curse_sluggish_speed", "label": "Speed (tiles/s)", "min": 0.5, "max": 5.0, "step": 0.25, "advanced": true },
 				{ "heading": "Slippery" },
 				{ "key": "curse_slippery_duration", "label": "Lasts (s)", "min": 1.0, "max": 30.0, "step": 1.0 },
-				{ "key": "curse_slippery_grip", "label": "Grip in free movement (lower = slipperier; ice is 2.5)", "min": 0.1, "max": 2.5, "step": 0.1, "advanced": true },
+				{ "key": "curse_slippery_grip", "label": "Grip (lower = slipperier; ice is 2.5)", "min": 0.1, "max": 2.5, "step": 0.1, "advanced": true },
 				{ "heading": "Autorun" },
 				{ "key": "curse_autorun_duration", "label": "Lasts (s)", "min": 1.0, "max": 30.0, "step": 1.0 },
 				{ "heading": "Slow reload" },
@@ -556,7 +550,7 @@ static func _start_choices(types: Array) -> Array[Array]:
 
 
 ## A setting and a value of it as a menu would show them, e.g.
-## "Start with kick: on" or "Movement mode: Grid (smooth)". A setting in a
+## "Start with kick: on" or "Player speed (tiles/s): 4.5". A setting in a
 ## subsection is named with it ("Blind - Lasts (s): 8").
 static func describe(key: String, value: Variant) -> String:
 	for menu: String in MENUS:

@@ -17,7 +17,6 @@ var player: Player
 
 func before_each() -> void:
 	super.before_each()
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	GameSettings.bomb_move_delay = 0.05
 	GameSettings.bomb_fuse_time = 10.0
 
@@ -42,19 +41,19 @@ func _stand_next_to_the_bombs_stop() -> void:
 ## Kicks a bomb lying on (1, 2) to the right and waits for it to stop.
 func _kick() -> Bomb:
 	var bomb := arena.place_bomb(Vector2i(1, 2), 1)
-	player.free_move(Vector2.ZERO, STEP)  # sees it lying there (it didn't appear on them)
+	player.walk(Vector2.ZERO, STEP)  # sees it lying there (it didn't appear on them)
 	arena.kick_bomb(Vector2i(1, 2), Vector2i.RIGHT)
 	for i in 300:
 		await get_tree().process_frame
 		if bomb.is_settled():
 			break
-	player.free_move(Vector2.ZERO, STEP)
+	player.walk(Vector2.ZERO, STEP)
 	return bomb
 
 
 func _move(direction: Vector2, frames := 20) -> void:
 	for i in frames:
-		player.free_move(direction, STEP)
+		player.walk(direction, STEP)
 
 
 func test_it_stops_in_the_middle_of_the_tile_before_the_player() -> void:
@@ -81,7 +80,7 @@ func test_moving_away_is_free_and_then_its_solid() -> void:
 	_stand_next_to_the_bombs_stop()
 	var bomb := await _kick()
 	var start := player.position
-	player.free_move(Vector2.RIGHT, STEP)
+	player.walk(Vector2.RIGHT, STEP)
 	assert_true(player.position.x > start.x, "walks away, not pushed or held")
 	_move(Vector2.RIGHT)
 	assert_false(player.overlaps_rect(bomb.get_hitbox_rect()))

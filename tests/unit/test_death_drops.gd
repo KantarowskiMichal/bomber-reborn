@@ -12,7 +12,6 @@ var player: Player
 
 func before_each() -> void:
 	super.before_each()
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	GameSettings.starting_max_bombs = 1
 	GameSettings.starting_bomb_range = 1
 	GameSettings.starting_has_kick = false

@@ -128,7 +128,6 @@ func test_riding_a_curve_keeps_to_the_middle() -> void:
 
 
 func test_player_on_a_curve_is_pushed_round_it() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_build([">v", ".."])
 	var player: Player = PlayerScene.instantiate()
 	player.arena = arena

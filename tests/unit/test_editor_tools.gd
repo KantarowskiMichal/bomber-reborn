@@ -641,14 +641,14 @@ func test_level_rules_are_set_in_the_editor() -> void:
 
 func test_level_rules_dropdowns_and_reopening() -> void:
 	await _open()
-	level.settings = { "movement_mode": GameSettings.MovementMode.SNAP }
+	level.settings = { "bomb_blast_warning": GameSettings.BlastWarning.ALWAYS }
 	editor._show_rules()
 	var dialog: LevelRulesScreen = editor._rules_screen
-	assert_true(dialog.is_set("movement_mode"), "shows what the level has")
-	dialog.show_tab_of("movement_mode")
-	assert_true((dialog._rows["movement_mode"][0] as CheckBox).button_pressed)
-	var dropdown: OptionButton = dialog._rows["movement_mode"][1]
-	assert_eq(dropdown.selected, GameSettings.MovementMode.SNAP, "options are valued by position")
+	assert_true(dialog.is_set("bomb_blast_warning"), "shows what the level has")
+	dialog.show_tab_of("bomb_blast_warning")
+	assert_true((dialog._rows["bomb_blast_warning"][0] as CheckBox).button_pressed)
+	var dropdown: OptionButton = dialog._rows["bomb_blast_warning"][1]
+	assert_eq(dropdown.selected, GameSettings.BlastWarning.ALWAYS, "options are valued by position")
 	dialog.show_tab_of("player_speed")
 	assert_false((dialog._rows["player_speed"][1] as HSlider).editable, "unticked rules can't be changed")
 	dialog._clear_all()

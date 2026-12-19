@@ -600,14 +600,14 @@ const WARP_MAX_SPREAD := deg_to_rad(75.0)
 const WARP_MAX_BOUNCES := 40
 
 
-## Free movement through a warp field: see warp_path. Returns just the point
+## Moving through a warp field: see warp_path. Returns just the point
 ## where it comes out, or Vector2.INF if there's no way out.
 func warp_exit_point(start: Vector2, direction: Vector2, clearance: float) -> Vector2:
 	var path := warp_path(start, direction, clearance)
 	return path[path.size() - 1] if not path.is_empty() else Vector2.INF
 
 
-## Free movement through a warp field: follows a line from `start` (a point
+## Moving through a warp field: follows a line from `start` (a point
 ## in the field, arena pixels) in `direction` - at any angle - to where it
 ## leaves the field onto open floor. Where the line would leave onto a wall,
 ## crate, bomb or the arena's edge it bounces off instead, like light inside
@@ -1628,35 +1628,32 @@ func _update_time_stop() -> void:
 
 
 ## Host: a sapper touching a bomb that isn't theirs - their bodies
-## overlapping (moving freely) or on its tile (on the grid) - defuses it.
+## overlapping - defuses it.
 func _defuse_for_sappers() -> void:
 	for sapper in players:
 		if not is_instance_valid(sapper) or not sapper.is_alive or sapper.is_ghost() \
 				or not sapper.has_blessing(Player.BlessingType.SAPPER):
 			continue
-		var free := GameSettings.movement_mode == GameSettings.MovementMode.FREE
 		for bomb in ground_bombs():
 			if sapper.is_own_id(bomb.owner_id) or bomb.is_defused():
 				continue
-			if sapper.overlaps_rect(bomb.get_hitbox_rect()) if free else bomb.grid_pos == sapper.grid_pos:
+			if sapper.overlaps_rect(bomb.get_hitbox_rect()):
 				defuse_bomb(bomb)
 
 
 ## Host: a chomper that eats bombs (GameSettings.blessing_chomp_eats_bombs)
-## touching one - any, theirs too - eats it: their bodies overlapping
-## (moving freely) or on its tile (on the grid). It's gone, without going
-## off.
+## touching one - any, theirs too - eats it: their bodies overlapping. It's
+## gone, without going off.
 func _eat_bombs_for_chompers() -> void:
 	if not GameSettings.blessing_chomp_eats_bombs:
 		return
-	var free := GameSettings.movement_mode == GameSettings.MovementMode.FREE
 	for chomper in players:
 		if not _is_active_chomper(chomper):
 			continue
 		for bomb in ground_bombs():
 			if bomb.is_defused():
 				continue
-			if chomper.overlaps_rect(bomb.get_hitbox_rect()) if free else bomb.grid_pos == chomper.grid_pos:
+			if chomper.overlaps_rect(bomb.get_hitbox_rect()):
 				Log.info(LOG_TAG, "Player %d ate the bomb at %s" % [chomper.get_player_id(), bomb.grid_pos])
 				defuse_bomb(bomb, &"chomp")
 

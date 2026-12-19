@@ -213,17 +213,15 @@ func test_whatever_is_on_the_tile_falls_too() -> void:
 
 
 func test_stepping_off_a_falling_tile_in_time() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	GameSettings.void_escape_time = 1.0
 	_build(["######", "#....#", "######"])
 	var player := _player_at(Vector2i(1, 1))
 	arena.make_void(Vector2i(1, 1))
 	player._tick_void_escape(0.5)
-	assert_true(player.try_move(Vector2i.RIGHT))
+	assert_true(walk_tile(player, Vector2i.RIGHT))
 	player._tick_void_escape(1.0)
 	assert_true(player.is_alive, "made it off")
-	player._move_timer = 0.0
-	player.try_move(Vector2i.LEFT)
+	walk_tile(player, Vector2i.LEFT)
 	assert_false(player.is_alive, "back on it later: a hole like any other")
 
 
@@ -394,7 +392,6 @@ func _started(scenario: SuddenDeath.Scenario) -> SuddenDeath:
 
 
 func test_the_snail_comes_for_the_nearest_player_and_eats_them() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	_build(["#########", "#.......#", "#.......#", "#.......#", "#########"])
 	var near := _player_at(Vector2i(2, 2))
 	var far := _player_at(Vector2i(7, 3))

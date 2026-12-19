@@ -124,9 +124,8 @@ var _explode_on_landing := false
 ## the old flight see a different value and do nothing.
 var _flight_id := 0
 var _tween: Tween = null
-## Seconds until the current one-tile move is finished (game time, the same
-## in every movement mode - in SNAP the sprite jumps but the move still "takes"
-## this long). The Arena waits for it before a conveyor pushes the bomb.
+## Seconds until the current one-tile move is finished (game time). The
+## Arena waits for it before a conveyor pushes the bomb.
 var _move_time_left := 0.0
 var _color := Arena.DEFAULT_BOMB_COLOR
 var _fuse_timer: SceneTreeTimer = null
@@ -336,13 +335,10 @@ func trigger_explosion() -> void:
 	_explode()
 
 
-## Moves to a new cell over `duration` seconds - instantly in SNAP mode,
-## animated otherwise.
-## Moves to a neighbouring cell over `duration` seconds (instantly in SNAP
-## mode). It only counts as being there - grid_pos changes, `moved` is
-## emitted, and that's where it would go off - once it's halfway, as it's
-## seen crossing into the tile (like a player in SMOOTH mode). If the tile
-## got taken by then, it turns back instead.
+## Moves to a neighbouring cell over `duration` seconds. It only counts as
+## being there - grid_pos changes, `moved` is emitted, and that's where it
+## would go off - once it's halfway, as it's seen crossing into the tile. If
+## the tile got taken by then, it turns back instead.
 ## first_half: seconds for the first half of the way (to the tile's edge),
 ## when it differs from the second (-1: the same speed all the way);
 ## stopping: the second half slows to a stop.
@@ -354,10 +350,6 @@ func move_to_cell(cell: Vector2i, duration: float, first_half := -1.0, stopping 
 	_move_time_left = duration
 	_step_id += 1
 	var target := Grid.grid_to_world(cell)
-	if GameSettings.movement_mode == GameSettings.MovementMode.SNAP:
-		position = target
-		_enter_cell(from, cell)
-		return
 	if _tween:
 		_tween.kill()
 	_tween = create_tween()

@@ -199,7 +199,7 @@ func test_curse_pickup_plays_curse_sound() -> void:
 func test_falling_into_a_hole_is_not_the_death_sound() -> void:
 	var setup := _arena_with_player(["1o"])
 	var player: Player = setup[1]
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_false(player.is_alive)
 	assert_has(_heard, &"player_fall")
 	assert_does_not_have(_heard, &"player_death")

@@ -21,12 +21,6 @@ const SETTINGS_PATH := "user://settings.cfg"
 var save_to_user_file := true
 const SECTION := "settings"
 
-enum MovementMode {
-	SNAP,    ## Jump tile to tile.
-	SMOOTH,  ## Tile to tile, with the sprite interpolated between tiles.
-	FREE,    ## Continuous pixel movement with wall sliding.
-}
-
 ## A cursed player touches another curse (curse_when_cursed):
 enum CurseWhenCursed {
 	STACK,              ## Picks it up: both curses at once.
@@ -130,9 +124,7 @@ enum HudPosition {
 ## Every persisted setting and its default value. Keys are property names.
 const DEFAULTS := {
 	# Movement & visuals
-	"movement_mode": MovementMode.FREE,
 	"player_hitbox_size": 52.0,
-	"hold_to_move": true,
 	# Timing
 	"bomb_fuse_time": 3.0,
 	"bomb_blast_warning": BlastWarning.EXTRA_LARGE,
@@ -495,12 +487,8 @@ const KEPT_ON_RESET: Array[String] = ["custom_level_path", "language", "master_v
 	"show_advanced_settings", "online_address", "online_port", "match_levels", "match_wins", "match_shuffle", "match_level_rules",
 	"debug_bomb_cells", "debug_invincible", "debug_show_fps"]
 
-var movement_mode: MovementMode = DEFAULTS.movement_mode
 ## Diameter of the player's circular hitbox, in pixels.
 var player_hitbox_size: float = DEFAULTS.player_hitbox_size
-## Grid modes: true = holding a direction keeps stepping, false = one step
-## per key press. (The speed curse always allows holding.)
-var hold_to_move: bool = DEFAULTS.hold_to_move
 
 ## Seconds from placing a bomb until it explodes.
 var bomb_fuse_time: float = DEFAULTS.bomb_fuse_time
@@ -552,7 +540,7 @@ var curse_leaky_weight: int = DEFAULTS.curse_leaky_weight
 var curse_paranoia_weight: int = DEFAULTS.curse_paranoia_weight
 ## Sluggish curse: the fixed speed (tiles/s).
 var curse_sluggish_speed: float = DEFAULTS.curse_sluggish_speed
-## Slippery curse, free movement: how quickly the player's speed follows
+## Slippery curse: how quickly the player's speed follows
 ## their input (per second) - lower is slipperier (ice: Player.ICE_GRIP).
 var curse_slippery_grip: float = DEFAULTS.curse_slippery_grip
 ## Slow reload curse: bomb slots come back this many times slower.
@@ -803,14 +791,14 @@ var blessing_lucky_blessings: bool = DEFAULTS.blessing_lucky_blessings
 var blessing_lucky_items: bool = DEFAULTS.blessing_lucky_items
 ## Time stop: everyone else is this many percent slower.
 var blessing_time_stop_slowdown: int = DEFAULTS.blessing_time_stop_slowdown
-## Base player speed in tiles per second (grid modes: steps per second).
+## Base player speed in tiles per second.
 var player_speed: float = DEFAULTS.player_speed
 ## Speed each SPEED power-up adds, in tiles per second (stacks by adding).
 var speed_powerup_bonus: float = DEFAULTS.speed_powerup_bonus
 ## Fixed speed while under the speed curse, in tiles per second. Fixed rather
 ## than a multiplier so it stays manageable whatever the base speed is.
 var curse_speed: float = DEFAULTS.curse_speed
-## FREE mode: how fast a conveyor pushes a player standing on it, in tiles
+## How fast a conveyor pushes a player standing on it, in tiles
 ## per second. Added to the player's own movement, so walking against the
 ## belt is slower, walking with it is faster and standing still drifts.
 var conveyor_player_push: float = DEFAULTS.conveyor_player_push
@@ -853,7 +841,7 @@ var bomb_spawner_range: int = DEFAULTS.bomb_spawner_range
 var bomb_spawner_fuse: float = DEFAULTS.bomb_spawner_fuse
 var poison_recovery_time: float = DEFAULTS.poison_recovery_time
 
-## Show the small HUD above each player (bombs, reload, curse, step cooldown).
+## Show the small HUD by each player (bombs and their reload, lives, item).
 ## Local games show everyone's; online games will get a choice between
 ## everyone's and only your own.
 var show_player_hud: bool = DEFAULTS.show_player_hud

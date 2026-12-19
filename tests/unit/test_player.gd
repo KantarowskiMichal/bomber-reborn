@@ -41,19 +41,19 @@ func test_device_picks_input_actions() -> void:
 	player.device = "joy3"
 	assert_eq(player._action("bomb"), &"joy3_bomb", "changing device clears the cache")
 
+
 func test_moves_onto_empty_tile() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.SNAP
 	_setup(["#1.#"])
-	assert_true(player.try_move(Vector2i.RIGHT))
+	assert_true(walk_tile(player, Vector2i.RIGHT))
 	assert_eq(player.grid_pos, Vector2i(2, 0))
-	assert_eq(player.position, Grid.grid_to_world(Vector2i(2, 0)), "SNAP mode moves instantly")
+	assert_true(player.position.distance_to(Grid.grid_to_world(Vector2i(2, 0))) < 0.5)
 	assert_eq(player.facing_direction, Vector2i.RIGHT)
 
 
 func test_walls_block_movement() -> void:
 	_setup(["#1s"])
-	assert_false(player.try_move(Vector2i.LEFT))
-	assert_false(player.try_move(Vector2i.RIGHT))
+	assert_false(walk_tile(player, Vector2i.LEFT))
+	assert_false(walk_tile(player, Vector2i.RIGHT))
 	assert_eq(player.grid_pos, Vector2i(1, 0))
 	assert_eq(player.facing_direction, Vector2i.RIGHT, "still turns to face the wall")
 
@@ -62,7 +62,7 @@ func test_falling_into_hole_kills() -> void:
 	_setup(["1o"])
 	var died := []
 	player.died.connect(func(p: Player) -> void: died.append(p))
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	assert_false(player.is_alive)
 	assert_false(player.visible)
 	assert_eq(died, [player])
@@ -75,42 +75,6 @@ func test_kill_only_fires_once() -> void:
 	player.kill()
 	player.kill()
 	assert_eq(count[0], 1)
-
-
-func test_ice_starts_and_stops_sliding() -> void:
-	_setup(["1ii."])
-	player.try_move(Vector2i.RIGHT)
-	assert_true(player.is_sliding)
-	player.try_move(Vector2i.RIGHT)
-	assert_true(player.is_sliding)
-	player.try_move(Vector2i.RIGHT)
-	assert_false(player.is_sliding, "off the ice")
-
-
-func test_hitting_a_wall_stops_sliding() -> void:
-	_setup(["1i#"])
-	player.try_move(Vector2i.RIGHT)
-	assert_true(player.is_sliding)
-	player.try_move(Vector2i.RIGHT)
-	assert_false(player.is_sliding)
-
-
-func test_bombs_block_players_without_kick() -> void:
-	_setup(["1..."])
-	arena.place_bomb(Vector2i(1, 0), 1)
-	player.has_kick = false
-	assert_false(player.try_move(Vector2i.RIGHT))
-	assert_eq(player.grid_pos, Vector2i(0, 0))
-
-
-func test_kick_pushes_bomb_instead_of_moving() -> void:
-	_setup(["1..."])
-	arena.place_bomb(Vector2i(1, 0), 1)
-	player.has_kick = true
-	assert_true(player.try_move(Vector2i.RIGHT))
-	assert_eq(player.grid_pos, Vector2i(0, 0), "player stays put")
-	await wait_seconds(GameSettings.bomb_move_delay * 0.5 + 0.02)
-	assert_true(arena.has_bomb_at(Vector2i(2, 0)))
 
 
 func test_bomb_action_requests_a_bomb() -> void:
@@ -213,31 +177,28 @@ func test_bombs_curse_only_drops_bombs() -> void:
 
 
 func test_a_bomb_pushed_into_cant_be_walked_through() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_setup(["1...."])
 	var bomb := arena.place_bomb(Vector2i(2, 0), 1)
-	player.free_move(Vector2.ZERO, 1.0 / 60.0)  # sees it lying there
+	player.walk(Vector2.ZERO, 1.0 / 60.0)  # sees it lying there
 	# Ends up overlapping it without it appearing there (pushed in at speed,
 	# or the bomb slid up next to us).
 	player.position = bomb.position - Vector2(40, 0)
 	var start := player.position
 	for i in 60:
-		player.free_move(Vector2.RIGHT, 1.0 / 60.0)
+		player.walk(Vector2.RIGHT, 1.0 / 60.0)
 	assert_eq(player.grid_pos, Vector2i(1, 0), "can't walk through it")
 	assert_true(player.position.x <= start.x + 0.01, "no further in (no kick)")
 
 
 func test_a_bomb_placed_under_you_is_passable() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_setup(["1...."])
 	arena.place_bomb(Vector2i(0, 0), 1)
 	for i in 60:
-		player.free_move(Vector2.RIGHT, 1.0 / 60.0)
+		player.walk(Vector2.RIGHT, 1.0 / 60.0)
 	assert_true(player.grid_pos.x >= 1, "walked off it")
 
 
 func test_only_a_players_tile_stops_a_sliding_bomb() -> void:
-	GameSettings.movement_mode = GameSettings.MovementMode.FREE
 	_setup(["1...."])
 	player.position = Grid.grid_to_world(Vector2i(0, 0)) + Vector2(30, 0)  # leaning far into (1, 0)
 	assert_true(arena.can_bomb_move_to(Vector2i(1, 0)), "only part of us is there")
@@ -348,19 +309,12 @@ func test_no_dropping_bombs_by_hand_with_the_bombs_curse() -> void:
 	assert_eq(placed.size(), 1, "it does again once the curse is over")
 
 
-func test_speed_and_cooldown() -> void:
+func test_speed() -> void:
 	_setup(["1"])
 	GameSettings.player_speed = 4.0
 	assert_almost_eq(player.get_speed(), 4.0)
-	assert_almost_eq(player.get_move_cooldown(), 0.25)
-
 	player.speed_bonus = 1.0
 	assert_almost_eq(player.get_speed(), 5.0, 0.0001, "power-ups add speed")
-	assert_almost_eq(player.get_move_cooldown(), 0.2)
-
-	player.is_sliding = true
-	assert_almost_eq(player.get_move_cooldown(), 0.2 * Player.ICE_SLIDE_MULTIPLIER)
-	player.is_sliding = false
 
 
 func test_speed_curse_sets_fixed_speed() -> void:
@@ -410,12 +364,12 @@ func test_shapes() -> void:
 			assert_true(point.length() <= 10.001, "%s fits in its circle" % shape)
 
 
-# --- FREE movement ------------------------------------------------------------
+# --- Movement -----------------------------------------------------------------
 
-## Runs free_move for `seconds` in 1/60 s frames.
+## Runs walk for `seconds` in 1/60 s frames.
 func _free_move_for(input: Vector2, seconds: float) -> void:
 	for i in roundi(seconds * 60.0):
-		player.free_move(input, 1.0 / 60.0)
+		player.walk(input, 1.0 / 60.0)
 
 
 func _hitbox_radius() -> float:
@@ -471,7 +425,7 @@ func test_ice_keeps_momentum_without_input() -> void:
 	player.spawn_at(Vector2i(1, 0))
 	player.velocity = Vector2(200, 0)
 	var start := player.position
-	player.free_move(Vector2.ZERO, 1.0 / 60.0)
+	player.walk(Vector2.ZERO, 1.0 / 60.0)
 	assert_true(player.velocity.x > 150.0, "barely slowed down: %s" % player.velocity)
 	assert_true(player.position.x > start.x, "still gliding")
 
@@ -480,15 +434,9 @@ func test_ice_steering_is_gradual() -> void:
 	_setup(["iiiii", "iiiii", "iiiii", "iiiii", "1iiii"])
 	player.spawn_at(Vector2i(2, 2))
 	player.velocity = Vector2(200, 0)
-	player.free_move(Vector2.DOWN, 1.0 / 60.0)
+	player.walk(Vector2.DOWN, 1.0 / 60.0)
 	assert_true(player.velocity.x > 150.0, "keeps most sideways speed")
 	assert_true(player.velocity.y > 0.0 and player.velocity.y < 50.0, "slowly turns down")
-
-
-func test_free_hole_kills() -> void:
-	_setup(["1o"])
-	_free_move_for(Vector2.RIGHT, 0.5)
-	assert_false(player.is_alive)
 
 
 ## Bomb hitbox edge facing the player, for a bomb in `cell` approached from the left.
@@ -500,7 +448,7 @@ func test_free_kick_on_collision() -> void:
 	_setup(["1.......#"])
 	player.has_kick = true
 	var bomb := arena.place_bomb(Vector2i(2, 0), 1)
-	player.free_move(Vector2.RIGHT, 1.0 / 60.0)
+	player.walk(Vector2.RIGHT, 1.0 / 60.0)
 	assert_false(bomb.is_moving, "not touching yet")
 	_free_move_for(Vector2.RIGHT, 1.0)
 	assert_true(bomb.is_moving, "kicked once the hitboxes met")
@@ -566,10 +514,10 @@ func test_free_rounds_corner_of_unkickable_bomb() -> void:
 func test_free_walking_off_own_bomb_is_smooth() -> void:
 	_setup(["#######", "#..1..#", "#######"])
 	var bomb := arena.place_bomb(player.grid_pos, 1)
-	var max_step := float(Grid.TILE_SIZE) / player.get_move_cooldown() / 60.0
+	var max_step := float(Grid.TILE_SIZE) * player.get_speed() / 60.0
 	var last := player.position
 	for i in 30:
-		player.free_move(Vector2.RIGHT, 1.0 / 60.0)
+		player.walk(Vector2.RIGHT, 1.0 / 60.0)
 		assert_true(player.position.distance_to(last) <= max_step + 0.001,
 			"jerked %s px in one frame" % player.position.distance_to(last))
 		last = player.position
@@ -587,121 +535,18 @@ func test_free_without_kick_bomb_blocks() -> void:
 	assert_almost_eq(player.position.x, _bomb_left_edge(Vector2i(1, 0)) - _hitbox_radius(), 0.001)
 
 
-# --- Grid modes: tap vs hold ----------------------------------------------------
-
-## Lets the move cooldown run out, as if enough time had passed.
-func _end_cooldown() -> void:
-	player._move_timer = 0.0
-
-
-func test_hold_to_move_is_default() -> void:
-	assert_true(GameSettings.hold_to_move)
-
-
-func test_tap_moves_one_step_per_press() -> void:
-	GameSettings.hold_to_move = false
-	_setup(["1....."])
-	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
-	assert_eq(player.grid_pos, Vector2i(1, 0))
-	_end_cooldown()
-	player.grid_move(Vector2.RIGHT, Vector2i.ZERO)  # still held, not pressed again
-	assert_eq(player.grid_pos, Vector2i(1, 0), "holding doesn't keep moving")
-	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
-	assert_eq(player.grid_pos, Vector2i(2, 0))
-
-
-func test_tap_during_cooldown_is_not_lost() -> void:
-	GameSettings.hold_to_move = false
-	_setup(["1....."])
-	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
-	player.grid_move(Vector2.ZERO, Vector2i.RIGHT)  # pressed again too early
-	assert_eq(player.grid_pos, Vector2i(1, 0))
-	_end_cooldown()
-	player.grid_move(Vector2.ZERO, Vector2i.ZERO)
-	assert_eq(player.grid_pos, Vector2i(2, 0), "queued press runs after the cooldown")
-
-
-func test_hold_setting_keeps_moving() -> void:
-	_setup(["1....."])
-	GameSettings.hold_to_move = true
-	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
-	_end_cooldown()
-	player.grid_move(Vector2.RIGHT, Vector2i.ZERO)
-	assert_eq(player.grid_pos, Vector2i(2, 0))
-
-
-func test_speed_curse_forces_hold_to_move() -> void:
-	_setup(["1....."])
-	player.apply_curse(Player.CurseType.SPEED)
-	assert_true(player.can_hold_to_move())
-	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
-	_end_cooldown()
-	player.grid_move(Vector2.RIGHT, Vector2i.ZERO)
-	assert_eq(player.grid_pos, Vector2i(2, 0))
-
-
-func test_ice_slide_continues_without_input_in_tap_mode() -> void:
-	_setup(["1iii."])
-	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
-	assert_true(player.is_sliding)
-	for i in 4:
-		_end_cooldown()
-		player.grid_move(Vector2.ZERO, Vector2i.ZERO)
-	assert_eq(player.grid_pos, Vector2i(4, 0), "slid to the end of the ice")
-
-
 func test_cell_marker_follows_grid_pos() -> void:
 	_setup(["1..."])
 	var marker: CellMarker = player.get_node("CellMarker")
 	assert_eq(marker.position, Grid.grid_to_world_corner(Vector2i(0, 0)))
 	player.set_color(Color.RED)
 	assert_eq(marker.color, Color.RED)
-	player.try_move(Vector2i.RIGHT)
+	walk_tile(player, Vector2i.RIGHT)
 	player._process(0.0)
 	assert_eq(marker.global_position, Grid.grid_to_world_corner(Vector2i(1, 0)))
 
 
-# --- SMOOTH mode: the step counts once the player is halfway -------------------
-
-## Starts a SMOOTH step right (as grid_move would) and returns its duration.
-func _start_smooth_step_right() -> float:
-	GameSettings.movement_mode = GameSettings.MovementMode.SMOOTH
-	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
-	return player.get_move_cooldown()
-
-
-func test_smooth_switches_cell_halfway() -> void:
-	_setup(["1...."])
-	var step_time := _start_smooth_step_right()
-	player._update_smooth_movement(step_time * 0.4)
-	assert_eq(player.grid_pos, Vector2i(0, 0), "not halfway yet")
-	player._update_smooth_movement(step_time * 0.15)
-	assert_eq(player.grid_pos, Vector2i(1, 0), "past halfway")
-	player._update_smooth_movement(step_time)
-	assert_eq(player.position, Grid.grid_to_world(Vector2i(1, 0)))
-
-
-func test_smooth_hole_kills_only_halfway() -> void:
-	_setup(["1o"])
-	var step_time := _start_smooth_step_right()
-	player._update_smooth_movement(step_time * 0.4)
-	assert_true(player.is_alive, "still on the edge")
-	player._update_smooth_movement(step_time * 0.2)
-	assert_false(player.is_alive)
-
-
-func test_smooth_step_cancelled_if_cell_gets_blocked() -> void:
-	_setup(["1...."])
-	var step_time := _start_smooth_step_right()
-	player._update_smooth_movement(step_time * 0.3)
-	arena.place_bomb(Vector2i(1, 0), 1)  # e.g. a kicked bomb slid in
-	player._update_smooth_movement(step_time * 0.3)
-	assert_eq(player.grid_pos, Vector2i(0, 0))
-	player._update_smooth_movement(step_time)
-	assert_eq(player.position, Grid.grid_to_world(Vector2i(0, 0)), "walked back")
-
-
-# --- FREE mode: conveyors push players ----------------------------------------
+# --- Conveyors push players ----------------------------------------------------
 
 func _push_speed() -> float:
 	return GameSettings.conveyor_player_push * Grid.TILE_SIZE
@@ -715,7 +560,7 @@ func test_conveyor_pushes_standing_player() -> void:
 	_setup(["1>>>>>>"])
 	player.spawn_at(Vector2i(2, 0))
 	var start := player.position
-	player.free_move(Vector2.ZERO, 0.1)
+	player.walk(Vector2.ZERO, 0.1)
 	assert_almost_eq(player.velocity.x, _push_speed())
 	assert_true(player.position.x > start.x, "drifted along the belt")
 
@@ -723,32 +568,32 @@ func test_conveyor_pushes_standing_player() -> void:
 func test_conveyor_slows_walking_against_it() -> void:
 	_setup(["1<<<<<<"])
 	player.spawn_at(Vector2i(2, 0))
-	player.free_move(Vector2.RIGHT, 0.01)
+	player.walk(Vector2.RIGHT, 0.01)
 	assert_almost_eq(player.velocity.x, _walk_speed() - _push_speed(), 0.01)
 
 
 func test_conveyor_speeds_up_walking_with_it() -> void:
 	_setup(["1>>>>>>"])
 	player.spawn_at(Vector2i(2, 0))
-	player.free_move(Vector2.RIGHT, 0.01)
+	player.walk(Vector2.RIGHT, 0.01)
 	assert_almost_eq(player.velocity.x, _walk_speed() + _push_speed(), 0.01)
 
 
 func test_conveyor_push_adds_sideways_to_walking() -> void:
 	_setup([".....", "1^^^.", "....."])
 	player.spawn_at(Vector2i(1, 1))
-	player.free_move(Vector2.RIGHT, 0.01)
+	player.walk(Vector2.RIGHT, 0.01)
 	assert_almost_eq(player.velocity.x, _walk_speed(), 0.01)
 	assert_almost_eq(player.velocity.y, -_push_speed(), 0.01)
 
 
 func test_no_push_off_conveyor_or_when_disabled() -> void:
 	_setup(["1..>>"])
-	player.free_move(Vector2.ZERO, 0.1)
+	player.walk(Vector2.ZERO, 0.1)
 	assert_eq(player.velocity, Vector2.ZERO)
 	GameSettings.conveyor_player_push = 0.0
 	player.spawn_at(Vector2i(3, 0))
-	player.free_move(Vector2.ZERO, 0.1)
+	player.walk(Vector2.ZERO, 0.1)
 	assert_eq(player.velocity, Vector2.ZERO)
 
 
@@ -780,13 +625,6 @@ func test_curse_time_left() -> void:
 	assert_eq(player.get_curse_time_left(), 0.0)
 	player.apply_curse(Player.CurseType.INVERT)
 	assert_almost_eq(player.get_curse_time_left(), Player.curse_duration(player.active_curse))
-
-
-func test_move_cooldown_left() -> void:
-	_setup(["1...."])
-	assert_eq(player.get_move_cooldown_left(), 0.0)
-	player.grid_move(Vector2.RIGHT, Vector2i.RIGHT)
-	assert_almost_eq(player.get_move_cooldown_left(), 1.0)
 
 
 func test_hud_follows_setting() -> void:

@@ -4,20 +4,19 @@ extends Node2D
 ## color and outfit - that wanders round the arena on its own. The snail
 ## and chompers go for it like a player (and it pops when caught, or burnt).
 ##
-## The host walks it about, as the players move (GameSettings.movement_mode):
-## tile to tile - or, in free movement, like a player holding keys down
-## (see _roam); clients are told where it is.
+## The host walks it about like a player holding keys down (see _roam);
+## clients are told where it is.
 ##
 ## Above it, the owner's HUD (PlayerHud), like theirs. Its owner sees it
 ## see-through (OWN_ALPHA) - unless they share the screen with others, who'd
 ## then tell it apart too (see is_seen_through).
 
-## Free movement: a sideways drift (a diagonal held for a moment) starts
-## this often (per second, about) and lasts this long (s).
+## A sideways drift (a diagonal held for a moment) starts this often (per
+## second, about) and lasts this long (s).
 const DRIFT_RATE := 0.6
 const DRIFT_TIME := Vector2(0.2, 0.8)
-## Free movement: moving less than this share of its speed, it's stuck -
-## it tries another way.
+## Moving less than this share of its speed, it's stuck - it tries another
+## way.
 const STUCK_SHARE := 0.2
 ## How see-through its owner sees it (see is_seen_through).
 const OWN_ALPHA := 0.45
@@ -32,12 +31,11 @@ var target_position := Vector2.INF
 var _arena: Arena
 var _sprite: PlayerSprite
 var _look := Node2D.new()
-var _next := Vector2i(-1, -1)
 ## Who it's a fake of (its speed, with GameSettings.item_decoy_speed 0).
 var _owner: Player
 var _owner_speed := 0.0
-## Free movement: the way it heads, a sideways drift on top (and for how
-## much longer), and the tile it last chose its way on.
+## The way it heads, a sideways drift on top (and for how much longer), and
+## the tile it last chose its way on.
 var _heading := Vector2i.DOWN
 var _drift := Vector2.ZERO
 var _drift_left := 0.0
@@ -89,12 +87,8 @@ func _process(delta: float) -> void:
 		position = position.lerp(target_position, 1.0 - exp(-Player.CATCH_UP_RATE * delta))
 		cell = Grid.world_to_grid(position)
 		return
-	if not _arena.authority:
-		return
-	if GameSettings.movement_mode == GameSettings.MovementMode.FREE:
+	if _arena.authority:
 		_roam(delta)
-	else:
-		_wander(delta)
 
 
 ## Its speed (tiles/s): GameSettings.item_decoy_speed - or, at 0, its
@@ -107,32 +101,10 @@ func speed() -> float:
 	return _owner_speed
 
 
-## Host, grid movement: walks on, a tile at a time - mostly straight on,
-## turning now and then, never into a wall, bomb, hole or fire.
-func _wander(delta: float) -> void:
-	if _next.x < 0:
-		_next = _pick_next()
-		if _next.x < 0:
-			return  # boxed in: stands there
-	var target := Grid.grid_to_world(_next)
-	position = position.move_toward(target, speed() * Grid.TILE_SIZE * delta)
-	if position.distance_to(target) < 0.5:
-		cell = _next
-		_next = Vector2i(-1, -1)
-
-
-func _pick_next() -> Vector2i:
-	var way := _pick_way(facing, false)
-	if way == Vector2i.ZERO:
-		return Vector2i(-1, -1)
-	look(way)
-	return cell + way
-
-
 ## The way to go from `cell`: on the way it faces, mostly
 ## (GameSettings.item_decoy_straightness), else any open one - back the way
-## it came only if `avoid_back` allows nothing else. ZERO if there's none.
-func _pick_way(ahead: Vector2i, avoid_back: bool) -> Vector2i:
+## it came only if there's nothing else. ZERO if there's none.
+func _pick_way(ahead: Vector2i) -> Vector2i:
 	var ways: Array[Vector2i] = []
 	for direction in Grid.DIRECTIONS:
 		if not _is_blocked(cell + direction):
@@ -141,7 +113,7 @@ func _pick_way(ahead: Vector2i, avoid_back: bool) -> Vector2i:
 		return Vector2i.ZERO
 	if ahead in ways and _arena.rng.randf() * 100.0 < GameSettings.item_decoy_straightness:
 		return ahead
-	if avoid_back and ways.size() > 1:
+	if ways.size() > 1:
 		ways.erase(-ahead)
 	return ways[_arena.rng.randi_range(0, ways.size() - 1)]
 
@@ -152,14 +124,14 @@ func _is_blocked(at: Vector2i) -> bool:
 		or _arena.is_burning(at)
 
 
-## Host, free movement: moves like a player holding keys down - on the way
+## Host: moves like a player holding keys down - on the way
 ## it heads, now and then drifting sideways a while (a diagonal), sliding
 ## along walls and round corners - so it's seldom in the middle of a tile.
 ## On each new tile it may turn (see _pick_way); stuck, it tries another way.
 func _roam(delta: float) -> void:
 	if cell != _chosen_on:
 		_chosen_on = cell
-		var way := _pick_way(_heading, true)
+		var way := _pick_way(_heading)
 		if way != Vector2i.ZERO:
 			_heading = way
 	_drift_left -= delta
@@ -182,7 +154,7 @@ func _roam(delta: float) -> void:
 	# sideways, towards the middle of the tile, as a player would.
 	_drift = Vector2.ZERO
 	if _is_blocked(cell + _heading):
-		var way := _pick_way(_heading, true)
+		var way := _pick_way(_heading)
 		if way != Vector2i.ZERO:
 			_heading = way
 		return
@@ -190,7 +162,7 @@ func _roam(delta: float) -> void:
 	_slide(-off.limit_length(motion.length()))
 
 
-## Free movement along one axis: kept out of blocked tiles round its own
+## Moves along one axis, kept out of blocked tiles round its own
 ## (the sides, then their corners - which rounds it into a corridor it's
 ## not quite lined up with, as players are).
 func _slide(motion: Vector2) -> void:

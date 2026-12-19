@@ -1306,9 +1306,6 @@ msgstr "Odlewnia"
 msgid "Frame"
 msgstr "Ramka"
 
-msgid "Free (pixel movement)"
-msgstr "Swobodny (ruch co piksel)"
-
 msgid "Frenzy"
 msgstr "Szał"
 
@@ -1498,8 +1495,8 @@ msgstr "Boisko"
 msgid "Grip (lower = drifts more; a player on ice: 2.5)"
 msgstr "Przyczepność (mniej = większy dryf; gracz na lodzie: 2,5)"
 
-msgid "Grip in free movement (lower = slipperier; ice is 2.5)"
-msgstr "Przyczepność w ruchu swobodnym (mniej = bardziej ślisko; lód to 2,5)"
+msgid "Grip (lower = slipperier; ice is 2.5)"
+msgstr "Przyczepność (mniej = bardziej ślisko; lód to 2,5)"
 
 msgid "Grows back"
 msgstr "Odrasta"
@@ -1581,9 +1578,6 @@ msgstr "Ukrywa poziomy z miejscem dla mniejszej liczby graczy niż w drużynie -
 
 msgid "Highway"
 msgstr "Autostrada"
-
-msgid "Hold a direction to keep moving (grid movement)"
-msgstr "Przytrzymaj kierunek, aby iść dalej (ruch po siatce)"
 
 msgid "Hole"
 msgstr "Dziura"
@@ -2208,9 +2202,6 @@ msgstr "Przesuń w górę"
 
 msgid "Movement"
 msgstr "Ruch"
-
-msgid "Movement mode"
-msgstr "Tryb ruchu"
 
 msgid "Movers · R turns them"
 msgstr "Przesuwacze · R je obraca"
@@ -3147,12 +3138,6 @@ msgstr "Bomba dymna"
 
 msgid "Smoke bomb: hides everyone in a cloud"
 msgstr "Bomba dymna: chowa wszystkich w chmurze"
-
-msgid "Smooth (grid, animated)"
-msgstr "Płynny (siatka, animowany)"
-
-msgid "Snap (grid, instant)"
-msgstr "Skokowy (siatka, natychmiast)"
 
 msgid "Snowball Fight"
 msgstr "Bitwa na śnieżki"

@@ -100,8 +100,7 @@ func make_snapshot() -> Dictionary:
 const FLAGS: Array[String] = ["has_kick", "has_throw", "has_radar", "has_pierce", "has_superbomb", "has_max_fire"]
 ## Their timers (seconds), in order - to a thousandth of a second or so
 ## (half precision: they're for showing).
-const TIMERS: Array[String] = ["_move_timer", "_last_move_cooldown", "poison", "speed_boost_time",
-	"invulnerable_time", "daze_build", "daze_time"]
+const TIMERS: Array[String] = ["poison", "speed_boost_time", "invulnerable_time", "daze_build", "daze_time"]
 
 
 ## Every player's state, one after another: their id, then pack_player.
@@ -201,8 +200,8 @@ static func unpack_bombs(data: PackedByteArray) -> Dictionary:
 	return bombs
 
 
-## A client's controls for its players: {player id: [held, pressed, bomb,
-## interact, emote]}.
+## A client's controls for its players: {player id: [held, bomb, interact,
+## emote]}.
 func _on_input_received(peer: int, data: Dictionary) -> void:
 	for player_id: Variant in data:
 		var player := _arena.get_player_by_id(int(player_id))
@@ -211,14 +210,12 @@ func _on_input_received(peer: int, data: Dictionary) -> void:
 		var input: Array = data[player_id]
 		for body in player.bodies():  # (clones are on the same controls)
 			body.remote_held = (input[0] as Vector2).limit_length(1.0)
-			if input[1] != Vector2i.ZERO:
-				body.remote_pressed = input[1]
-			if input[2]:
+			if input[1]:
 				body.remote_bomb = true
-			if input.size() > 3 and input[3]:
+			if input[2]:
 				body.remote_interact = true
-			if input.size() > 4 and int(input[4]) >= 0:
-				body.emote(int(input[4]))
+			if int(input[3]) >= 0:
+				body.emote(int(input[3]))
 
 
 func _on_request_received(peer: int, kind: String, data: Variant) -> void:
@@ -378,6 +375,6 @@ func _send_inputs() -> void:
 		if player.is_local() and player.team_in_round():
 			var input := player.read_raw_input()
 			data[player.get_player_id()] = input
-			pressed_something = pressed_something or input[1] != Vector2i.ZERO or input[2] or input[3] or input[4] >= 0
+			pressed_something = pressed_something or input[1] or input[2] or input[3] >= 0
 	if not data.is_empty():
 		session.send_input(data, pressed_something)
