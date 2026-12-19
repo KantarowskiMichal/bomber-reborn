@@ -71,7 +71,7 @@ func call_in(cell: Vector2i, type := -1) -> void:
 	if type < 0:
 		type = Powerup.roll_airdrop(arena.rng.randf())
 	_show(cell, type as Powerup.Type)
-	Audio.play(&"airdrop_incoming")
+	Arena.play_sound_in(arena, &"airdrop_incoming")
 	arena.report("airdrop", { "cell": cell, "type": type })
 
 
@@ -93,7 +93,7 @@ func _show(cell: Vector2i, type: Powerup.Type) -> void:
 func _on_landed(drop: ParachuteDrop) -> void:
 	if _incoming.get(drop.cell) == drop:
 		_incoming.erase(drop.cell)
-	Audio.play(&"airdrop_land")
+	Arena.play_sound_in(arena, &"airdrop_land")
 	if not arena.authority or arena.finishing:
 		return
 	var cell := drop.cell

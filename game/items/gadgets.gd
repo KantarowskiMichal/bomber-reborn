@@ -38,7 +38,7 @@ func place_mine(cell: Vector2i, owner: Player) -> bool:
 	_add_mine(cell, owner.get_player_id(), owner.player_color)
 	_mines[cell].fire_range = GameSettings.item_mine_range if GameSettings.item_mine_range > 0 \
 		else owner.get_bomb_range()
-	Audio.play(&"mine_place")
+	Arena.play_sound_in(arena, &"mine_place")
 	arena.report("mine", { "cell": cell, "owner": owner.get_player_id(), "color": owner.player_color })
 	return true
 
@@ -79,7 +79,7 @@ func _check_mines() -> void:
 
 func _detonate_mine(cell: Vector2i) -> void:
 	var reach: int = _mines[cell].fire_range
-	Audio.play(&"mine_click")
+	Arena.play_sound_in(arena, &"mine_click")
 	_remove_mine(cell)
 	arena.report("mine_gone", { "cell": cell })
 	arena.explode_at(cell, reach)
@@ -140,7 +140,7 @@ func _puff(at: Vector2) -> void:
 	var puff := SmokePuff.new()
 	puff.position = at
 	add_child(puff)
-	Audio.play(&"decoy_poof")
+	Arena.play_sound_in(arena, &"decoy_poof")
 
 
 # =============================================================================
@@ -159,7 +159,7 @@ func _show_smoke(data: Dictionary) -> void:
 	var cloud := SmokeCloud.new()
 	cloud.setup(Grid.grid_to_world(data["cell"]), data["radius"], data["time"])
 	add_child(cloud)
-	Audio.play(&"smoke_bomb")
+	Arena.play_sound_in(arena, &"smoke_bomb")
 
 
 ## True if `point` (arena px) is hidden in a smoke cloud (see SmokeCloud).
@@ -199,7 +199,7 @@ func _show_shockwave(at: Vector2) -> void:
 	var ring := ShockwaveRing.new()
 	ring.setup(at, GameSettings.item_shockwave_radius * Grid.TILE_SIZE)
 	add_child(ring)
-	Audio.play(&"shockwave")
+	Arena.play_sound_in(arena, &"shockwave")
 
 
 ## Host: `a` and `b` trade places - after a beam joins them for
@@ -228,7 +228,7 @@ func _show_swap(data: Dictionary) -> void:
 	var beam := SwapBeam.new()
 	beam.setup(arena.get_player_by_id(data["a"]), arena.get_player_by_id(data["b"]), data["time"])
 	add_child(beam)
-	Audio.play(&"swap_ray")
+	Arena.play_sound_in(arena, &"swap_ray")
 
 
 ## Host: a random curse (by the curses' weights - see Powerup.roll_curse)
@@ -250,12 +250,12 @@ func _throw_curse(data: Dictionary) -> void:
 	grenade.position = data["from"]
 	add_child(grenade)
 	grenade.grid_pos = Arena.NO_EXIT
-	Audio.play(&"bomb_throw")
+	Arena.play_sound_in(arena, &"bomb_throw")
 	grenade.reached.connect(func(_player: Player) -> void:
 		if arena.authority and is_instance_valid(target) and target.is_alive and not target.is_ghost() \
 				and target.can_take_curse():
 			target.add_curse(Powerup.curse_of(grenade.type))
-			Audio.play(Powerup.pickup_sound(grenade.type))
+			Arena.play_sound_in(arena, Powerup.pickup_sound(grenade.type))
 		grenade.queue_free(), CONNECT_ONE_SHOT)
 	grenade.fly_to_player.call_deferred(target)
 
@@ -297,7 +297,7 @@ func _show_orbital(data: Dictionary) -> void:
 	var marker := OrbitalMarker.new()
 	marker.setup(Grid.grid_to_world(data["cell"]), data["radius"] * Grid.TILE_SIZE, data["delay"])
 	add_child(marker)
-	Audio.play(&"orbital_lock")
+	Arena.play_sound_in(arena, &"orbital_lock")
 
 
 ## Host: a missile onto `cell` (its crosshair shows `warning` seconds).
@@ -336,7 +336,7 @@ func place_portal(cell: Vector2i, id: int, color: Color, complete: bool) -> void
 func _add_portal(cell: Vector2i, id: int, color: Color) -> void:
 	arena.add_portal(cell, id, color)
 	(_portals.get_or_add(id, []) as Array).append(cell)
-	Audio.play(&"portal_place")
+	Arena.play_sound_in(arena, &"portal_place")
 
 
 # =============================================================================

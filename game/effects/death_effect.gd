@@ -195,7 +195,7 @@ func _process(delta: float) -> void:
 		if _fire_out_time >= 0.0 and _time >= _fire_out_time + AFTER_FIRE_DELAY:
 			_finale_time = _time
 			if _finale_sound() != &"":
-				Audio.play(_finale_sound())
+				Arena.play_sound_in(Arena.of(self), _finale_sound())
 	elif _is_finale_done(_time - _finale_time):
 		queue_free()
 		return

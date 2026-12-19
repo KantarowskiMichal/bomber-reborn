@@ -684,7 +684,7 @@ func kill(by_falling := false) -> void:
 		items.on_death()
 	is_alive = false
 	visible = false
-	Audio.play(&"player_fall" if by_falling else &"player_death")
+	Arena.play_sound_in(arena, &"player_fall" if by_falling else &"player_death")
 	Log.info(_tag(), "Killed!")
 	died.emit(self)
 
@@ -707,7 +707,7 @@ func _lose_life(by_falling: bool) -> void:
 	daze_time = 0.0
 	daze_build = 0.0
 	velocity = Vector2.ZERO
-	Audio.play(&"player_fall" if by_falling else &"player_death")
+	Arena.play_sound_in(arena, &"player_fall" if by_falling else &"player_death")
 	Log.info(_tag(), "Lost a life - %d left" % root().lives)
 	life_lost.emit(self)
 	if arena and arena.authority:
@@ -812,7 +812,7 @@ func launch_to(pad: Vector2i, target: Vector2i) -> void:
 	tween.parallel().tween_property(_sprite, "scale", Vector2(1.25, 0.7), LAUNCH_WIND_UP)
 	tween.tween_callback(func() -> void:
 		z_index = LAUNCH_Z
-		Audio.play(&"player_flung"))
+		Arena.play_sound_in(arena, &"player_flung"))
 	tween.tween_method(func(t: float) -> void:
 		position = pad_center.lerp(to, t)
 		var arc := sin(t * PI)
@@ -847,7 +847,7 @@ func _land_launch(target: Vector2i) -> void:
 	spawn_at(target)
 	target_position = position
 	_arrived_at = target
-	Audio.play(&"player_land")
+	Arena.play_sound_in(arena, &"player_land")
 	if arena:
 		arena.on_player_landed(self, target)
 
@@ -866,7 +866,7 @@ func _lose_body(by_falling: bool) -> void:
 		items.dropped.clear()
 	is_alive = false
 	visible = false
-	Audio.play(&"player_fall" if by_falling else &"player_death")
+	Arena.play_sound_in(arena, &"player_fall" if by_falling else &"player_death")
 	Log.info(_tag(), "Lost a body - playing on with the others")
 	body_lost.emit(self)
 
@@ -944,7 +944,7 @@ func catch_curse(carrier: Player) -> void:
 		curses[curse_type] = curse_duration(curse_type)
 	_curse_bomb_timer = 0.0
 	_leak_timer = GameSettings.curse_leaky_interval
-	Audio.play(Powerup.pickup_sound(Powerup.type_for_curse(active_curse)))
+	Arena.play_sound_in(arena, Powerup.pickup_sound(Powerup.type_for_curse(active_curse)))
 	Log.info(_tag(), "Caught the curse from Player %d" % carrier.get_player_id())
 
 
@@ -988,7 +988,7 @@ func catch_blessing(carrier: Player) -> void:
 		if blessing_type != BlessingType.GHOST:
 			add_blessing(blessing_type)
 	if has_active_blessing():
-		Audio.play(Powerup.pickup_sound(Powerup.type_for_blessing(active_blessing)))
+		Arena.play_sound_in(arena, Powerup.pickup_sound(Powerup.type_for_blessing(active_blessing)))
 		Log.info(_tag(), "Caught the blessing from Player %d" % carrier.get_player_id())
 
 
@@ -1026,7 +1026,7 @@ func end_blessing(blessing_type: BlessingType) -> void:
 		return
 	blessings.erase(blessing_type)
 	Log.info(_tag(), "Blessing over: %s" % BlessingType.keys()[blessing_type])
-	Audio.play(&"blessing_end")
+	Arena.play_sound_in(arena, &"blessing_end")
 	if blessing_type == BlessingType.GHOST:
 		_end_ghost()
 
@@ -1056,7 +1056,7 @@ func use_interact() -> void:
 		if can_become_solid():
 			end_blessing(BlessingType.GHOST)
 		else:
-			Audio.play(&"ui_error")
+			Arena.play_sound_in(arena, &"ui_error")
 		return
 	if has_blessing(BlessingType.CHOMP) and GameSettings.blessing_chomp_can_end:
 		end_blessing(BlessingType.CHOMP)
@@ -1836,7 +1836,7 @@ func _tick_curse(delta: float) -> void:
 		curses[curse_type] -= delta
 		if curses[curse_type] <= 0.0:
 			Log.info(_tag(), "Curse expired: %s" % CurseType.keys()[curse_type])
-			Audio.play(&"curse_end")
+			Arena.play_sound_in(arena, &"curse_end")
 			curses.erase(curse_type)
 			if curse_type == CurseType.BOMBS:
 				_curse_bomb_timer = 0.0
@@ -1848,7 +1848,7 @@ func _tick_curse(delta: float) -> void:
 ## frame) - a juggernaut's stomps, left foot and right, shake the ground
 ## (and the screen), a fire walker leaves embers drifting behind, a chomper
 ## chomps away. The host's
-## sounds reach everyone (see Audio.play).
+## sounds reach everyone (see Arena.play_sound).
 func _footsteps(moved: float) -> void:
 	if not arena or moved > Grid.TILE_SIZE or not has_active_blessing():
 		return  # (a jump further than a tile is a teleport, not a step)
@@ -1874,11 +1874,11 @@ func _footsteps(moved: float) -> void:
 		arena.shake(2.5)
 		_sprite.stomp()
 		if _steps % STOMP_SOUND_EVERY_STEPS == 0:
-			Audio.play(&"juggernaut_step")
+			Arena.play_sound_in(arena, &"juggernaut_step")
 	if has_blessing(BlessingType.MAX_FIRE) and _steps % FIRE_SOUND_EVERY_STEPS == 0:
-		Audio.play(&"fire_step")
+		Arena.play_sound_in(arena, &"fire_step")
 	if has_blessing(BlessingType.CHOMP):
-		Audio.play(&"chomp_step")
+		Arena.play_sound_in(arena, &"chomp_step")
 
 
 ## Host: blessings that hum along while they last - a ticking clock, a
@@ -1889,19 +1889,19 @@ func _blessing_sounds(delta: float) -> void:
 		return
 	match active_blessing:
 		BlessingType.TIME_STOP:
-			Audio.play(&"time_stop_tick")
+			Arena.play_sound_in(arena, &"time_stop_tick")
 			_blessing_sound_time = 0.5
 		BlessingType.MAGNET:
-			Audio.play(&"magnet_hum")
+			Arena.play_sound_in(arena, &"magnet_hum")
 			_blessing_sound_time = 1.2
 		BlessingType.LUCKY:
-			Audio.play(&"lucky_chime")
+			Arena.play_sound_in(arena, &"lucky_chime")
 			_blessing_sound_time = 1.6
 		BlessingType.GHOST:
-			Audio.play(&"ghost_moan")
+			Arena.play_sound_in(arena, &"ghost_moan")
 			_blessing_sound_time = 2.8
 		BlessingType.PIERCE:
-			Audio.play(&"drill_whirr")
+			Arena.play_sound_in(arena, &"drill_whirr")
 			_blessing_sound_time = 2.5
 		_:
 			_blessing_sound_time = 0.3

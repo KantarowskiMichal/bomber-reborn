@@ -124,7 +124,7 @@ func _puff(pos: Vector2i, cells: Array) -> void:
 	arena.add_mists(cells, LevelData.Tile.GAS_MIST)
 	if _vents.has(pos):
 		(_vents[pos]["node"] as GasVentTile).puff()
-	Audio.play(&"vent_puff")
+	Arena.play_sound_in(arena, &"vent_puff")
 
 
 ## The gas vent at `pos` goes (its gas stays).
@@ -164,7 +164,7 @@ func place_item_vent(cell: Vector2i, color: Color) -> bool:
 func _add_item_vent(data: Dictionary) -> void:
 	_add(data["cell"], 0, float(data["radius"]), float(data["interval"]), int(data["amount"]), 0.0,
 		float(data["life"]), data["color"])
-	Audio.play(&"vent_place")
+	Arena.play_sound_in(arena, &"vent_place")
 
 
 ## Client: shows what the host's vents did ("vent", "vent_puff", "vent_gone").

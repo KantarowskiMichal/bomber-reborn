@@ -91,6 +91,9 @@ var players: Array[Player] = []
 ## drop, no conveyor pushes. What happens comes in as events (apply_event)
 ## and where bombs are as snapshots (apply_bomb_snapshot).
 var authority := true
+## Nobody watches this game: it's a server's (see Game.is_server) - it
+## decides and tells, but plays no sound here.
+var is_server := false
 
 ## The round is decided (see freeze_round): players and bombs are frozen,
 ## fire kills nobody and sets off nothing; belts, power-ups, fire fading
@@ -107,6 +110,9 @@ signal happened(kind: String, data: Dictionary)
 signal shake_requested(strength: float)
 ## A player got a clone (see clone_player) - on clients too.
 signal clone_added(body: Player)
+## A sound of the round, for the clients too (online, on the host - see
+## play_sound and GameSync).
+signal sound_played(sound: StringName, extra_db: float, pitch: float)
 
 ## Random numbers for what happens in the round (power-up drops). Seeded by
 ## the Game, so a round can be repeated exactly from its seed - online, the
@@ -373,7 +379,7 @@ func _add_clone(source: Player, cell: Vector2i, id: int) -> Player:
 	var flash := TeleportFlash.new()
 	flash.setup(Vector2.ZERO, original.player_color.lightened(0.3), true)
 	body.add_child(flash)
-	Audio.play(&"clone_pop")
+	play_sound(&"clone_pop")
 	Log.info(LOG_TAG, "Player %d cloned at %s" % [original.get_player_id(), cell])
 	clone_added.emit(body)
 	return body
@@ -729,7 +735,7 @@ func show_teleport(from: Vector2, to: Vector2, traveller: Node2D = null,
 		var trail := WarpTrail.new()
 		trail.setup(from, to, color, bounces)
 		add_child(trail)
-	Audio.play(&"teleport")
+	play_sound(&"teleport")
 	report("teleport", { "from": from, "to": to, "bounces": bounces,
 		"player": traveller.get_player_id() if traveller is Player else 0,
 		"bomb": (traveller as Bomb).net_id if traveller is Bomb else 0 })
@@ -813,7 +819,7 @@ func place_bomb(pos: Vector2i, explosion_range: int, color: Color = DEFAULT_BOMB
 	add_child(bomb)
 	bombs[pos] = bomb
 	grid[pos.x][pos.y] = CellType.BOMB
-	Audio.play(sound)
+	play_sound(sound)
 	report("bomb", { "id": bomb.net_id, "cell": pos, "range": explosion_range, "color": color,
 		"fuse": bomb.fuse_time, "owner": owner, "super": super_bomb, "remote": remote,
 		"void": void_bomb })
@@ -850,7 +856,7 @@ func land_sky_bomb(pos: Vector2i, fuse: float, explosion_range: int) -> void:
 ## arena's outer wall - see make_void: anyone on them has a moment to step
 ## off), with a vortex collapsing in on itself.
 func void_blast(center: Vector2i, bomb_id := 0) -> void:
-	Audio.play(&"void_bomb")
+	play_sound(&"void_bomb")
 	var size := GameSettings.item_void_bomb_size
 	report("void_blast", { "id": bomb_id, "center": center })
 	var blast := VoidBlast.new()
@@ -867,7 +873,7 @@ func void_blast(center: Vector2i, bomb_id := 0) -> void:
 ## Host: a blast with no bomb behind it (a missile) - spreads like a bomb's,
 ## and sets off any bomb it reaches.
 func explode_at(pos: Vector2i, explosion_range: int) -> void:
-	Audio.play_explosion()
+	Audio.play_explosion(play_sound)
 	report("explosion", { "id": 0, "center": pos, "range": explosion_range })
 	_create_explosion(pos, explosion_range)
 
@@ -900,7 +906,7 @@ func make_void(pos: Vector2i) -> void:
 	var crumble := CrumbleEffect.new()
 	crumble.setup(pos, was)
 	add_child(crumble)
-	Audio.play(&"void_crumble")
+	play_sound(&"void_crumble")
 	report("void", { "cell": pos })
 	if authority:
 		send_into_void(pos)
@@ -998,7 +1004,7 @@ func kick_bomb(pos: Vector2i, direction: Vector2i, max_tiles := 0) -> void:
 
 	var bomb: Bomb = bombs[pos]
 	_track_bomb_movement(bomb)
-	Audio.play(&"bomb_kick")
+	play_sound(&"bomb_kick")
 	bomb.start_moving(direction, self, max_tiles)
 	Log.info(LOG_TAG, "Bomb at %s kicked in direction %s" % [pos, direction])
 
@@ -1015,7 +1021,7 @@ func throw_bomb(pos: Vector2i, direction: Vector2i, tiles := 0) -> void:
 	_take_bomb(pos, bomb)
 
 	_track_bomb_movement(bomb)
-	Audio.play(&"bomb_throw")
+	play_sound(&"bomb_throw")
 	bomb.start_flying(direction, self, tiles)
 	Log.info(LOG_TAG, "Bomb at %s thrown in direction %s" % [pos, direction])
 
@@ -1026,7 +1032,7 @@ func deflect_bomb(pos: Vector2i, direction: Vector2i) -> bool:
 	var bomb := get_flying_bomb_at(pos)
 	if not bomb or not bomb.deflect(direction):
 		return false
-	Audio.play(&"bomb_deflect")
+	play_sound(&"bomb_deflect")
 	Log.info(LOG_TAG, "Bomb deflected at %s in direction %s" % [pos, direction])
 	return true
 
@@ -1117,7 +1123,7 @@ func lob_bomb_away(pos: Vector2i, direction: Vector2i, max_tiles: int) -> bool:
 			_reserve_lob_landing(target, bomb)
 			_take_bomb(pos, bomb)
 			_track_bomb_movement(bomb)
-			Audio.play(&"bomb_throw")
+			play_sound(&"bomb_throw")
 			bomb.lob_to(target, self)
 			return true
 	return false
@@ -1142,7 +1148,7 @@ func show_launch(pos: Vector2i) -> void:
 	var launcher: LauncherTile = _launchers.get(pos)
 	if is_instance_valid(launcher):
 		launcher.fire()
-	Audio.play(&"bomb_launch")
+	play_sound(&"bomb_launch")
 	report("launch", { "cell": pos })
 
 
@@ -1159,7 +1165,7 @@ func show_launch(pos: Vector2i) -> void:
 ## catches the pickup under it, as fire does - see Powerup.when_blasted).
 func on_bomb_lob_landed(bomb: Bomb, cell: Vector2i) -> void:
 	_release_lob_landing(bomb)
-	Audio.play(&"bomb_land")
+	play_sound(&"bomb_land")
 	if is_hole(cell):
 		_drop_bomb_into_hole(bomb, cell)
 		return
@@ -1192,7 +1198,7 @@ func on_bomb_landed(pos: Vector2i, bomb: Bomb) -> void:
 		return
 
 	_put_bomb(pos, bomb)
-	Audio.play(&"bomb_land")
+	play_sound(&"bomb_land")
 
 
 ## Spawns a specific power-up type at pos.
@@ -1309,7 +1315,7 @@ func _offer_powerup(player: Player, powerup: Powerup) -> void:
 		GameSettings.CurseWhenCursed.REPLACE:
 			powerup.collect_curse(player, false)
 			if blessing:
-				Audio.play(&"powerup_burn")  # (the old one burns up)
+				play_sound(&"powerup_burn")  # (the old one burns up)
 		GameSettings.CurseWhenCursed.KNOCK_AWAY:
 			knock_powerup(powerup)
 		GameSettings.CurseWhenCursed.REPLACE_KNOCK_OLD:
@@ -1379,7 +1385,7 @@ func throw_curse(type: Powerup.Type, from: Vector2) -> void:
 ## lost, burning up as it comes out.
 func throw_powerup(type: Powerup.Type, from: Vector2, target: Vector2i) -> void:
 	if target == NO_EXIT:
-		Audio.play(&"powerup_burn")
+		play_sound(&"powerup_burn")
 		Log.info(LOG_TAG, "Nowhere for %s to land: lost" % Powerup.INFO[type]["name"])
 		return
 	report("powerup_knock", { "cell": NO_EXIT, "from": from, "to": target, "type": type })
@@ -1434,7 +1440,7 @@ func _on_body_lost(body: Player) -> void:
 		for type in handed:
 			heir.gain_powerup(type)
 		if not handed.is_empty():
-			Audio.play(Powerup.pickup_sound(handed[0]))
+			play_sound(Powerup.pickup_sound(handed[0]))
 			Log.info(LOG_TAG, "Player %d's lost body handed %d power-ups on" % [body.root().get_player_id(), handed.size()])
 		return
 	var from := body.position
@@ -1472,7 +1478,7 @@ func leak_powerup(player: Player, type: Powerup.Type) -> bool:
 	var target := _pick_landing_spot_near(player.grid_pos, player.grid_pos, GameSettings.curse_leaky_radius)
 	if target == NO_EXIT:
 		return false
-	Audio.play(&"curse_leak")
+	play_sound(&"curse_leak")
 	throw_powerup(type, player.position, target)
 	return true
 
@@ -1535,7 +1541,7 @@ func _on_powerup_landed(cell: Vector2i, powerup: Powerup) -> void:
 		var shown_at := NO_EXIT if powerups.has(cell) else cell
 		var target := _pick_landing_spot(cell)
 		if target == NO_EXIT:
-			Audio.play(&"powerup_burn")
+			play_sound(&"powerup_burn")
 			powerup.queue_free()
 			if shown_at != NO_EXIT:
 				report("powerup_gone", { "cell": shown_at })
@@ -1603,11 +1609,11 @@ func _chomp() -> void:
 				continue
 			if chomper.position.distance_to(other.position) < touching:
 				Log.info(LOG_TAG, "Player %d ate Player %d" % [chomper.get_player_id(), other.get_player_id()])
-				Audio.play(&"chomp")
+				play_sound(&"chomp")
 				kill_player(other, (other.position - chomper.position).normalized())
 		for decoy in gadgets.decoys():
 			if chomper.position.distance_to(decoy.position) < touching:
-				Audio.play(&"chomp")
+				play_sound(&"chomp")
 				gadgets.pop_decoy(decoy)
 
 
@@ -1696,7 +1702,7 @@ func defuse_bomb(bomb: Bomb, sound := &"bomb_defuse") -> void:
 		return
 	Log.info(LOG_TAG, "Bomb at %s defused" % bomb.grid_pos)
 	_take_bomb(bomb.grid_pos, bomb)
-	Audio.play(sound)
+	play_sound(sound)
 	report("bomb_defused", { "id": bomb.net_id })
 	bomb.defuse()
 
@@ -2197,7 +2203,7 @@ func ignite_gas(start: Vector2i) -> void:
 	for cell in cloud:
 		_remove_mist(cell)
 	_connect_tiles()
-	Audio.play(&"gas_ignite")
+	play_sound(&"gas_ignite")
 	shake(minf(4.0 + cloud.size() * 0.5, 14.0))
 	for cell in cloud:
 		var delay := int(steps[cell]) * GAS_SPREAD_STEP
@@ -2292,7 +2298,7 @@ func show_storm_strike(cell: Vector2i, warning: float) -> StormStrike:
 	add_child(strike)
 	_storm_targets[cell] = true
 	strike.tree_exiting.connect(func() -> void: _storm_targets.erase(cell))
-	Audio.play(&"storm_charge")
+	play_sound(&"storm_charge")
 	return strike
 
 
@@ -2300,7 +2306,7 @@ func show_storm_strike(cell: Vector2i, warning: float) -> StormStrike:
 func _on_storm_landed(cell: Vector2i) -> void:
 	if finishing:
 		return
-	Audio.play(&"storm_strike")
+	play_sound(&"storm_strike")
 	shake(6.0)
 	report("explosion", { "id": 0, "center": cell, "range": 0 })
 	_create_explosion(cell, 0)
@@ -2414,7 +2420,7 @@ func _on_soft_block_destroyed(pos: Vector2i) -> void:
 	grid[pos.x][pos.y] = floor_cell_type(pos)  # whatever floor it stood on
 	_soft_blocks.erase(pos)
 	_splatter.clear_cell(pos)  # stains on the crate go with it
-	Audio.play(&"block_break")
+	play_sound(&"block_break")
 	report("block", { "cell": pos, "smashed": _smashing })
 	var lucky: bool = _lucky_blocks.has(pos)
 	_lucky_blocks.erase(pos)
@@ -2445,15 +2451,15 @@ func _on_bomb_exploded(pos: Vector2i, explosion_range: int, bomb: Bomb) -> void:
 		void_blast(pos, bomb.net_id)
 		return
 	Log.info(LOG_TAG, "Bomb exploded at %s (range: %d)" % [pos, explosion_range])
-	Audio.play_explosion()  # a chain reaction builds into one bigger blast
+	Audio.play_explosion(play_sound)  # a chain reaction builds into one bigger blast
 	report("explosion", { "id": bomb.net_id, "center": pos, "range": explosion_range, "pierce": bomb.pierce,
 		"super": bomb.super_bomb })
 	if bomb.mega:
-		Audio.play(&"mega_explosion")  # (the mega bomb: the biggest boom there is)
+		play_sound(&"mega_explosion")  # (the mega bomb: the biggest boom there is)
 	elif bomb.super_bomb:
-		Audio.play(&"superbomb_blast")
+		play_sound(&"superbomb_blast")
 	if bomb.big and not bomb.mega:
-		Audio.play(&"big_explosion")
+		play_sound(&"big_explosion")
 	# Only clears the cell if it's this bomb's: an airborne bomb (or one
 	# stacked under another) must not wipe out the bomb that is registered there.
 	_take_bomb(pos, bomb)
@@ -2659,7 +2665,7 @@ func _show_player_launch(player: Player, pad: Vector2i, target: Vector2i) -> voi
 	var node: PlayerLaunchPad = _player_launchers.get(pad)
 	if is_instance_valid(node):
 		node.fire()
-	Audio.play(&"launch_pad")
+	play_sound(&"launch_pad")
 	player.launch_to(pad, target)
 
 
@@ -2716,7 +2722,7 @@ func _repel_bombs() -> void:
 			_take_bomb(bomb.grid_pos, bomb)
 			_track_bomb_movement(bomb)
 			bomb.lob_to(target, self)
-			Audio.play(&"force_field_repel")
+			play_sound(&"force_field_repel")
 			player.show_force_field_push()
 			report("force_field", { "player": player.get_player_id() })
 
@@ -2755,7 +2761,7 @@ func _show_respawn(player: Player, cell: Vector2i) -> void:
 	var flash := TeleportFlash.new()
 	flash.setup(Vector2.ZERO, player.player_color.lightened(0.3), true)
 	player.add_child(flash)
-	Audio.play(&"player_respawn")
+	play_sound(&"player_respawn")
 
 
 ## Host: kills a player where they stand - burnt, eaten by a chomper, stuck
@@ -2913,7 +2919,7 @@ func _take_bomb(pos: Vector2i, bomb: Bomb) -> void:
 
 
 func _drop_bomb_into_hole(bomb: Bomb, hole: Vector2i) -> void:
-	Audio.play(&"bomb_fall")
+	play_sound(&"bomb_fall")
 	report("bomb_fell", { "id": bomb.net_id, "cell": hole })
 	add_effect(FallEffect.for_bomb(bomb, hole, bomb.get_color()))
 	bomb.queue_free()
@@ -3019,6 +3025,34 @@ func _create_splatter() -> SplatterLayer:
 func report(kind: String, data: Dictionary) -> void:
 	if authority:
 		happened.emit(kind, data)
+
+
+## A sound of the round. The host's game decides them: it plays them (unless
+## nobody watches it - is_server) and tells the clients' (sound_played); a
+## client's game waits to be told (Audio.play_from_host). Sounds that aren't
+## the round's (Audio.is_gameplay_sound) every machine plays for itself.
+## True if it played (or went to the clients).
+func play_sound(sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
+	if Audio.is_gameplay_sound(sound):
+		if not authority:
+			return false
+		sound_played.emit(sound, extra_db, pitch)
+	if is_server:
+		return Audio.is_gameplay_sound(sound)
+	return Audio.play(sound, extra_db, pitch)
+
+
+## A sound of the round, played by `arena` (see play_sound) - or just here,
+## with no arena (e.g. in a test).
+static func play_sound_in(arena: Arena, sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
+	return arena.play_sound(sound, extra_db, pitch) if arena else Audio.play(sound, extra_db, pitch)
+
+
+## The arena `node` is in (it, or one of its parents) - null if none.
+static func of(node: Node) -> Arena:
+	while node and not node is Arena:
+		node = node.get_parent()
+	return node as Arena
 
 
 func get_player_by_id(player_id: int) -> Player:

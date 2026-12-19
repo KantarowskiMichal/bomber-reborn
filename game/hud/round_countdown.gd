@@ -14,6 +14,8 @@ const NUMBER_COLOR := Color(1, 1, 1)
 const GO_COLOR := Color(1, 0.78, 0.3)
 
 var is_running := false
+## The round's arena: its sounds go through it (see Arena.play_sound).
+var arena: Arena
 
 var _label: Label
 var _settings: LabelSettings
@@ -75,7 +77,7 @@ func _go() -> void:
 
 ## Pops the text in (big, then settling) and fades it out over `time`.
 func _show(text: String, color: Color, sound: StringName, time: float) -> void:
-	Audio.play(sound)
+	Arena.play_sound_in(arena, sound)
 	_label.text = text
 	_settings.font_color = color
 	_label.show()

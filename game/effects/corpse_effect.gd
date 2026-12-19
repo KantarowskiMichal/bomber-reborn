@@ -110,7 +110,7 @@ func _ride_conveyor(delta: float) -> void:
 		_cell = new_cell
 		if _arena.is_hole(_cell):
 			_fall_time = 0.0
-			Audio.play(&"bomb_fall")
+			Arena.play_sound_in(Arena.of(self), &"bomb_fall")
 
 
 func _can_slide_into(cell: Vector2i) -> bool:
@@ -139,7 +139,7 @@ func apply_hit(hit_style: int, hit_seed: int) -> void:
 		return
 	if hit_style == Style.GORE:
 		var family: bool = GameSettings.gore_family_friendly
-		Audio.play(&"gore_family" if family else &"gore_burst")
+		Arena.play_sound_in(Arena.of(self), &"gore_family" if family else &"gore_burst")
 		_arena.add_effect(GoreBurst.create(_arena, position, _cell, _arena.get_blast_center(_cell), family, hit_seed))
 	else:
 		var effect := DeathEffect.create(hit_style as Style, _player, _arena, _cell, _arena.get_blast_direction(_cell), hit_seed)

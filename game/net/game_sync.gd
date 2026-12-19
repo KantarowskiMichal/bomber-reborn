@@ -71,6 +71,7 @@ func _ready() -> void:
 		session.game_listener = self
 	else:
 		_arena.happened.connect(_on_arena_happened)
+		_arena.sound_played.connect(_on_sound_played)
 		session.input_received.connect(_on_input_received)
 		session.request_received.connect(_on_request_received)
 		session.machine_left.connect(_on_machine_left)
@@ -115,6 +116,10 @@ func send(kind: String, data: Variant = null) -> void:
 
 func _on_arena_happened(kind: String, data: Dictionary) -> void:
 	session.send_event(kind, data)
+
+
+func _on_sound_played(sound: StringName, extra_db: float, pitch: float) -> void:
+	session.send_event("sound", [String(sound), extra_db, pitch])
 
 
 ## Where every player, bomb and decoy is, what the HUD shows about players,

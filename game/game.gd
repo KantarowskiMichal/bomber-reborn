@@ -537,6 +537,7 @@ func _start_countdown() -> void:
 		player.controls_enabled = false
 	var countdown := RoundCountdown.new()
 	countdown.name = "RoundCountdown"
+	countdown.arena = _arena
 	add_child(countdown)
 	if not is_client():  # a client starts when the host says "go"
 		countdown.finished.connect(_start_round)
@@ -938,7 +939,7 @@ func _decide_round() -> void:
 	if MatchState.active:
 		_end_match_round()
 	else:
-		Audio.play(&"round_win" if round_winners.size() == 1 else &"round_draw")
+		_arena.play_sound(&"round_win" if round_winners.size() == 1 else &"round_draw")
 		_round_result.show_quick_result(round_winners)
 		_send_round_over([] as Array[Player], [] as Array[Player])
 
@@ -997,9 +998,9 @@ func _end_match_round() -> void:
 	if not match_over:
 		MatchState.advance_level()
 	if match_over:
-		Audio.play(&"match_win")
+		_arena.play_sound(&"match_win")
 	else:
-		Audio.play(&"round_draw" if is_draw else &"round_win")
+		_arena.play_sound(&"round_draw" if is_draw else &"round_win")
 
 	_round_result.show_match_result(round_winners, scorers, match_winners, players, AUTO_ADVANCE_DELAY)
 	_send_round_over(scorers, match_winners)

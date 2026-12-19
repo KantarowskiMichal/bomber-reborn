@@ -318,25 +318,14 @@ func stop_all() -> void:
 # SOUND EFFECTS
 # =============================================================================
 
-## Plays a sound effect, optionally louder/quieter (extra_db) and higher/lower
-## (pitch, multiplied with its random variation). Returns false if it was
-## skipped: unknown, already played this frame, or played less than its
-## `gap` ago.
+## Plays a sound effect here, optionally louder/quieter (extra_db) and
+## higher/lower (pitch, multiplied with its random variation). Returns false
+## if it was skipped: unknown, already played this frame, or played less than
+## its `gap` ago. A round's sounds go through its arena instead
+## (Arena.play_sound), which online tells the clients of them too.
 func play(sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
 	if _quitting:
 		return false
-	# Online, gameplay sounds come from the host: it sends them to everyone,
-	# clients only play the ones it sends (play_from_host).
-	if is_gameplay_sound(sound) and Net.is_online():
-		if not Net.is_host():
-			return false
-		Net.send_event("sound", [String(sound), extra_db, pitch])
-	return _play(sound, extra_db, pitch)
-
-
-## A sound for this machine only, even online - for what only this screen
-## shows (see CurseVisions).
-func play_here(sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
 	return _play(sound, extra_db, pitch)
 
 
@@ -384,8 +373,9 @@ func _play(sound: StringName, extra_db: float, pitch: float) -> bool:
 ## A bomb exploded. The first bomb of a chain reaction plays the normal boom
 ## right away; as more bombs join (in the same frame or soon after), the
 ## chain boom is layered on top - louder and deeper at every CHAIN_LEVELS
-## step - so a big chain builds into a big blast.
-func play_explosion() -> void:
+## step - so a big chain builds into a big blast. `play_sound`: what plays
+## them (Arena.play_sound - see play).
+func play_explosion(play_sound: Callable) -> void:
 	var now := Time.get_ticks_msec()
 	if now - _chain_last_msec > int(CHAIN_WINDOW * 1000.0):
 		_chain_count = 0
@@ -393,24 +383,26 @@ func play_explosion() -> void:
 	_chain_last_msec = now
 	_chain_count += 1
 	if _chain_count == 1:
-		play(&"explosion")
+		play_sound.call(&"explosion", 0.0, 1.0)
 	elif not _chain_layer_queued:
 		# Decided at the end of the frame, once every bomb exploding in this
 		# frame is counted: if it reaches several levels at once, the
 		# highest one plays.
 		_chain_layer_queued = true
-		_play_chain_layer.call_deferred()
+		_play_chain_layer.call_deferred(play_sound)
 
 
-func _play_chain_layer() -> void:
+func _play_chain_layer(play_sound: Callable) -> void:
 	_chain_layer_queued = false
+	if not play_sound.is_valid():
+		return  # (its round is over meanwhile)
 	var level := 0
 	for i in CHAIN_LEVELS.size():
 		if _chain_count >= CHAIN_LEVELS[i][0]:
 			level = i + 1
 	if level > _chain_level:
 		var step: Array = CHAIN_LEVELS[level - 1]
-		if play(&"explosion_chain", step[1], step[2]):
+		if play_sound.call(&"explosion_chain", step[1], step[2]):
 			_chain_level = level
 
 

@@ -277,7 +277,7 @@ func crack(pos: Vector2i, time: float) -> void:
 	bridge["cracking"] = true
 	bridge["left"] = time
 	(bridge["node"] as BridgeTile).crack(time)
-	Audio.play(&"bridge_creak")
+	Arena.play_sound_in(arena, &"bridge_creak")
 
 
 ## The bridge at `pos` falls away into the void: a hole now - back in
@@ -290,7 +290,7 @@ func drop(pos: Vector2i, back_in: float) -> void:
 	bridge["left"] = back_in
 	(bridge["node"] as BridgeTile).collapse(back_in)
 	link(pos)
-	Audio.play(&"void_crumble" if bridge["kind"] == LevelData.Tile.BRITTLE_BRIDGE else &"bridge_phase_out")
+	Arena.play_sound_in(arena, &"void_crumble" if bridge["kind"] == LevelData.Tile.BRITTLE_BRIDGE else &"bridge_phase_out")
 	arena.lose_powerup(pos)
 	arena.clear_stains(pos)
 	arena.set_hole(pos, true)
@@ -309,7 +309,7 @@ func raise(pos: Vector2i, left: float) -> void:
 	bridge["left"] = left
 	(bridge["node"] as BridgeTile).restore(left)
 	link(pos)
-	Audio.play(&"bridge_phase_in" if bridge["kind"] == LevelData.Tile.TIMED_BRIDGE else &"bomb_land")
+	Arena.play_sound_in(arena, &"bridge_phase_in" if bridge["kind"] == LevelData.Tile.TIMED_BRIDGE else &"bomb_land")
 	arena.set_hole(pos, false)
 	if arena.get_cell_type(pos) == Arena.CellType.HOLE:
 		arena.grid[pos.x][pos.y] = Arena.CellType.EMPTY

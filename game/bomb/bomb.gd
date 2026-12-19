@@ -382,7 +382,7 @@ func _reach_halfway(from: Vector2i, cell: Vector2i, halfway: float) -> void:
 	if not is_flying and _arena and not _arena.can_bomb_move_to(cell):
 		_step_id += 1  # the rest of this step is off
 		stop_moving()
-		Audio.play(&"bomb_stop")
+		Arena.play_sound_in(_arena, &"bomb_stop")
 		if _tween:
 			_tween.kill()
 		_tween = create_tween()
@@ -436,7 +436,7 @@ func _continue_moving() -> void:
 	var stuck := _arena.is_sticky(grid_pos) and GameSettings.sticky_bomb_slowdown >= 100.0
 	if stuck or not _arena.can_bomb_move_to(next_pos):
 		if is_moving:
-			Audio.play(&"bomb_stop")  # slid into something
+			Arena.play_sound_in(_arena, &"bomb_stop")  # slid into something
 		stop_moving()
 		return
 	if _slide_tiles_left == 0:
@@ -604,7 +604,7 @@ func _continue_flying() -> void:
 				and _arena.get_cell_type(after_bomb) != Arena.CellType.HARD_BLOCK
 			if not _is_arc_playing():
 				_play_arc(BOUNCE_HEIGHT, delay)  # the throw arc is over: hop over it
-			Audio.play(&"bomb_bounce")
+			Arena.play_sound_in(_arena, &"bomb_bounce")
 			_step_to(next_pos, delay)
 			if can_continue:
 				# Hop over this bomb - doesn't count towards the throw distance.
@@ -674,7 +674,7 @@ func _land() -> void:
 		if _arena.is_in_bounds(behind) and _arena.get_cell_type(behind) != Arena.CellType.HARD_BLOCK:
 			var delay := GameSettings.bomb_fly_delay
 			_play_arc(BOUNCE_HEIGHT, delay)
-			Audio.play(&"bomb_bounce")
+			Arena.play_sound_in(_arena, &"bomb_bounce")
 			_step_to(behind, delay)
 			_after(delay, _land)
 			return

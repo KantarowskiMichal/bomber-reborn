@@ -171,7 +171,7 @@ func begin(chosen: int) -> void:
 		return
 	scenario = chosen
 	time_left = 0.0
-	Audio.play(&"sudden_death")
+	Arena.play_sound_in(arena, &"sudden_death")
 	_drop_interval = _sky("interval")
 	_drop_wait = 0.6  # a moment to read the banner
 	_per_drop = _sky("count")
@@ -415,7 +415,7 @@ func _spawn_snail(at: Vector2) -> void:
 	_snail = Snail.new()
 	_snail.position = at
 	add_child(_snail)
-	Audio.play(&"snail_appear")
+	Arena.play_sound_in(arena, &"snail_appear")
 	arena.report("snail", { "at": at })
 
 
@@ -442,7 +442,7 @@ func _update_snail(delta: float) -> void:
 			arena.gadgets.pop_decoy(decoy)
 	for player in _alive_players(false):
 		if _snail.position.distance_to(player.position) < reach:
-			Audio.play(&"snail_eat")
+			Arena.play_sound_in(arena, &"snail_eat")
 			_catch(player, _snail.position)
 
 
@@ -467,7 +467,7 @@ func _tag_free(free_id: int, left: float, safe: float) -> void:
 
 func _show_tag(free_id: int, left: float, safe: float) -> void:
 	if free_id != _tag.free_id and _tag.free_id != 0:
-		Audio.play(&"tag_switch")
+		Arena.play_sound_in(arena, &"tag_switch")
 	_tag.free_id = free_id
 	_tag.time_left = left
 	_tag.safe_left = safe
@@ -486,7 +486,7 @@ func _update_tag() -> void:
 		return
 	if _tag.time_left <= 0.0:
 		_tag_done = true
-		Audio.play(&"tag_end")
+		Arena.play_sound_in(arena, &"tag_end")
 		for player in _alive_players():
 			if player != free:
 				_catch(player, free.position)
@@ -567,7 +567,7 @@ func _spawn_laser() -> void:
 	var beam := _add_laser(middle, GameSettings.laser_warning_time)
 	beam.speed = GameSettings.laser_speed * Grid.TILE_SIZE
 	beam.heading = Vector2.RIGHT.rotated(arena.rng.randf() * TAU)
-	Audio.play(&"laser_charge")
+	Arena.play_sound_in(arena, &"laser_charge")
 	arena.report("laser", { "at": middle, "warning": GameSettings.laser_warning_time })
 	_laser_wait = GameSettings.laser_spawn_interval
 

@@ -86,16 +86,16 @@ func test_gap_between_plays() -> void:
 
 func test_single_explosion_is_a_normal_boom() -> void:
 	await _fresh_start()
-	Audio.play_explosion()
+	Audio.play_explosion(Audio.play)
 	assert_eq(_heard, [&"explosion"] as Array[StringName])
 
 
 func test_chain_reaction_builds_into_a_bigger_blast() -> void:
 	await _fresh_start()
-	Audio.play_explosion()  # the first bomb: normal boom
+	Audio.play_explosion(Audio.play)  # the first bomb: normal boom
 	for i in 3:  # three more, a frame apart, like a chain
 		await get_tree().process_frame
-		Audio.play_explosion()
+		Audio.play_explosion(Audio.play)
 	await get_tree().process_frame
 	assert_eq(_heard, [&"explosion", &"explosion_chain", &"explosion_chain"] as Array[StringName],
 		"chain boom at 2 and at 4 bombs")
@@ -105,7 +105,7 @@ func test_chain_reaction_builds_into_a_bigger_blast() -> void:
 func test_bombs_exploding_in_the_same_frame_join_the_chain() -> void:
 	await _fresh_start()
 	for i in 4:
-		Audio.play_explosion()
+		Audio.play_explosion(Audio.play)
 	await get_tree().process_frame
 	assert_eq(_heard, [&"explosion", &"explosion_chain"] as Array[StringName])
 	assert_almost_eq(_volumes[1], Audio.SOUNDS[&"explosion_chain"]["volume"] + Audio.CHAIN_LEVELS[1][1],
@@ -114,9 +114,9 @@ func test_bombs_exploding_in_the_same_frame_join_the_chain() -> void:
 
 func test_new_chain_after_a_pause() -> void:
 	await _fresh_start()
-	Audio.play_explosion()
+	Audio.play_explosion(Audio.play)
 	await wait_seconds(Audio.CHAIN_WINDOW + 0.05)
-	Audio.play_explosion()
+	Audio.play_explosion(Audio.play)
 	assert_eq(_heard, [&"explosion", &"explosion"] as Array[StringName])
 
 

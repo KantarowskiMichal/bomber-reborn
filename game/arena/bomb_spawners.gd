@@ -150,9 +150,9 @@ func _apply_steps(pos: Vector2i, steps: Array) -> void:
 	for step: Dictionary in steps:
 		node.show_step(step)
 		if step["type"] in ["open", "close"] and not (step["sides"] as Array).is_empty():
-			Audio.play(&"spawner_hatch")
+			Arena.play_sound_in(arena, &"spawner_hatch")
 		elif step["type"] == "arm" and _arm_changes(spawner, step):
-			Audio.play(&"spawner_arm")
+			Arena.play_sound_in(arena, &"spawner_arm")
 		match step["type"]:
 			"open":
 				for side: String in step["sides"]:

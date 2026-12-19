@@ -144,7 +144,7 @@ func _done() -> void:
 
 
 func _fail() -> void:
-	Audio.play(&"ui_error")
+	Arena.play_sound_in(player.arena, &"ui_error")
 
 
 # =============================================================================
@@ -193,23 +193,23 @@ func interact() -> void:
 		Player.ItemType.LASER:
 			_start_laser(player.position)
 			_laser_left = GameSettings.item_laser_time + GameSettings.item_laser_warning
-			Audio.play(&"laser_charge")
+			Arena.play_sound_in(player.arena, &"laser_charge")
 		Player.ItemType.ORBITAL, Player.ItemType.TELEPORT:
 			aim = player.position
 			_aim_left = GameSettings.item_aim_time
-			Audio.play(&"item_aim")
+			Arena.play_sound_in(player.arena, &"item_aim")
 		Player.ItemType.PANIC:
 			var target := arena.blink_target(player)
 			if target == Arena.NO_EXIT:
 				_fail()
 				return
-			Audio.play(&"panic_alarm")
+			Arena.play_sound_in(player.arena, &"panic_alarm")
 			player.blink_to(target)
 			player.make_invulnerable(GameSettings.item_panic_grace)
 			_done()
 		Player.ItemType.REMOTE_BOMB:
 			if is_instance_valid(_remote_bomb) and not _remote_bomb.has_exploded():
-				Audio.play(&"remote_beep")
+				Arena.play_sound_in(player.arena, &"remote_beep")
 				_remote_bomb.trigger_explosion()
 				_done()
 			elif arena.can_place_bomb(cell):
@@ -265,7 +265,7 @@ func interact() -> void:
 			if arena.airdrops.call_in_near(cell, maxi(GameSettings.item_supply_drop_count, 1)).is_empty():
 				_fail()
 				return
-			Audio.play(&"supply_flare")
+			Arena.play_sound_in(player.arena, &"supply_flare")
 			_done()
 		Player.ItemType.GAS_VENT:
 			if arena.vents.place_item_vent(cell, player.player_color):

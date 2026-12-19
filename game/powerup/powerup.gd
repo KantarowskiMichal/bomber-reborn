@@ -560,7 +560,7 @@ func force_destroy(by_blast := true) -> void:
 		blasted.emit()
 		return
 	_is_destroyed = true
-	Audio.play(&"powerup_burn")
+	Arena.play_sound_in(Arena.of(self), &"powerup_burn")
 	destroyed.emit()
 	queue_free()
 
@@ -595,7 +595,7 @@ func try_collect(player: Player) -> bool:
 			if is_item(type) and body.items.is_full():
 				continue
 			apply_effect(body)
-	Audio.play(pickup_sound(type))
+	Arena.play_sound_in(Arena.of(self), pickup_sound(type))
 	Log.info(LOG_TAG, "%s collected by Player %d" % [get_type_name(), player.get_player_id()])
 	collected.emit()
 	queue_free()
@@ -622,7 +622,7 @@ func collect_curse(player: Player, stack: bool) -> void:
 			body.add_curse(_CURSES[type])
 		else:
 			body.apply_curse(_CURSES[type])
-	Audio.play(pickup_sound(type))
+	Arena.play_sound_in(Arena.of(self), pickup_sound(type))
 	Log.info(LOG_TAG, "%s collected by Player %d" % [get_type_name(), player.get_player_id()])
 	collected.emit()
 	queue_free()

@@ -279,7 +279,7 @@ func _place_fake_bomb(player: Player) -> void:
 		bomb.set_color(colors[rng.randi_range(0, colors.size() - 1)])
 	add_child(bomb)
 	_fakes[bomb] = GameSettings.bomb_fuse_time
-	Audio.play_here(&"bomb_place")
+	Audio.play(&"bomb_place")
 
 
 func _has_fake_at(cell: Vector2i) -> bool:
@@ -304,7 +304,7 @@ func _fake_explosion(center: Vector2i, reach: int) -> void:
 			_add_fake_fire(cell)
 			if cell_type == Arena.CellType.SOFT_BLOCK:
 				break
-	Audio.play_here(&"explosion")
+	Audio.play(&"explosion")
 
 
 func _add_fake_fire(cell: Vector2i) -> void:

@@ -79,7 +79,7 @@ func _process(delta: float) -> void:
 	if warning > 0.0:
 		warning = maxf(warning - delta, 0.0)
 		if warning <= 0.0:
-			Audio.play(&"laser_fire")
+			Arena.play_sound_in(Arena.of(self), &"laser_fire")
 	if target_position != Vector2.INF:
 		position = position.lerp(target_position, 1.0 - exp(-14.0 * delta))
 	if is_on() and (_last_scorch == Vector2.INF or position.distance_to(_last_scorch) >= SCORCH_EVERY):
