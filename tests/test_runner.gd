@@ -79,6 +79,7 @@ func _reset_global_state() -> void:
 	GameSettings.debug_bomb_cells = false
 	GameSettings.debug_invincible = false
 	GameSettings.debug_show_fps = false
+	GameSettings.debug_show_net = false
 	GameSettings.language = GameSettings.Language.ENGLISH  # (the tests check the English text)
 	MatchState.end()
 	Controls.simulate_joypads([])  # no controllers, whatever is plugged in

@@ -466,6 +466,7 @@ const DEFAULTS := {
 	"debug_bomb_cells": false,
 	"debug_invincible": false,
 	"debug_show_fps": false,
+	"debug_show_net": false,
 	# Audio, in percent
 	"master_volume": 80,
 	"music_volume": 60,
@@ -485,7 +486,7 @@ const DEFAULTS := {
 ## than gameplay tuning.
 const KEPT_ON_RESET: Array[String] = ["custom_level_path", "language", "master_volume", "music_volume", "sfx_volume",
 	"show_advanced_settings", "online_address", "online_port", "match_levels", "match_wins", "match_shuffle", "match_level_rules",
-	"debug_bomb_cells", "debug_invincible", "debug_show_fps"]
+	"debug_bomb_cells", "debug_invincible", "debug_show_fps", "debug_show_net"]
 
 ## Diameter of the player's circular hitbox, in pixels.
 var player_hitbox_size: float = DEFAULTS.player_hitbox_size
@@ -958,6 +959,9 @@ var debug_bomb_cells: bool = DEFAULTS.debug_bomb_cells
 var debug_invincible: bool = DEFAULTS.debug_invincible
 ## Debug menu: a frames-per-second counter in the top right corner.
 var debug_show_fps: bool = DEFAULTS.debug_show_fps
+## Debug menu: what goes over the network, a second at a time (see NetStats),
+## under the fps counter.
+var debug_show_net: bool = DEFAULTS.debug_show_net
 
 ## Death animations for players killed by an explosion: each one's chance is
 ## its weight divided by the sum of all of them (all 0 = always dust).

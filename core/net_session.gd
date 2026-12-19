@@ -124,11 +124,15 @@ var game_listener: Object = null:
 		_deliver_queued_events()
 ## Events that arrived while no game was listening: [kind, data].
 var _queued_events: Array[Array] = []
+## What goes back and forth, measured while something shows it (see
+## DebugMenu): call update_stats every frame meanwhile.
+var stats := NetStats.new()
 
 
 func _enter_tree() -> void:
 	_api = SceneMultiplayer.new()
 	get_tree().set_multiplayer(_api, get_path())
+	stats.api = _api
 
 
 func _ready() -> void:
@@ -396,6 +400,7 @@ func set_local_slots(slots: Array[Dictionary]) -> void:
 				ready_machines.erase(HOST_PEER)  # changed our players: ready again when we say so
 			_send_party()
 		State.JOINED:
+			stats.count("sent", "lobby", [_local_slots])
 			_slots.rpc_id(HOST_PEER, _local_slots)
 		State.OFFLINE:
 			_reset_party()
@@ -450,6 +455,7 @@ func _merge(peer: int, slots: Array[Dictionary]) -> void:
 func _send_party() -> void:
 	party_changed.emit()
 	if state == State.HOSTING:
+		stats.count("sent", "lobby", [party, ready_machines, locked], _peer_tokens.size())
 		for peer: int in _peer_tokens:
 			_party.rpc_id(peer, party, ready_machines, locked)
 
@@ -484,6 +490,7 @@ func _end(reason: String) -> void:
 ## Host: tells every client something happened (reliable, in order).
 func send_event(kind: String, data: Variant = null) -> void:
 	if state == State.HOSTING:
+		stats.count("sent", _event_traffic(kind), [kind, data], _peer_tokens.size(), kind)
 		for peer: int in _peer_tokens:  # only machines in the party (not stale connections)
 			_event.rpc_id(peer, kind, data)
 
@@ -491,12 +498,14 @@ func send_event(kind: String, data: Variant = null) -> void:
 ## Host: tells one client something (e.g. the round, after it reconnects).
 func send_event_to(peer: int, kind: String, data: Variant = null) -> void:
 	if state == State.HOSTING:
+		stats.count("sent", _event_traffic(kind), [kind, data], 1, kind)
 		_event.rpc_id(peer, kind, data)
 
 
 ## Host: where everything is now (unreliable: only the newest matters).
 func send_snapshot(data: Dictionary) -> void:
 	if state == State.HOSTING:
+		stats.count("sent", "snapshot", [data], _peer_tokens.size())
 		for peer: int in _peer_tokens:
 			_snapshot.rpc_id(peer, data)
 
@@ -507,6 +516,7 @@ func send_request(kind: String, data: Variant = null) -> void:
 		State.HOSTING:
 			request_received.emit(HOST_PEER, kind, data)
 		State.JOINED:
+			stats.count("sent", "request", [kind, data])
 			_request.rpc_id(HOST_PEER, kind, data)
 
 
@@ -514,14 +524,31 @@ func send_request(kind: String, data: Variant = null) -> void:
 func send_input(data: Dictionary, reliable: bool) -> void:
 	if state != State.JOINED:
 		return
+	stats.count("sent", "press" if reliable else "input", [data])
 	if reliable:
 		_client_input_reliable.rpc_id(HOST_PEER, data)
 	else:
 		_client_input.rpc_id(HOST_PEER, data)
 
 
+## Measures another frame's traffic (see stats).
+func update_stats(delta: float) -> void:
+	stats.tick(delta)
+
+
+## Which kind of traffic (see NetStats.CHANNELS) an event is.
+static func _event_traffic(kind: String) -> String:
+	match kind:
+		"sound":
+			return "sound"
+		"round":
+			return "round"
+	return "event"
+
+
 @rpc("authority", "call_remote", "reliable")
 func _event(kind: String, data: Variant) -> void:
+	stats.count("received", _event_traffic(kind), [kind, data], 1, kind)
 	if state != State.JOINED:
 		return  # e.g. just left, while saying goodbye
 	match kind:
@@ -540,6 +567,7 @@ func _event(kind: String, data: Variant) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
 func _snapshot(data: Dictionary) -> void:
+	stats.count("received", "snapshot", [data])
 	if state != State.JOINED:
 		return
 	if game_listener:
@@ -548,19 +576,26 @@ func _snapshot(data: Dictionary) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _request(kind: String, data: Variant) -> void:
+	stats.count("received", "request", [kind, data])
 	if state == State.HOSTING and _peer_tokens.has(_api.get_remote_sender_id()):
 		request_received.emit(_api.get_remote_sender_id(), kind, data)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
 func _client_input(data: Dictionary) -> void:
-	if state == State.HOSTING and _peer_tokens.has(_api.get_remote_sender_id()):
-		input_received.emit(_api.get_remote_sender_id(), data)
+	stats.count("received", "input", [data])
+	_take_input(data)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _client_input_reliable(data: Dictionary) -> void:
-	_client_input(data)
+	stats.count("received", "press", [data])
+	_take_input(data)
+
+
+func _take_input(data: Dictionary) -> void:
+	if state == State.HOSTING and _peer_tokens.has(_api.get_remote_sender_id()):
+		input_received.emit(_api.get_remote_sender_id(), data)
 
 
 func _deliver_queued_events() -> void:
@@ -736,6 +771,7 @@ func _turned_away(reason: String) -> void:
 ## Client -> host: my players changed.
 @rpc("any_peer", "reliable")
 func _slots(slots: Array) -> void:
+	stats.count("received", "lobby", [slots])
 	var sender := _api.get_remote_sender_id()
 	if state != State.HOSTING or not _peer_tokens.has(sender):
 		return
@@ -758,6 +794,7 @@ func _machine_ready(on: Variant) -> void:
 ## Host -> everyone: the party, who's ready, and whether it's locked.
 @rpc("authority", "reliable")
 func _party(players: Array, ready_peers: Array, is_locked: bool) -> void:
+	stats.count("received", "lobby", [players, ready_peers, is_locked])
 	if state != State.JOINED and state != State.CONNECTING and state != State.RECONNECTING:
 		return
 	party.assign(players)

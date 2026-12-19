@@ -87,6 +87,22 @@ func test_the_fps_counter_is_a_setting_shown_with_the_menu_closed() -> void:
 	assert_eq(DebugMenu.fps_text(), "")
 
 
+func test_the_network_stats_are_a_setting_measured_only_while_shown() -> void:
+	assert_eq(DebugMenu.net_text(), "", "hidden by default")
+	assert_false(Net.stats.enabled, "not measuring")
+	DebugMenu.toggle()
+	DebugMenu._show_net.button_pressed = true
+	assert_true(GameSettings.debug_show_net)
+	assert_true(Net.stats.enabled, "measuring")
+	DebugMenu.toggle()
+	assert_true(DebugMenu.net_text().begins_with("NET  offline"), DebugMenu.net_text())
+	DebugMenu.toggle()
+	DebugMenu._show_net.button_pressed = false
+	assert_eq(DebugMenu.net_text(), "")
+	assert_false(Net.stats.enabled, "stopped")
+	DebugMenu.toggle()
+
+
 func test_every_sudden_death_can_be_picked() -> void:
 	assert_eq(DebugMenu._scenario.item_count, SuddenDeath.Scenario.size())
 	DebugMenu.toggle()
