@@ -29,7 +29,8 @@ extends Node
 ##   someone dies... A client loading the round meanwhile gets them once its
 ##   game is listening (game_listener), in order.
 ## - snapshots, host -> everyone, unreliable: where everything is now, many
-##   times a second; a lost one is simply replaced by the next.
+##   times a second; a lost one is simply replaced by the next. Raw bytes
+##   (see Raw), packed once and sent as they are to every machine.
 ## - requests, client -> host, reliable: pause, continue, ...
 ## - inputs, client -> host: held directions often (unreliable), presses
 ##   reliably so none is lost.
@@ -44,10 +45,16 @@ extends Node
 ## DROP_TIMEOUT_MS without an answer; shorter hiccups don't disconnect.
 
 ## Bumped whenever what machines send each other changes.
-const PROTOCOL_VERSION := 3
+const PROTOCOL_VERSION := 4
 const DEFAULT_PORT := 25565
 ## The host's machine id (and every player's in an offline game).
 const HOST_PEER := 1
+## Raw messages (SceneMultiplayer.send_bytes - no RPC around them): their
+## first byte says what they are.
+enum Raw { SNAPSHOT = 1 }
+## The ENet channel for what only the newest of matters (snapshots, held
+## directions) - unreliable, and late ones are dropped.
+const LATEST_CHANNEL := 1
 ## Machines in a party, host included.
 const MAX_MACHINES := 8
 ## Seconds a turned-away client gets to read why before being disconnected.
@@ -149,6 +156,7 @@ func _ready() -> void:
 	_api.connected_to_server.connect(_on_connected_to_server)
 	_api.connection_failed.connect(_on_connection_failed)
 	_api.server_disconnected.connect(_on_server_disconnected)
+	_api.peer_packet.connect(_on_raw_message)
 
 
 ## Gone (e.g. the game quits): leave, and hang up now.
@@ -507,12 +515,16 @@ func send_event_to(peer: int, kind: String, data: Variant = null) -> void:
 		_event.rpc_id(peer, kind, data)
 
 
-## Host: where everything is now (unreliable: only the newest matters).
-func send_snapshot(data: Dictionary) -> void:
-	if state == State.HOSTING:
-		stats.count("sent", "snapshot", [data], _peer_tokens.size())
-		for peer: int in _peer_tokens:
-			_snapshot.rpc_id(peer, data)
+## Host: where everything is now (unreliable: only the newest matters) -
+## packed already (see SnapshotCodec), the same bytes to every machine.
+func send_snapshot(snapshot: PackedByteArray) -> void:
+	if state != State.HOSTING or _peer_tokens.is_empty():
+		return
+	var message := PackedByteArray([Raw.SNAPSHOT])
+	message.append_array(snapshot)
+	stats.count_bytes("sent", "snapshot", message.size() + NetStats.RAW_HEADER, _peer_tokens.size())
+	for peer: int in _peer_tokens:
+		_api.send_bytes(message, peer, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, LATEST_CHANNEL)
 
 
 ## Asks the host for something. On the host itself it's handled right away.
@@ -570,13 +582,15 @@ func _event(kind: String, data: Variant) -> void:
 			_deliver_queued_events()
 
 
-@rpc("authority", "call_remote", "unreliable_ordered", 1)
-func _snapshot(data: Dictionary) -> void:
-	stats.count("received", "snapshot", [data])
-	if state != State.JOINED:
+## A raw message (see Raw) from `sender`.
+func _on_raw_message(sender: int, message: PackedByteArray) -> void:
+	if message.is_empty():
 		return
-	if game_listener:
-		game_listener.on_snapshot(data)
+	match message[0]:
+		Raw.SNAPSHOT:
+			stats.count_bytes("received", "snapshot", message.size() + NetStats.RAW_HEADER)
+			if state == State.JOINED and sender == HOST_PEER and game_listener:
+				game_listener.on_snapshot(message.slice(1))
 
 
 @rpc("any_peer", "call_remote", "reliable")

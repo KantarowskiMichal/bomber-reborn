@@ -4,8 +4,11 @@ extends Node
 ## a host and its clients, each a session and a Game of its own, in this
 ## one process over real (local) connections. The round is played on the
 ## match's default settings, players can't die, and the host sets off bombs
-## at random free tiles all along (crates break, pickups drop). After a
-## moment to settle, both ends measure for a while and print their reports.
+## at random free tiles all along (crates break, pickups drop). Players walk
+## about, turning every WANDER_TURN seconds: the host's as if steered from
+## far away, the clients' by WASD keys pressed here (they all play on WASD).
+## After a moment to settle, both ends measure for a while and print their
+## reports.
 ##
 ##   godot --headless --path . res://tools/net_measure.tscn -- [options]
 ##     --level=PATH    the level (default res://levels/grand_arena.json)
@@ -14,6 +17,7 @@ extends Node
 ##                     host has the other players
 ##     --seconds=S     how long to measure (default 5)
 ##     --bombs=R       bombs set off a second (default 2)
+##     --move=0        players stand still (default 1: they walk about)
 ##     --port=P        UDP port on this machine (default 25661)
 ##
 ## Under a bad network: run tools/netem.sh first (it slows down loopback).
@@ -25,16 +29,23 @@ const GameScene := preload("res://game/game.tscn")
 const SETTLE := 1.0
 ## Keyboard and controller profiles for the host's players (one each).
 const HOST_DEVICES: Array[String] = ["kb_arrows", "kb_wasd", "joy0", "joy1", "joy2", "joy3", "joy4", "joy5"]
+## Walking about: seconds between turns, and the keys the clients' players walk with.
+const WANDER_TURN := 0.7
+const WASD: Array[StringName] = [&"kb_wasd_left", &"kb_wasd_right", &"kb_wasd_up", &"kb_wasd_down"]
 
 var _options := {
 	"level": "res://levels/grand_arena.json", "players": 8, "clients": 1, "seconds": 5.0, "bombs": 2.0,
-	"port": 25661,
+	"port": 25661, "move": 1,
 }
 var _host: NetSession
 var _host_game: Game
 var _clients: Array[NetSession] = []
 var _client_games: Array[Game] = []
 var _rng := RandomNumberGenerator.new()
+## The host's players, steered from here: player -> the way they walk.
+var _walkers: Dictionary = {}
+var _wander_wait := 0.0
+var _held_key := StringName()
 
 
 func _ready() -> void:
@@ -88,7 +99,12 @@ func _run() -> void:
 		return
 	_host_game = GameScene.instantiate()
 	_host_game.session = _host
-	add_child(_host_game)
+	_add_in_own_world(_host_game)
+	if _options["move"]:
+		for player in _host_game.players:
+			if player.is_local():
+				player.peer = 100 + player.get_player_id()  # (no machine's: it takes the inputs it's given)
+				_walkers[player] = Vector2.ZERO
 	if not await _until(func() -> bool: return rounds.all(func(data: Dictionary) -> bool: return not data.is_empty()), 5.0):
 		_finish("The round didn't reach every client")
 		return
@@ -96,7 +112,7 @@ func _run() -> void:
 		var game: Game = GameScene.instantiate()
 		game.session = _clients[i]
 		game.round_data = rounds[i]
-		add_child(game)
+		_add_in_own_world(game)
 		_client_games.append(game)
 	await _play(SETTLE)
 	for session: NetSession in [_host] + _clients:
@@ -108,6 +124,16 @@ func _run() -> void:
 		session.update_stats(0.0)
 	_print_reports()
 	_finish("")
+
+
+## Adds a Game in a world of its own (each viewport has its own World2D), as
+## on a machine of its own: in one world the host's explosions would touch
+## the clients' bombs too, and set them off.
+func _add_in_own_world(game: Game) -> void:
+	var viewport := SubViewport.new()
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(viewport)
+	viewport.add_child(game)
 
 
 func _session(session_name: String, slots: Array[Dictionary]) -> NetSession:
@@ -131,8 +157,27 @@ func _play(seconds: float) -> void:
 		if bomb_wait <= 0.0 and _options["bombs"] > 0.0:
 			bomb_wait = 1.0 / _options["bombs"]
 			_set_off_a_bomb()
+		if _options["move"]:
+			_wander(delta)
 		for session: NetSession in [_host] + _clients:
 			session.update_stats(delta)
+
+
+## Every WANDER_TURN seconds each player turns a random way: the host's are
+## told (as a client's inputs would tell them), the clients' keys change.
+func _wander(delta: float) -> void:
+	_wander_wait -= delta
+	if _wander_wait <= 0.0:
+		_wander_wait = WANDER_TURN
+		for player: Player in _walkers:
+			_walkers[player] = Vector2(Grid.DIRECTIONS[_rng.randi() % Grid.DIRECTIONS.size()])
+		if _held_key != StringName():
+			Input.action_release(_held_key)
+		_held_key = WASD[_rng.randi() % WASD.size()]
+		Input.action_press(_held_key)
+	for player: Player in _walkers:
+		if is_instance_valid(player):
+			player.receive_input(PlayerInput.new(_walkers[player]))
 
 
 ## Host: a bomb at a random free tile.
@@ -146,8 +191,9 @@ func _set_off_a_bomb() -> void:
 
 
 func _print_reports() -> void:
-	print("\n== %s, %d players, %d client machine(s), %.0f s, %.1f bombs/s ==" % [_options["level"],
-		_host_game.players.size(), _clients.size(), _options["seconds"], _options["bombs"]])
+	print("\n== %s, %d players (%s), %d client machine(s), %.0f s, %.1f bombs/s ==" % [_options["level"],
+		_host_game.players.size(), "walking" if _options["move"] else "standing", _clients.size(),
+		_options["seconds"], _options["bombs"]])
 	print(_host.stats.report("host"))
 	print(_average_sizes(_host.stats.last["sent"], "host sends"))
 	print("")
@@ -183,6 +229,8 @@ func _until(condition: Callable, seconds: float) -> bool:
 func _finish(problem: String) -> void:
 	if problem != "":
 		printerr(problem)
+	if _held_key != StringName():
+		Input.action_release(_held_key)
 	for client in _clients:
 		client.leave_now()
 	if _host:

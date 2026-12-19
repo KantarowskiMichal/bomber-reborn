@@ -21,6 +21,8 @@ const CHANNELS := {
 }
 ## Bytes of RPC header a message carries besides its arguments (about).
 const RPC_HEADER := 4
+## Bytes a raw message (SceneMultiplayer.send_bytes) carries besides its own.
+const RAW_HEADER := 1
 ## Bytes of IPv4 and UDP header on every packet.
 const UDP_IP_HEADER := 28
 ## Seconds a measurement lasts.
@@ -70,9 +72,16 @@ func reset() -> void:
 ## CHANNELS) carrying `args`, `times` times (the same one to several
 ## machines). `event_kind`: what kind of event it is, for events.
 func count(direction: String, kind: String, args: Array, times := 1, event_kind := "") -> void:
+	if enabled:
+		count_bytes(direction, kind, message_size(args), times, event_kind)
+
+
+## Counts a message of `size` bytes, as count does (a raw one: its bytes and
+## RAW_HEADER).
+func count_bytes(direction: String, kind: String, size: int, times := 1, event_kind := "") -> void:
 	if not enabled or times <= 0:
 		return
-	var bytes := message_size(args) * times
+	var bytes := size * times
 	_add(_counts[direction], kind, bytes, times)
 	if event_kind != "":
 		_add(_events[direction], event_kind, bytes, times)

@@ -1,7 +1,6 @@
 extends TestCase
-## Online snapshots are packed tight (SnapshotCodec.pack_players, pack_bombs) so
-## one fits in a single network packet: what a client unpacks must be what
-## the host packed.
+## Online snapshots are packed tight (SnapshotCodec) so one fits in a single
+## network packet: what a client unpacks must be what the host packed.
 
 const PlayerScene := preload("res://game/player/player.tscn")
 ## About what one network packet holds.
@@ -117,7 +116,37 @@ func test_eight_busy_players_and_forty_bombs_fit_in_one_packet() -> void:
 	var bombs := {}
 	for id in range(1, 41):
 		bombs[id] = [Vector2(id * 10, id * 20), 0.0, false]
-	var snapshot := { "round": 123456789, "players": SnapshotCodec.pack_players(players), "bombs": SnapshotCodec.pack_bombs(bombs),
-		"sudden_death": { "snail": Vector2.INF, "lasers": [], "tag": [] }, "decoys": {} }
-	var size := var_to_bytes(snapshot).size()
+	var sudden := { "snail": Vector2.INF, "lasers": [], "tag": [] }
+	var size := SnapshotCodec.pack_snapshot(123456789, players, bombs, {}, sudden).size()
 	assert_true(size < PACKET, "%d bytes" % size)
+
+
+func test_a_whole_snapshot_comes_out_as_it_went_in() -> void:
+	var player := _busy_player()
+	player.player_id = 3
+	var bombs := { 7: [Vector2(32.5, 64.0), 12.0, true] }
+	var decoys := { 2: [Vector2(10, 20), Vector2i.LEFT] }
+	var sudden := { "snail": Vector2(5, 6), "lasers": [Vector2(1, 2), Vector2(3, 4)], "tag": [3, 4.5, 1.25] }
+	var snapshot := SnapshotCodec.unpack_snapshot(SnapshotCodec.pack_snapshot(0x1_2345_6789, [player], bombs, decoys,
+		sudden))
+	assert_eq(snapshot["round"], 0x2345_6789, "the seed's low 32 bits")
+	assert_eq(snapshot["players"], SnapshotCodec.pack_players([player]))
+	assert_eq(snapshot["bombs"], bombs)
+	assert_eq(snapshot["decoys"], decoys)
+	assert_eq(snapshot["sudden_death"], sudden)
+
+
+func test_no_sudden_death_stays_none() -> void:
+	var snapshot := SnapshotCodec.unpack_snapshot(SnapshotCodec.pack_snapshot(1, [], {}, {}, {}))
+	assert_eq(snapshot["sudden_death"], {})
+	var quiet := { "snail": Vector2.INF, "lasers": [], "tag": [] }
+	snapshot = SnapshotCodec.unpack_snapshot(SnapshotCodec.pack_snapshot(1, [], {}, {}, quiet))
+	assert_eq(snapshot["sudden_death"], quiet, "on, with nothing moving yet")
+
+
+func test_a_snapshot_cut_short_is_ignored() -> void:
+	var player := _busy_player()
+	player.player_id = 3
+	var data := SnapshotCodec.pack_snapshot(9, [player], { 1: [Vector2.ZERO, 0.0, false] }, {}, {})
+	assert_eq(SnapshotCodec.unpack_snapshot(data.slice(0, data.size() - 3)), {})
+	assert_eq(SnapshotCodec.unpack_snapshot(PackedByteArray([1, 2])), {})

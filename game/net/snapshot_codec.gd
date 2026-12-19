@@ -1,10 +1,115 @@
 class_name SnapshotCodec
 extends RefCounted
-## Packs what an online snapshot says about players and bombs into bytes,
-## and reads it back (see GameSync.make_snapshot, on_snapshot). Snapshots
-## go unreliably, so they're kept small: one should fit in one network
-## packet (~1400 bytes) - one split in several is lost whenever any piece
-## of it is.
+## Packs an online snapshot into bytes and reads it back (see
+## GameSync.make_snapshot, on_snapshot): the round it's from, then its parts
+## - players, bombs, decoys, sudden death - each with its length first.
+## Snapshots go unreliably, so they're kept small: one should fit in one
+## network packet (~1400 bytes) - one split in several is lost whenever any
+## piece of it is.
+
+## The parts of a snapshot, in order.
+const PARTS := 4
+
+
+## A whole snapshot: the round (its seed - a late one from the round before
+## is told apart by it), then each part.
+static func pack_snapshot(round_seed: int, players: Array, bombs: Dictionary, decoys: Dictionary,
+		sudden_death: Dictionary) -> PackedByteArray:
+	var out := StreamPeerBuffer.new()
+	out.put_u32(round_seed & 0xFFFFFFFF)
+	for part: PackedByteArray in [pack_players(players), pack_bombs(bombs), pack_decoys(decoys),
+			pack_sudden_death(sudden_death)]:
+		out.put_u16(part.size())
+		out.put_data(part)
+	return out.data_array
+
+
+## A snapshot read back: { round, players (bytes - see apply_players), bombs,
+## decoys, sudden_death } - {} if it's cut short.
+static func unpack_snapshot(data: PackedByteArray) -> Dictionary:
+	var input := StreamPeerBuffer.new()
+	input.data_array = data
+	if input.get_available_bytes() < 4:
+		return {}
+	var round_seed := input.get_u32()
+	var parts: Array[PackedByteArray] = []
+	for i in PARTS:
+		if input.get_available_bytes() < 2:
+			return {}
+		var size := input.get_u16()
+		if input.get_available_bytes() < size:
+			return {}
+		parts.append(input.get_data(size)[1] if size > 0 else PackedByteArray())
+	return { "round": round_seed, "players": parts[0], "bombs": unpack_bombs(parts[1]),
+		"decoys": unpack_decoys(parts[2]), "sudden_death": unpack_sudden_death(parts[3]) }
+
+
+## The decoys ({id: [position, facing]} - see Gadgets.snapshot): 14 bytes each.
+static func pack_decoys(decoys: Dictionary) -> PackedByteArray:
+	var out := StreamPeerBuffer.new()
+	for id: int in decoys:
+		out.put_u32(id)
+		_put_point(out, decoys[id][0])
+		out.put_8(decoys[id][1].x)
+		out.put_8(decoys[id][1].y)
+	return out.data_array
+
+
+static func unpack_decoys(data: PackedByteArray) -> Dictionary:
+	var decoys := {}
+	var input := StreamPeerBuffer.new()
+	input.data_array = data
+	while input.get_available_bytes() >= 14:
+		var id := input.get_u32()
+		var at := Vector2(input.get_float(), input.get_float())
+		decoys[id] = [at, Vector2i(input.get_8(), input.get_8())]
+	return decoys
+
+
+## Sudden death's moving parts ({ snail, lasers, tag } - see
+## SuddenDeath.snapshot; none: {}, nothing at all): which are there (a byte
+## of bits), then the snail, the lasers, tag's state.
+static func pack_sudden_death(state: Dictionary) -> PackedByteArray:
+	if state.is_empty():
+		return PackedByteArray()
+	var out := StreamPeerBuffer.new()
+	var snail: Vector2 = state.get("snail", Vector2.INF)
+	var tag: Array = state.get("tag", [])
+	out.put_u8((1 if snail.is_finite() else 0) | (2 if not tag.is_empty() else 0))
+	if snail.is_finite():
+		_put_point(out, snail)
+	var lasers: Array = state.get("lasers", [])
+	out.put_u8(mini(lasers.size(), 255))
+	for at: Vector2 in lasers.slice(0, 255):
+		_put_point(out, at)
+	if not tag.is_empty():
+		out.put_32(tag[0])
+		out.put_float(tag[1])
+		out.put_float(tag[2])
+	return out.data_array
+
+
+static func unpack_sudden_death(data: PackedByteArray) -> Dictionary:
+	if data.size() < 2:
+		return {}
+	var input := StreamPeerBuffer.new()
+	input.data_array = data
+	var parts := input.get_u8()
+	var state := { "snail": Vector2.INF, "lasers": [], "tag": [] }
+	if parts & 1:
+		if input.get_available_bytes() < 8:
+			return {}
+		state["snail"] = Vector2(input.get_float(), input.get_float())
+	if input.get_available_bytes() < 1:
+		return {}
+	var count := input.get_u8()
+	if input.get_available_bytes() < count * 8 + (12 if parts & 2 else 0):
+		return {}
+	for i in count:
+		state["lasers"].append(Vector2(input.get_float(), input.get_float()))
+	if parts & 2:
+		state["tag"] = [input.get_32(), input.get_float(), input.get_float()]
+	return state
 
 ## The yes/no parts of a player's state, one bit each (see pack_player).
 const FLAGS: Array[String] = ["has_kick", "has_throw", "has_radar", "has_pierce", "has_superbomb", "has_max_fire"]
