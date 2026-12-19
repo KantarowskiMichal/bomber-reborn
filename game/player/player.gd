@@ -120,11 +120,9 @@ var session: NetSession = null
 ## Online, on a client: the host runs this player - we only show where it
 ## says they are (see GameSync), gliding there smoothly.
 var replicated := false
-## Online, on the host: another machine's inputs for this player (GameSync
-## fills them in): held direction, bomb and interact pressed.
-var remote_held := Vector2.ZERO
-var remote_bomb := false
-var remote_interact := false
+## Online, on the host: the controls the player's own machine sent
+## (receive_input), waiting to be used.
+var remote_input := PlayerInput.new()
 ## Seconds nothing can hurt them (after a panic button, a swap).
 var invulnerable_time := 0.0
 ## Emotes (see Emotes): the last one sent, and how many so far - a client
@@ -376,22 +374,23 @@ func _process(delta: float) -> void:
 		# controls are the item's (see ItemUser). So do their other bodies
 		# (see clones) - on the same controls, they'd wander about meanwhile -
 		# and their buttons wait too (the aiming one's fire or put it away).
+		var controls := _take_controls()
 		if items.holds_still():
 			_held_still_frame = Engine.get_process_frames()
 		var waiting := _body_holds_still()
 		if items.holds_still() or waiting:
 			if items.holds_still():
-				items.steer(_read_input_vector(), delta)
+				items.steer(apply_curse_to_direction(controls.held), delta)
 			walk(Vector2.ZERO, delta)
 		else:
-			_walk_with_controls(delta)
+			_walk_with_controls(controls.held, delta)
 
-		if _is_bomb_just_pressed() and not waiting:
+		if controls.bomb and not waiting:
 			if items.is_aiming():
 				items.cancel_aim()
 			else:
 				use_bomb_action()
-		if _is_interact_just_pressed() and not waiting:
+		if controls.interact and not waiting:
 			use_interact()
 		items.update(delta)
 
@@ -451,7 +450,7 @@ func is_local() -> bool:
 # --- Emotes and dances (see Emotes) ---------------------------------------------
 
 ## Sends an emote (Emotes.Emote): offline or on the host - a client asks the
-## host (read_raw_input), which sends it on to everyone (GameSync).
+## host (read_device_input), which sends it on to everyone (GameSync).
 func emote(which: int) -> void:
 	if not is_alive or which < 0 or which >= Emotes.COUNT:
 		return
@@ -491,7 +490,7 @@ func _tick_emote_wheel() -> void:
 		return
 	var sent := _emote_wheel.tick()
 	if replicated:
-		if Input.is_action_just_pressed(_action("bomb")) or Input.is_action_just_pressed(_action("interact")):
+		if _device_pressed("bomb") or _device_pressed("interact"):
 			stop_idling()
 		if sent >= 0:
 			_outgoing_emote = sent
@@ -1380,44 +1379,37 @@ func _action(action_name: String) -> StringName:
 	return _actions[action_name]
 
 
-## Held movement keys as a vector (diagonals allowed, length <= 1), with the
-## invert curse applied. Opposite keys cancel out.
-func _read_input_vector() -> Vector2:
-	var input := remote_held
-	if is_local():
-		input = Vector2.ZERO if _emote_wheel.holds_still() \
-			else Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down"))
-	return apply_curse_to_direction(input)
+func _device_pressed(action_name: String) -> bool:
+	return Input.is_action_just_pressed(_action(action_name))
 
 
-func _is_bomb_just_pressed() -> bool:
-	if not is_local():
-		var pressed := remote_bomb
-		remote_bomb = false
-		return pressed
-	return Input.is_action_just_pressed(_action("bomb"))
+## This frame's controls (no curse applied): this machine's own devices' -
+## or, online on the host, what the player's machine sent.
+func _take_controls() -> PlayerInput:
+	return read_device_input() if is_local() else remote_input.take()
 
 
-func _is_interact_just_pressed() -> bool:
-	if not is_local():
-		var pressed := remote_interact
-		remote_interact = false
-		return pressed
-	return Input.is_action_just_pressed(_action("interact"))
-
-
-## This machine's raw controls for the player (no curse applied): held
-## direction, bomb and interact pressed this frame, and the emote picked (-1
-## for none) - what a client sends the host. While the keyboard's emote
-## wheel is open the movement keys are the wheel's: no direction.
-func read_raw_input() -> Array:
+## This machine's keyboard or controller for the player, now: the held
+## direction (opposite keys cancel out), bomb and interact pressed this
+## frame, and - on a client - an emote picked (see _tick_emote_wheel); what
+## a client sends the host. While the keyboard's emote wheel is open the
+## movement keys are the wheel's: no direction.
+func read_device_input() -> PlayerInput:
 	var held := Vector2.ZERO
 	if not _emote_wheel.holds_still():
 		held = Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down"))
-	var emote := _outgoing_emote
+	var picked := _outgoing_emote
 	_outgoing_emote = -1
-	return [held, Input.is_action_just_pressed(_action("bomb")),
-		Input.is_action_just_pressed(_action("interact")), emote]
+	return PlayerInput.new(held, _device_pressed("bomb"), _device_pressed("interact"), picked)
+
+
+## Online, on the host: controls from the player's own machine (GameSync).
+## They're used as the player's own would be (see _take_controls); an emote
+## shows at once.
+func receive_input(frame: PlayerInput) -> void:
+	remote_input.add(frame)
+	if frame.emote >= 0:
+		emote(frame.emote)
 
 
 # =============================================================================
@@ -1491,9 +1483,11 @@ func _check_hole() -> bool:
 # PRIVATE - MOVEMENT
 # =============================================================================
 
-## With the autorun curse, no input is still on the way they face.
-func _walk_with_controls(delta: float) -> void:
-	var input := _read_input_vector()
+## Walks the way `held` (the controls) says - turned round by the invert
+## curse or daze mist. With the autorun curse, no input is still on the way
+## they face.
+func _walk_with_controls(held: Vector2, delta: float) -> void:
+	var input := apply_curse_to_direction(held)
 	if has_curse(CurseType.AUTORUN) and input.is_zero_approx():
 		input = Vector2(facing_direction)
 	walk(input, delta)
@@ -1694,8 +1688,9 @@ func _update_passable_bombs() -> void:
 				and _overlaps_rect(position, (item as Bomb).get_hitbox_rect()):
 			still_passable.append(item)
 	_passable_bombs = still_passable
+	var on_ground := arena.ground_bombs()
 	var seen := {}
-	for bomb: Bomb in arena.ground_bombs():
+	for bomb in on_ground:
 		seen[bomb] = bomb.teleports
 		var appeared: bool = not _seen_bombs.has(bomb) or _seen_bombs[bomb] != bomb.teleports
 		# The 0.5 px margin ignores the exact touch left by our own collision response.
@@ -1703,7 +1698,7 @@ func _update_passable_bombs() -> void:
 			_passable_bombs.append(bomb)
 	_seen_bombs = seen
 	var overlapping: Array[Bomb] = []
-	for bomb: Bomb in arena.ground_bombs():
+	for bomb in on_ground:
 		if bomb not in _passable_bombs and _overlaps_rect(position, bomb.get_hitbox_rect(), 0.5):
 			overlapping.append(bomb)
 	_overlapping_bombs = overlapping

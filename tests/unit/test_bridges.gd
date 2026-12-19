@@ -73,7 +73,7 @@ func test_a_new_bridge_goes_by_the_match() -> void:
 func test_a_brittle_bridge_gives_way_a_moment_after_someone_steps_on_it() -> void:
 	GameSettings.brittle_bridge_regrows = false
 	_build(["#####", "#.b.#", "#####"])
-	arena.start_bridges()
+	arena.bridges.start()
 	var player := _player_at(Vector2i(2, 1))
 	await wait_seconds(0.15)
 	assert_false(arena.is_hole(Vector2i(2, 1)), "not yet")
@@ -85,7 +85,7 @@ func test_a_brittle_bridge_gives_way_a_moment_after_someone_steps_on_it() -> voi
 
 func test_it_keeps_falling_once_stepped_on() -> void:
 	_build(["#####", "#.b.#", "#####"])
-	arena.start_bridges()
+	arena.bridges.start()
 	var player := _player_at(Vector2i(2, 1))
 	await wait_seconds(0.1)
 	player.spawn_at(Vector2i(3, 1))  # off it again
@@ -103,7 +103,7 @@ func test_nothing_gives_way_before_the_round_starts() -> void:
 
 func test_a_ghost_doesnt_break_it() -> void:
 	_build(["#####", "#.b.#", "#####"])
-	arena.start_bridges()
+	arena.bridges.start()
 	var player := _player_at(Vector2i(2, 1))
 	player.apply_blessing(Player.BlessingType.GHOST)
 	await wait_seconds(0.5)
@@ -112,7 +112,7 @@ func test_a_ghost_doesnt_break_it() -> void:
 
 func test_it_grows_back_when_set_to() -> void:
 	_build(["#####", "#.b.#", "#####"])
-	arena.start_bridges()
+	arena.bridges.start()
 	var player := _player_at(Vector2i(2, 1))
 	await wait_seconds(0.1)
 	player.spawn_at(Vector2i(3, 1))
@@ -121,14 +121,14 @@ func test_it_grows_back_when_set_to() -> void:
 	await wait_seconds(0.6)
 	assert_false(arena.is_hole(Vector2i(2, 1)), "back")
 	assert_eq(arena.get_cell_type(Vector2i(2, 1)), Arena.CellType.EMPTY, "floor again")
-	assert_true(arena.is_bridge_up(Vector2i(2, 1)))
+	assert_true(arena.bridges.is_up(Vector2i(2, 1)))
 
 
 func test_its_own_timing_over_the_matchs() -> void:
 	GameSettings.brittle_bridge_delay = 5.0
 	_build(["#####", "#.b.#", "#####"],
 		{ Vector2i(2, 1): { "custom": true, "delay": 0.1, "regrows": false, "regrow_time": 0.2 } })
-	arena.start_bridges()
+	arena.bridges.start()
 	var player := _player_at(Vector2i(2, 1))
 	await wait_seconds(0.25)
 	assert_true(arena.is_hole(Vector2i(2, 1)), "its own short delay")
@@ -140,7 +140,7 @@ func test_its_own_timing_over_the_matchs() -> void:
 func test_its_own_timing_unticked_goes_by_the_match() -> void:
 	_build(["#####", "#.b.#", "#####"],
 		{ Vector2i(2, 1): { "custom": false, "delay": 5.0 } })
-	arena.start_bridges()
+	arena.bridges.start()
 	_player_at(Vector2i(2, 1))
 	await wait_seconds(0.45)
 	assert_true(arena.is_hole(Vector2i(2, 1)), "the match's delay")
@@ -148,7 +148,7 @@ func test_its_own_timing_unticked_goes_by_the_match() -> void:
 
 func test_a_bomb_on_it_drops_in() -> void:
 	_build(["#####", "#.b.#", "#####"])
-	arena.start_bridges()
+	arena.bridges.start()
 	var player := _player_at(Vector2i(2, 1))
 	arena.place_bomb(Vector2i(2, 1), 1)
 	await wait_seconds(0.1)
@@ -162,7 +162,7 @@ func test_a_bomb_on_it_drops_in() -> void:
 
 func test_a_timed_bridge_comes_and_goes() -> void:
 	_build(["#####", "#.t.#", "#####"])
-	arena.start_bridges()
+	arena.bridges.start()
 	assert_false(arena.is_hole(Vector2i(2, 1)), "up first")
 	await wait_seconds(0.55)
 	assert_true(arena.is_hole(Vector2i(2, 1)), "then gone")
@@ -180,14 +180,14 @@ func test_its_offset_starts_it_into_its_cycle() -> void:
 	_build(["#####", "#.t.#", "#####"],
 		{ Vector2i(2, 1): { "offset": 0.5 } })  # (0.4 up, 0.4 down: 0.1 into gone)
 	assert_true(arena.is_hole(Vector2i(2, 1)), "gone from the start")
-	arena.start_bridges()
+	arena.bridges.start()
 	await wait_seconds(0.45)
 	assert_false(arena.is_hole(Vector2i(2, 1)), "back")
 
 
 func test_someone_on_it_when_it_goes_falls() -> void:
 	_build(["#####", "#.t.#", "#####"])
-	arena.start_bridges()
+	arena.bridges.start()
 	var player := _player_at(Vector2i(2, 1))
 	await wait_seconds(0.55)
 	assert_false(player.is_alive)
@@ -196,7 +196,7 @@ func test_someone_on_it_when_it_goes_falls() -> void:
 func test_its_own_up_and_down_times() -> void:
 	_build(["#####", "#.t.#", "#####"],
 		{ Vector2i(2, 1): { "custom": true, "up_time": 2.0, "down_time": 2.0 } })
-	arena.start_bridges()
+	arena.bridges.start()
 	await wait_seconds(0.6)
 	assert_false(arena.is_hole(Vector2i(2, 1)), "still up - its own 2 s")
 
@@ -207,24 +207,24 @@ func test_superbomb_fire_leaves_a_bridge_be() -> void:
 	_build(["#####", "#.t.#", "#####"])
 	arena._create_explosion(Vector2i(1, 1), 2, false, false, true)
 	await wait_seconds(0.1)
-	assert_true(arena.is_bridge(Vector2i(2, 1)))
+	assert_true(arena.bridges.has(Vector2i(2, 1)))
 
 
 func test_falling_away_into_the_void_takes_a_bridge_for_good() -> void:
 	_build(["#######", "#.t.b.#", "#######"], { Vector2i(2, 1): { "offset": 0.5 } })
 	arena.make_void(Vector2i(2, 1))  # (gone just now)
 	arena.make_void(Vector2i(4, 1))  # (up)
-	arena.start_bridges()
+	arena.bridges.start()
 	await wait_seconds(1.0)
 	for cell: Vector2i in [Vector2i(2, 1), Vector2i(4, 1)]:
-		assert_false(arena.is_bridge(cell), "no bridge at %s" % cell)
+		assert_false(arena.bridges.has(cell), "no bridge at %s" % cell)
 		assert_true(arena.is_hole(cell), "void at %s" % cell)
 
 
 # --- Looks: styles, and joining up -------------------------------------------------
 
 func _node(cell: Vector2i) -> BridgeTile:
-	return arena._bridges[cell]["node"]
+	return arena.bridges.tile_at(cell)
 
 
 func test_a_bridges_style_is_saved_and_one_it_cant_have_isnt() -> void:
@@ -246,19 +246,19 @@ func test_brittle_bridges_of_a_style_join_up_and_break_off_where_one_falls() -> 
 	assert_eq(middle._kin & TileConnections.W, TileConnections.W, "joins the slab next to it")
 	assert_eq(middle._kin & TileConnections.E, 0, "not the glass")
 	assert_eq(middle._links, middle._kin)
-	arena._drop_bridge(Vector2i(1, 1), -1.0)
+	arena.bridges.drop(Vector2i(1, 1), -1.0)
 	assert_eq(middle._kin & TileConnections.W, TileConnections.W, "still joined to where it was...")
 	assert_eq(middle._links & TileConnections.W, 0, "...but it's gone: broken off there")
-	arena._raise_bridge(Vector2i(1, 1), -1.0)
+	arena.bridges.raise(Vector2i(1, 1), -1.0)
 	assert_eq(middle._links & TileConnections.W, TileConnections.W, "back")
 
 
 func test_a_brittle_bridge_gone_for_good_still_leaves_a_broken_edge() -> void:
 	var glass := { "style": "glass" }
 	_build(["#####", "#bb.#", "#####"], { Vector2i(1, 1): glass, Vector2i(2, 1): glass })
-	arena._drop_bridge(Vector2i(1, 1), -1.0)
+	arena.bridges.drop(Vector2i(1, 1), -1.0)
 	arena.make_void(Vector2i(1, 1))
-	assert_false(arena.is_bridge(Vector2i(1, 1)))
+	assert_false(arena.bridges.has(Vector2i(1, 1)))
 	var left := _node(Vector2i(2, 1))
 	assert_eq(left._kin & TileConnections.W, TileConnections.W)
 	assert_eq(left._links & TileConnections.W, 0)

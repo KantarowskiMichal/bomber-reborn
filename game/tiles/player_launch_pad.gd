@@ -15,7 +15,7 @@ const PAD_COLOR := Color("1f9e5d")
 const PAD_LIGHT := Color("7ff0b0")
 const FIRE_TIME := 0.5
 
-## Working (false: switched off - wired to a button, see Arena.is_switched_off):
+## Working (false: switched off - wired to a button, see Wiring.is_switched_off):
 ## dimmed and still.
 var powered := true:
 	set(value):

@@ -2,7 +2,7 @@ class_name GasVentTile
 extends Node2D
 ## Gas vent (LevelData.Tile.GAS_VENT, or put down by the gas vent item): a
 ## grate in the floor that puffs explosive gas out round it (see
-## Arena._update_vents). Walked over like floor.
+## GasVents.update). Walked over like floor.
 ##
 ## A round grate in a riveted plate, yellow-green gas glowing under its
 ## slots and wisps curling up out of it; it heaves a puff when it lets gas

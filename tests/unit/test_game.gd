@@ -148,7 +148,7 @@ func test_the_large_test_arena_is_solo_and_follows_the_player() -> void:
 	for dummy in game.players.slice(1):
 		assert_false(dummy.is_local(), "dummies aren't played")
 		assert_has(TestLevel.LARGE_DUMMIES, dummy.grid_pos)
-	assert_true(game.follows_players(), "the camera follows")
+	assert_true(game.camera.follows_players(), "the camera follows")
 	assert_eq(arena.powerups.size(), TestLevel.ALL_POWERUPS.size() + TestLevel.ALL_CURSES.size()
 		+ TestLevel.ALL_BLESSINGS.size() + TestLevel.ALL_ITEMS.size(), "one of every pickup")
 	assert_true(Powerup.on_extra_large_level)

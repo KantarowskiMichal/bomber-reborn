@@ -15,7 +15,7 @@ const SHAFT := Color("07080d")
 const HEAT := Color(1.0, 0.45, 0.1)
 const FIRE_TIME := 0.5
 
-## Working (false: switched off - wired to a button, see Arena.is_switched_off):
+## Working (false: switched off - wired to a button, see Wiring.is_switched_off):
 ## dimmed and still.
 var powered := true:
 	set(value):

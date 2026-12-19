@@ -167,17 +167,17 @@ func test_nothing_happens_before_the_round_starts() -> void:
 
 func test_it_puts_bombs_out_of_its_open_sides() -> void:
 	_build(["#####", "#...#", "#.X.#", "#...#", "#####"], "open L R 0.05s; fire 1s")
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(0.2)
 	assert_true(arena.has_bomb_at(Vector2i(1, 2)), "left")
 	assert_true(arena.has_bomb_at(Vector2i(3, 2)), "right")
 	assert_false(arena.has_bomb_at(Vector2i(2, 1)), "not out of a closed one")
-	assert_eq(arena.spawner_open_sides(Vector2i(2, 2)), ["L", "R"])
+	assert_eq(arena.spawners.open_sides(Vector2i(2, 2)), ["L", "R"])
 
 
 func test_armed_with_kick_its_bombs_slide_away() -> void:
 	_build(["#########", "#...X...#", "#########"], "open L R 0.05s; arm kick 0.05s; fire 5s")
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(1.5)
 	assert_true(arena.has_bomb_at(Vector2i(1, 1)), "slid to the wall on the left")
 	assert_true(arena.has_bomb_at(Vector2i(7, 1)), "and on the right")
@@ -185,14 +185,14 @@ func test_armed_with_kick_its_bombs_slide_away() -> void:
 
 func test_a_kick_can_say_how_far() -> void:
 	_build(["#########", "#...X...#", "#########"], "open R 0.05s; arm kick 1 0.05s; fire 5s")
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(1.0)
 	assert_true(arena.has_bomb_at(Vector2i(6, 1)), "one tile on from where it came out")
 
 
 func test_armed_with_throw_its_bombs_fly_over_crates() -> void:
 	_build(["#########", "#...X.s.#", "#########"], "open R 0.05s; arm throw 2 0.05s; fire 5s")
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(1.5)
 	assert_true(arena.has_bomb_at(Vector2i(7, 1)), "over the crate, 2 tiles on")
 
@@ -205,7 +205,7 @@ func test_no_bomb_where_one_cant_go_but_under_a_player_it_does() -> void:
 	player.spawn_at(Vector2i(3, 2))
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	arena.register_player(player)
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(0.2)
 	assert_false(arena.has_bomb_at(Vector2i(2, 1)), "not on the crate")
 	assert_false(arena.has_bomb_at(Vector2i(4, 1)), "not into the hole")
@@ -214,18 +214,18 @@ func test_no_bomb_where_one_cant_go_but_under_a_player_it_does() -> void:
 
 func test_its_sequence_goes_round_and_round() -> void:
 	_build(["#####", "#.X.#", "#####"], "open L 0.05s; close L 0.05s")
-	arena.start_spawners()
+	arena.spawners.start()
 	var seen := {}
 	for i in 12:
 		await wait_seconds(0.03)
-		seen[arena.spawner_open_sides(Vector2i(2, 1)).size()] = true
+		seen[arena.spawners.open_sides(Vector2i(2, 1)).size()] = true
 	assert_eq(seen.size(), 2, "open and shut, again and again")
 
 
 func test_its_own_bombs_or_the_matchs() -> void:
 	GameSettings.bomb_spawner_range = 3
 	_build(["#######", "#..X..#", "#######"], "open L 0.05s; fire 5s", { "custom": true, "range": 1, "fuse": 7.0 })
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(0.2)
 	var bomb: Bomb = arena.bombs[Vector2i(2, 1)]
 	assert_eq(bomb.explosion_range, 1)
@@ -234,7 +234,7 @@ func test_its_own_bombs_or_the_matchs() -> void:
 
 func test_each_hatch_can_be_armed_its_own_way() -> void:
 	_build(["#########", "#.s.X.s.#", "#########"], "open L R 0.05s; arm L kick 1 0.05s & arm R throw 2 0.05s; fire 5s")
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(1.5)
 	assert_true(arena.has_bomb_at(Vector2i(3, 1)), "kicked left - stopped by the crate")
 	assert_true(arena.has_bomb_at(Vector2i(7, 1)), "thrown right - over the crate")
@@ -242,7 +242,7 @@ func test_each_hatch_can_be_armed_its_own_way() -> void:
 
 func test_it_fires_only_out_of_the_sides_given() -> void:
 	_build(["#######", "#..X..#", "#######"], "open L R 0.05s; fire R 5s")
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(0.2)
 	assert_true(arena.has_bomb_at(Vector2i(4, 1)))
 	assert_false(arena.has_bomb_at(Vector2i(2, 1)), "L is open, but not fired out of")
@@ -251,7 +251,7 @@ func test_it_fires_only_out_of_the_sides_given() -> void:
 func test_a_fire_step_can_give_its_bombs_their_own_fuse_and_range() -> void:
 	GameSettings.bomb_spawner_range = 3
 	_build(["#######", "#..X..#", "#######"], "open L 0.05s; fire fuse 6 range 5 5s")
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(0.2)
 	var bomb: Bomb = arena.bombs[Vector2i(2, 1)]
 	assert_eq(bomb.explosion_range, 5)
@@ -260,9 +260,9 @@ func test_a_fire_step_can_give_its_bombs_their_own_fuse_and_range() -> void:
 
 func test_picking_for_every_bomb_keeps_the_pick_open() -> void:
 	_build(["#######", "#..X..#", "#######"], "arm random kick throw each 0.05s; wait 5s")
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(0.2)
-	var arm: Dictionary = arena._spawners[Vector2i(3, 1)]["arms"]["L"]
+	var arm: Dictionary = arena.spawners.arm_of(Vector2i(3, 1), "L")
 	assert_eq(arm["action"], "random", "picked when it fires")
 	assert_eq(arm["choices"], { "kick": 1, "throw": 1 })
 
@@ -274,18 +274,18 @@ func test_the_ready_made_sequences_read() -> void:
 
 func test_a_sequence_that_cant_be_read_does_nothing() -> void:
 	_build(["#####", "#.X.#", "#####"], "make bombs please")
-	arena.start_spawners()
+	arena.spawners.start()
 	await wait_seconds(0.2)
 	assert_false(arena.has_bomb_at(Vector2i(1, 1)))
-	assert_true(arena.is_bomb_spawner(Vector2i(2, 1)))
+	assert_true(arena.spawners.has(Vector2i(2, 1)))
 
 
 func test_only_superbomb_fire_breaks_it() -> void:
 	_build(["#######", "#..X..#", "#######"], "wait 5s")
 	arena.explode_at(Vector2i(1, 1), 3)
 	await wait_seconds(0.1)
-	assert_true(arena.is_bomb_spawner(Vector2i(3, 1)), "ordinary fire stops at it")
+	assert_true(arena.spawners.has(Vector2i(3, 1)), "ordinary fire stops at it")
 	arena._create_explosion(Vector2i(1, 1), 3, false, false, true)
 	await wait_seconds(0.1)
-	assert_false(arena.is_bomb_spawner(Vector2i(3, 1)), "superbomb fire breaks it")
+	assert_false(arena.spawners.has(Vector2i(3, 1)), "superbomb fire breaks it")
 	assert_ne(arena.get_cell_type(Vector2i(3, 1)), Arena.CellType.HARD_BLOCK)

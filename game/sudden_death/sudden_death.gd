@@ -209,6 +209,11 @@ func _stop() -> void:
 			child.set_process(false)
 
 
+## What the host tells clients about sudden death (see apply_event) - the
+## Game passes them on.
+const EVENTS: Array[String] = ["sudden_death", "sky_drop", "void_hop", "snail", "tag", "fog", "laser"]
+
+
 ## Online, on a client: what the host decided.
 func apply_event(kind: String, data: Variant) -> void:
 	match kind:

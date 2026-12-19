@@ -54,8 +54,8 @@ func round_time() -> Array:
 		for step: Dictionary in group:
 			group_low = maxf(group_low, float(step["time"]))
 			group_high = maxf(group_high, float(step["time_max"]))
-		low += maxf(group_low, Arena.MIN_SPAWNER_STEP)
-		high += maxf(group_high, Arena.MIN_SPAWNER_STEP)
+		low += maxf(group_low, BombSpawners.MIN_STEP)
+		high += maxf(group_high, BombSpawners.MIN_STEP)
 	return [low, high]
 
 
@@ -72,15 +72,15 @@ func _draw() -> void:
 	var index := 0
 	var outline := Rect2()
 	for group: Array in _groups:
-		var longest := Arena.MIN_SPAWNER_STEP
+		var longest := BombSpawners.MIN_STEP
 		for step: Dictionary in group:
 			longest = maxf(longest, float(step["time_max"]))
 		var lane := BAR_HEIGHT / group.size()
 		for k in group.size():
 			var step: Dictionary = group[k]
 			var color: Color = COLORS.get(step["type"], Color.GRAY)
-			var sure := maxf(float(step["time"]), Arena.MIN_SPAWNER_STEP) / total * size.x
-			var maybe := maxf(float(step["time_max"]), Arena.MIN_SPAWNER_STEP) / total * size.x
+			var sure := maxf(float(step["time"]), BombSpawners.MIN_STEP) / total * size.x
+			var maybe := maxf(float(step["time_max"]), BombSpawners.MIN_STEP) / total * size.x
 			var rect := Rect2(x, k * lane, maybe, lane)
 			draw_rect(Rect2(x, k * lane, sure, lane).grow(-0.5), color)
 			if maybe > sure:

@@ -12,7 +12,7 @@ const ARMS := 3
 var pad_id := 1
 var color := LevelData.TELEPORTER_COLORS[0]
 
-## Working (false: switched off - wired to a button, see Arena.is_switched_off):
+## Working (false: switched off - wired to a button, see Wiring.is_switched_off):
 ## dimmed and still.
 var powered := true:
 	set(value):

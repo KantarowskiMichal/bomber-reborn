@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://game/hud/round_result.tscn" id="5_result"]
 [ext_resource type="Script" path="res://ui/components/menu_background.gd" id="6_bg"]
 [ext_resource type="PackedScene" path="res://game/hud/player_panels.tscn" id="7_panels"]
+[ext_resource type="Script" path="res://game/game_camera.gd" id="8_camera"]
 
 [node name="Game" type="Node2D"]
 script = ExtResource("1_game")
@@ -29,6 +30,7 @@ script = ExtResource("6_bg")
 [node name="Players" type="Node2D" parent="."]
 
 [node name="Camera2D" type="Camera2D" parent="."]
+script = ExtResource("8_camera")
 
 [node name="ScoreHud" parent="." instance=ExtResource("3_hud")]
 

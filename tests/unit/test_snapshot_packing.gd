@@ -1,5 +1,5 @@
 extends TestCase
-## Online snapshots are packed tight (GameSync.pack_players, pack_bombs) so
+## Online snapshots are packed tight (SnapshotCodec.pack_players, pack_bombs) so
 ## one fits in a single network packet: what a client unpacks must be what
 ## the host packed.
 
@@ -44,7 +44,7 @@ func _busy_player() -> Player:
 ## The client's copy of `host_side`, after a snapshot.
 func _sent(host_side: Player, client_side: Player) -> void:
 	host_side.player_id = 2
-	GameSync.apply_players(GameSync.pack_players([host_side]), func(id: int) -> Player:
+	SnapshotCodec.apply_players(SnapshotCodec.pack_players([host_side]), func(id: int) -> Player:
 		return client_side if id == 2 else null)
 
 
@@ -89,7 +89,7 @@ func test_players_we_dont_have_are_skipped() -> void:
 	second.player_id = 2
 	second.max_bombs = 7
 	var client_side := _player()
-	GameSync.apply_players(GameSync.pack_players([first, second]), func(id: int) -> Player:
+	SnapshotCodec.apply_players(SnapshotCodec.pack_players([first, second]), func(id: int) -> Player:
 		return client_side if id == 2 else null)
 	assert_eq(client_side.max_bombs, 7, "read past the one before")
 
@@ -106,7 +106,7 @@ func test_a_player_out_of_the_round_only_gets_their_lives() -> void:
 
 func test_bombs_come_out_as_they_went_in() -> void:
 	var bombs := { 7: [Vector2(32.5, 64.0), 12.0, true], 300000: [Vector2(1, 2), 0.0, false] }
-	assert_eq(GameSync.unpack_bombs(GameSync.pack_bombs(bombs)), bombs)
+	assert_eq(SnapshotCodec.unpack_bombs(SnapshotCodec.pack_bombs(bombs)), bombs)
 
 
 func test_eight_busy_players_and_forty_bombs_fit_in_one_packet() -> void:
@@ -117,7 +117,7 @@ func test_eight_busy_players_and_forty_bombs_fit_in_one_packet() -> void:
 	var bombs := {}
 	for id in range(1, 41):
 		bombs[id] = [Vector2(id * 10, id * 20), 0.0, false]
-	var snapshot := { "round": 123456789, "players": GameSync.pack_players(players), "bombs": GameSync.pack_bombs(bombs),
+	var snapshot := { "round": 123456789, "players": SnapshotCodec.pack_players(players), "bombs": SnapshotCodec.pack_bombs(bombs),
 		"sudden_death": { "snail": Vector2.INF, "lasers": [], "tag": [] }, "decoys": {} }
 	var size := var_to_bytes(snapshot).size()
 	assert_true(size < PACKET, "%d bytes" % size)

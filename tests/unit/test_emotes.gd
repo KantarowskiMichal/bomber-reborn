@@ -55,8 +55,7 @@ func test_keyboard_wheel_picks_with_the_movement_keys_and_sends_on_letting_go() 
 	assert_eq(wheel.tick(), -1)
 	assert_eq(wheel.picked, 2)
 	assert_true(wheel.holds_still(), "the movement keys are the wheel's")
-	var raw := player.read_raw_input()
-	assert_eq(raw[0], Vector2.ZERO, "no walking while picking")
+	assert_eq(player.read_device_input().held, Vector2.ZERO, "no walking while picking")
 	Input.action_release("kb_arrows_emote")
 	assert_eq(wheel.tick(), 2, "sent on letting go")
 	assert_false(wheel.is_open)
@@ -105,8 +104,8 @@ func test_no_such_emote() -> void:
 
 func test_a_clients_pick_goes_to_the_host_once() -> void:
 	player._outgoing_emote = Emotes.Emote.WOW
-	assert_eq(player.read_raw_input()[3], Emotes.Emote.WOW)
-	assert_eq(player.read_raw_input()[3], -1)
+	assert_eq(player.read_device_input().emote, Emotes.Emote.WOW)
+	assert_eq(player.read_device_input().emote, -1)
 
 
 func test_poses_are_offset_rotation_and_scale() -> void:

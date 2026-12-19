@@ -1,7 +1,7 @@
 class_name SplitView
 extends CanvasLayer
 ## Split screen for a player with a clone on an extra large level
-## (GameSettings.CloneCamera.SPLIT_SCREEN - see Game._follow): the right
+## (GameSettings.CloneCamera.SPLIT_SCREEN - see GameCamera.follow): the right
 ## half of the screen shows the arena round the clone, through a camera of
 ## its own on the same world; the game's camera shows the original in the
 ## left half. A line down the middle divides them. Under the HUD.

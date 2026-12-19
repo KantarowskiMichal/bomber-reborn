@@ -71,7 +71,7 @@ var end_join := EndJoin.ROLLER
 
 
 ## Running (false: switched off - wired to a button, see
-## Arena.is_switched_off): the belt stands still, dimmed.
+## Wiring.is_switched_off): the belt stands still, dimmed.
 var powered := true:
 	set(value):
 		if value == powered:

@@ -152,7 +152,7 @@ func test_autorun_keeps_going_the_way_they_turned() -> void:
 	player.apply_curse(Player.CurseType.AUTORUN)
 	player.walk(Vector2.DOWN, 1.0 / 60.0)  # a key turns them...
 	var start := player.position
-	player._walk_with_controls(0.1)  # ...and with none held, on they go that way
+	player._walk_with_controls(Vector2.ZERO, 0.1)  # ...and with none held, on they go that way
 	assert_true(player.position.y > start.y)
 	assert_almost_eq(player.position.x, start.x, 0.001)
 
@@ -162,7 +162,7 @@ func test_autorun_moves_with_no_input() -> void:
 	player.apply_curse(Player.CurseType.AUTORUN)
 	player.facing_direction = Vector2i.RIGHT
 	var start := player.position.x
-	player._walk_with_controls(0.1)
+	player._walk_with_controls(Vector2.ZERO, 0.1)
 	assert_true(player.position.x > start, "moves with no input")
 
 

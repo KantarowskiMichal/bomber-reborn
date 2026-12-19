@@ -37,21 +37,21 @@ func test_each_on_own_machine_needs_a_machine_per_player() -> void:
 func test_the_camera_centers_on_the_player_in_the_room_below_the_hud() -> void:
 	var view := Vector2(1280, 720)
 	var arena_size := Vector2(4000, 3000)
-	var center := Game.camera_center(Vector2(2000, 1500), arena_size, view, 1.0, 40.0)
+	var center := GameCamera.camera_center(Vector2(2000, 1500), arena_size, view, 1.0, 40.0)
 	assert_eq(center, Vector2(2000, 1480), "the player is in the middle of the room under the HUD")
 
 
 func test_the_camera_stops_at_the_levels_edges() -> void:
 	var view := Vector2(1280, 720)
 	var arena_size := Vector2(4000, 3000)
-	var top_left := Game.camera_center(Vector2(10, 10), arena_size, view, 1.0, 40.0)
+	var top_left := GameCamera.camera_center(Vector2(10, 10), arena_size, view, 1.0, 40.0)
 	assert_eq(top_left, Vector2(640, 320), "the level's corner at the screen's, under the HUD")
-	var bottom_right := Game.camera_center(Vector2(3990, 2990), arena_size, view, 1.0, 40.0)
+	var bottom_right := GameCamera.camera_center(Vector2(3990, 2990), arena_size, view, 1.0, 40.0)
 	assert_eq(bottom_right, Vector2(4000 - 640, 3000 - 360))
 
 
 func test_a_level_narrower_than_the_screen_is_centered_that_way() -> void:
-	var center := Game.camera_center(Vector2(100, 1500), Vector2(800, 3000), Vector2(1280, 720), 1.0, 0.0)
+	var center := GameCamera.camera_center(Vector2(100, 1500), Vector2(800, 3000), Vector2(1280, 720), 1.0, 0.0)
 	assert_eq(center.x, 400.0)
 	assert_eq(center.y, 1500.0, "still follows the other way")
 
@@ -67,36 +67,36 @@ func _start_on(path: String, own_machines: bool) -> Game:
 
 func test_the_camera_follows_this_machines_player() -> void:
 	var game := _start_on(EXPANSE, true)
-	assert_true(game.follows_players())
+	assert_true(game.camera.follows_players())
 	var camera: Camera2D = game.get_node("Camera2D")
-	game._fit_camera()
+	game.camera.fit()
 	assert_eq(camera.zoom, Vector2.ONE, "full size")
 	var mine := game.players[0]
 	mine.position = Vector2(1300, 1000)  # (well inside the level)
-	game._process(0.016)
-	var expected := Game.camera_center(mine.position, game._arena.get_pixel_size(),
+	game.camera._process(0.016)
+	var expected := GameCamera.camera_center(mine.position, game._arena.get_pixel_size(),
 		game.get_viewport_rect().size, 1.0, game._hud_top())
 	assert_eq(camera.position, expected)
 
 
 func test_once_they_are_out_it_follows_a_survivor() -> void:
 	var game := _start_on(EXPANSE, true)
-	game._fit_camera()
+	game.camera.fit()
 	game.players[0].is_alive = false
-	game._process(0.016)
-	assert_eq(game._followed, game.players[1])
+	game.camera._process(0.016)
+	assert_eq(game.camera.followed, game.players[1])
 
 
 func test_a_shared_screen_shows_the_whole_level() -> void:
 	var game := _start_on(EXPANSE, false)
-	assert_false(game.follows_players(), "two players on one machine")
+	assert_false(game.camera.follows_players(), "two players on one machine")
 	var camera: Camera2D = game.get_node("Camera2D")
 	assert_true(camera.zoom.x < 1.0, "zoomed out to fit, like any big level")
 
 
 func test_a_normal_level_never_follows() -> void:
 	var game := _start_on("res://levels/classic.json", true)
-	assert_false(game.follows_players())
+	assert_false(game.camera.follows_players())
 
 
 # --- The radar ---------------------------------------------------------------------
@@ -205,7 +205,7 @@ func test_the_radar_points_to_the_edge_on_the_way_to_them() -> void:
 func test_the_radar_shows_only_players_off_the_screen() -> void:
 	GameSettings.radar_built_in_extra_large = false  # (one picked up, below)
 	var game := _start_on(EXPANSE, true)
-	game._fit_camera()
+	game.camera.fit()
 	var radar: RadarHud = game.get_node("RadarHud")
 	var mine := game.players[0]
 	var other := game.players[1]
@@ -213,7 +213,7 @@ func test_the_radar_shows_only_players_off_the_screen() -> void:
 	mine.has_radar = true
 	mine.position = Vector2(1300, 1000)
 	other.position = mine.position + Vector2(5000, 0)  # far off the screen
-	game._process(0.016)
+	game.camera._process(0.016)
 	var arrows := radar.arrows()
 	assert_eq(arrows.size(), 1)
 	assert_eq(arrows[0][0], other)
@@ -289,18 +289,18 @@ func test_the_warning_shows_where_the_setting_says() -> void:
 
 func test_the_camera_follows_a_crosshair_and_a_laser() -> void:
 	var game := _start_on(EXPANSE, true)
-	game._fit_camera()
+	game.camera.fit()
 	var mine := game.players[0]
-	assert_eq(game._follow_point(mine)[0], "player")
+	assert_eq(GameCamera.follow_point(mine)[0], "player")
 	mine.items.take(Player.ItemType.TELEPORT)
 	mine.items.interact()
 	mine.items.aim = mine.position + Vector2(900, 0)
-	assert_eq(game._follow_point(mine), ["aim", mine.items.aim])
+	assert_eq(GameCamera.follow_point(mine), ["aim", mine.items.aim])
 	mine.items.cancel_aim()
 	mine.items.held = Player.ItemType.NONE
 	mine.items.take(Player.ItemType.LASER)
 	mine.items.interact()
-	assert_eq(game._follow_point(mine)[0], "laser")
+	assert_eq(GameCamera.follow_point(mine)[0], "laser")
 
 
 func test_the_camera_goes_back_once_an_orbital_strike_is_called() -> void:
@@ -309,6 +309,6 @@ func test_the_camera_goes_back_once_an_orbital_strike_is_called() -> void:
 	mine.items.take(Player.ItemType.ORBITAL)
 	mine.items.interact()
 	mine.items.aim = mine.position + Vector2(900, 0)
-	assert_eq(game._follow_point(mine)[0], "aim")
+	assert_eq(GameCamera.follow_point(mine)[0], "aim")
 	mine.items.interact()  # fires
-	assert_eq(game._follow_point(mine), ["player", mine.position], "straight back to the player")
+	assert_eq(GameCamera.follow_point(mine), ["player", mine.position], "straight back to the player")

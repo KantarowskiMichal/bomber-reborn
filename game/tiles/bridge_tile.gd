@@ -1,7 +1,7 @@
 class_name BridgeTile
 extends Node2D
 ## A bridge over the void (LevelData.Tile.BRITTLE_BRIDGE or TIMED_BRIDGE).
-## Purely visual - the Arena decides when it's there (see Arena's bridges)
+## Purely visual - the Arena decides when it's there (see Bridges)
 ## and tells it: set_state when built, crack, collapse and restore, and
 ## which bridges next to it it joins up with (set_links).
 ##

@@ -269,7 +269,7 @@ func _start_xl() -> Game:
 	GameSettings.custom_level_path = EXPANSE
 	var game: Game = add_temp(GameScene.instantiate())
 	game.players[1].peer = 2  # (as if on a machine of its own)
-	game._fit_camera()
+	game.camera.fit()
 	return game
 
 
@@ -296,10 +296,10 @@ func test_the_camera_keeps_both_on_the_screen() -> void:
 	mine.position = Vector2(1200, 1000)
 	body.position = Vector2(2200, 1000)
 	for i in 60:  # (it glides over, zooming out)
-		game._follow(0.05)
+		game.camera.follow(0.05)
 	var camera: Camera2D = game.get_node("Camera2D")
 	assert_true(camera.zoom.x < 1.0, "zoomed out")
-	var expected := Game.camera_center(Vector2(1700, 1000), game._arena.get_pixel_size(),
+	var expected := GameCamera.camera_center(Vector2(1700, 1000), game._arena.get_pixel_size(),
 		game.get_viewport_rect().size, camera.zoom.x, game._hud_top())
 	assert_true(camera.position.distance_to(expected) < 3.0, "between them: %s" % camera.position)
 
@@ -311,10 +311,10 @@ func test_too_far_apart_the_camera_stays_on_the_original() -> void:
 	var body := game._arena.clone_player(mine)
 	mine.position = Vector2(1300, 1000)
 	body.position = Vector2(5000, 3000)
-	game._follow(0.0)
+	game.camera.follow(0.0)
 	var camera: Camera2D = game.get_node("Camera2D")
-	assert_almost_eq(camera.zoom.x, Game.MIN_FRAME_ZOOM, 0.001, "as far out as it goes")
-	var expected := Game.camera_center(mine.position, game._arena.get_pixel_size(),
+	assert_almost_eq(camera.zoom.x, GameCamera.MIN_FRAME_ZOOM, 0.001, "as far out as it goes")
+	var expected := GameCamera.camera_center(mine.position, game._arena.get_pixel_size(),
 		game.get_viewport_rect().size, camera.zoom.x, game._hud_top())
 	assert_eq(camera.position, expected, "on the original")
 
@@ -326,7 +326,7 @@ func test_the_camera_can_stay_on_the_original() -> void:
 	var body := game._arena.clone_player(mine)
 	mine.position = Vector2(1300, 1000)
 	body.position = Vector2(3000, 1000)
-	game._follow(0.0)
+	game.camera.follow(0.0)
 	var camera: Camera2D = game.get_node("Camera2D")
 	assert_eq(camera.zoom, Vector2.ONE)
 	var radar: RadarHud = game.get_node("RadarHud")
@@ -340,15 +340,15 @@ func test_the_screen_can_split() -> void:
 	var mine := game.players[0]
 	var body := game._arena.clone_player(mine)
 	body.position = Vector2(3000, 1000)
-	game._follow(0.0)
-	assert_true(game.is_split())
-	var split: SplitView = game.get_node("SplitView")
+	game.camera.follow(0.0)
+	assert_true(game.camera.is_split())
+	var split: SplitView = game.camera.get_node("SplitView")
 	var half := Vector2(game.get_viewport_rect().size.x * 0.5, game.get_viewport_rect().size.y)
-	assert_eq(split.camera.position, Game.camera_center(body.position, game._arena.get_pixel_size(), half,
+	assert_eq(split.camera.position, GameCamera.camera_center(body.position, game._arena.get_pixel_size(), half,
 		1.0, game._hud_top()), "the clone on the right")
 	body.kill()
-	game._follow(0.0)
-	assert_false(game.is_split(), "one again once the clone's gone")
+	game.camera.follow(0.0)
+	assert_false(game.camera.is_split(), "one again once the clone's gone")
 
 
 func test_players_can_start_with_clones() -> void:

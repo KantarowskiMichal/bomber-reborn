@@ -97,7 +97,7 @@ enum ShockwavePush {
 	LOB,    ## Shot high, over everything, onto the farthest free tile away within bomb_throw_distance.
 }
 
-## Extra large levels, a player with clones (see Game._follow): what the
+## Extra large levels, a player with clones (see GameCamera.follow): what the
 ## camera following them does.
 enum CloneCamera {
 	FRAME_BOTH,       ## Keeps every body on the screen, zooming out (so far, then favours the original).
