@@ -30,6 +30,7 @@ var _player: Player:
 
 
 func _ready() -> void:
+	GameClock.shown_only(self)
 	if player == null:
 		player = get_parent() as Player
 	z_as_relative = false

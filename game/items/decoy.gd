@@ -27,6 +27,7 @@ var cell := Vector2i.ZERO
 var facing := Vector2i.DOWN
 ## Client: where the host says it is (it glides there).
 var target_position := Vector2.INF
+var _motion := ReplicaMotion.new()
 
 var _arena: Arena
 var _sprite: PlayerSprite
@@ -84,7 +85,7 @@ func look(direction: Vector2i) -> void:
 
 func _process(delta: float) -> void:
 	if target_position != Vector2.INF:
-		position = Arena.replica_step(_arena, position, target_position, delta)
+		position = _motion.step(_arena, position, target_position, delta)
 		cell = Grid.world_to_grid(position)
 		return
 	if _arena.authority:

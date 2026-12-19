@@ -22,6 +22,7 @@ func set_direction(value: Vector2i) -> void:
 
 
 func _ready() -> void:
+	GameClock.shown_only(self)
 	z_index = -1
 
 

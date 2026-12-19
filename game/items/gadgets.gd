@@ -112,7 +112,7 @@ func add_decoy(owner: Player) -> void:
 	_next_decoy_id += 1
 	_spawn_decoy(id, owner, owner.position)
 	arena.report("decoy", { "id": id, "player": owner.get_player_id(), "at": owner.position })
-	get_tree().create_timer(GameSettings.item_decoy_time, false).timeout.connect(func() -> void:
+	GameClock.timer(self, GameSettings.item_decoy_time).timeout.connect(func() -> void:
 		for decoy in decoys():
 			if decoy.decoy_id == id:
 				pop_decoy(decoy))
@@ -139,7 +139,7 @@ func pop_decoy(decoy: Decoy) -> void:
 func _puff(at: Vector2) -> void:
 	var puff := SmokePuff.new()
 	puff.position = at
-	add_child(puff)
+	Arena.add_visual_in(arena, puff, self)
 	Arena.play_sound_in(arena, &"decoy_poof")
 
 
@@ -198,7 +198,7 @@ func shockwave(player: Player) -> void:
 func _show_shockwave(at: Vector2) -> void:
 	var ring := ShockwaveRing.new()
 	ring.setup(at, GameSettings.item_shockwave_radius * Grid.TILE_SIZE)
-	add_child(ring)
+	Arena.add_visual_in(arena, ring, self)
 	Arena.play_sound_in(arena, &"shockwave")
 
 
@@ -209,7 +209,7 @@ func swap(a: Player, b: Player) -> void:
 	var data := { "a": a.get_player_id(), "b": b.get_player_id(), "time": GameSettings.item_swap_time }
 	_show_swap(data)
 	arena.report("swap", data)
-	get_tree().create_timer(maxf(GameSettings.item_swap_time, 0.001), false).timeout.connect(func() -> void:
+	GameClock.timer(self, maxf(GameSettings.item_swap_time, 0.001)).timeout.connect(func() -> void:
 		if not is_instance_valid(a) or not is_instance_valid(b) or not a.is_alive or not b.is_alive:
 			return
 		var a_cell := a.grid_pos
@@ -227,7 +227,7 @@ func swap(a: Player, b: Player) -> void:
 func _show_swap(data: Dictionary) -> void:
 	var beam := SwapBeam.new()
 	beam.setup(arena.get_player_by_id(data["a"]), arena.get_player_by_id(data["b"]), data["time"])
-	add_child(beam)
+	Arena.add_visual_in(arena, beam, self)
 	Arena.play_sound_in(arena, &"swap_ray")
 
 
@@ -271,7 +271,7 @@ func orbital(cell: Vector2i) -> void:
 	var data := { "cell": cell, "radius": GameSettings.item_orbital_radius, "delay": GameSettings.item_orbital_delay }
 	_show_orbital(data)
 	arena.report("orbital", data)
-	get_tree().create_timer(maxf(GameSettings.item_orbital_delay, 0.001), false).timeout.connect(func() -> void:
+	GameClock.timer(self, maxf(GameSettings.item_orbital_delay, 0.001)).timeout.connect(func() -> void:
 		var spots := _orbital_spots(cell)
 		for i in GameSettings.item_orbital_missiles:
 			if spots.is_empty():
@@ -296,7 +296,7 @@ func _orbital_spots(cell: Vector2i) -> Array[Vector2i]:
 func _show_orbital(data: Dictionary) -> void:
 	var marker := OrbitalMarker.new()
 	marker.setup(Grid.grid_to_world(data["cell"]), data["radius"] * Grid.TILE_SIZE, data["delay"])
-	add_child(marker)
+	Arena.add_visual_in(arena, marker, self)
 	Arena.play_sound_in(arena, &"orbital_lock")
 
 
@@ -326,7 +326,7 @@ func place_portal(cell: Vector2i, id: int, color: Color, complete: bool) -> void
 	_add_portal(cell, id, color)
 	arena.report("portal", { "cell": cell, "id": id, "color": color })
 	if complete and GameSettings.item_portal_time > 0.0:
-		get_tree().create_timer(GameSettings.item_portal_time, false).timeout.connect(func() -> void:
+		GameClock.timer(self, GameSettings.item_portal_time).timeout.connect(func() -> void:
 			for pad: Vector2i in _portals.get(id, []):
 				arena.remove_portal(pad)
 				arena.report("portal_gone", { "cell": pad })

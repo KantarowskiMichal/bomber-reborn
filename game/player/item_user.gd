@@ -62,6 +62,7 @@ var _time := 0.0
 
 
 func _ready() -> void:
+	GameClock.shown_only(self)
 	top_level = true
 	z_as_relative = false
 	z_index = 26

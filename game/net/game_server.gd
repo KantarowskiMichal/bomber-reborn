@@ -4,7 +4,8 @@ extends Node
 ## match and its rounds. It talks to every machine only through messages,
 ## plays nobody itself and shows nothing: each round is a Game nobody
 ## watches (Game.is_server), in a world of its own (so its physics don't
-## meet a Game shown on this machine).
+## meet a Game shown on this machine), on a fixed tick (GameClock) - each
+## tick, the inputs that came since, then the game's step.
 ##
 ## Hosting runs one in the host's own game (see Net.host), and the host
 ## then joins it like everyone else. The same runs on a machine of its own
@@ -26,6 +27,8 @@ const SENT_LEVELS_DIR := "user://sent_levels"
 var session: NetSession
 ## The round being played, if any.
 var game: Game
+## The world's clock - a tick a physics frame.
+var clock: GameClock
 var _world: SubViewport
 
 
@@ -37,9 +40,19 @@ func _ready() -> void:
 	_world.gui_disable_input = true
 	_world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_world)
+	clock = GameClock.new(_world)
 	session = NetSession.new()
 	session.name = "Session"
 	add_child(session)
+
+
+func _exit_tree() -> void:
+	clock.stop()
+
+
+func _physics_process(delta: float) -> void:
+	session.poll()  # (inputs that came since this frame began, in time for this tick)
+	clock.step(delta)
 
 
 ## Opens the party on `port`. `owner_token`: the machine that owns the room

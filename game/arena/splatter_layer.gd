@@ -61,6 +61,7 @@ var _wall_node: Node2D
 
 
 func _ready() -> void:
+	GameClock.shown_only(self)
 	z_index = -1
 	_wall_node = Node2D.new()
 	_wall_node.z_as_relative = false

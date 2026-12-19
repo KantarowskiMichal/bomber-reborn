@@ -91,6 +91,10 @@ var _stopped_at := 0.0
 var _stopped_for := 0.0
 
 
+func _ready() -> void:
+	GameClock.shown_only(self)
+
+
 func _process(_delta: float) -> void:
 	queue_redraw()  # the surface is always moving
 

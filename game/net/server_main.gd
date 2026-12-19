@@ -10,15 +10,14 @@ extends Node
 ## Exported with the "Dedicated Server" preset this is the main scene (see
 ## project.godot: run/main_scene.dedicated_server), with the same options.
 
-## Frames a second: nothing draws, so without a cap it would spin as fast as
-## it can.
-const TICK_RATE := 60
 
 var server: GameServer
 
 
 func _ready() -> void:
-	Engine.max_fps = TICK_RATE
+	# The game runs on its tick (GameClock); frames only take in and send
+	# out messages - nothing draws, so uncapped they'd spin as fast as they can.
+	Engine.max_fps = Engine.physics_ticks_per_second
 	var port := port_from(OS.get_cmdline_user_args())
 	server = GameServer.new()
 	server.name = "GameServer"

@@ -27,6 +27,7 @@ func set_neighbors(mask: int) -> void:
 
 
 func _ready() -> void:
+	GameClock.shown_only(self)
 	z_index = -1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Grid.world_to_grid(position + Vector2.ONE))

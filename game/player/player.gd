@@ -129,11 +129,11 @@ var invulnerable_time := 0.0
 ## shows a new one when the count it's sent (GameSync) goes up.
 var emote_index := -1
 var emote_serial := 0
-## Replicated: where the host says the player is.
+## Replicated: where the host says the player is, and how it's shown
+## getting there - unless it's beyond JUMP_DISTANCE (e.g. a respawn): it
+## jumps.
 var target_position := Vector2.ZERO
-## Replicated: how quickly the shown position catches up (per second), and
-## the distance beyond which it jumps instead (e.g. a respawn).
-const CATCH_UP_RATE := 18.0
+var _motion := ReplicaMotion.new()
 const JUMP_DISTANCE := 96.0
 
 ## Input device id, e.g. "kb_wasd" or "joy0" (see Controls).
@@ -376,7 +376,7 @@ func _process(delta: float) -> void:
 		# and their buttons wait too (the aiming one's fire or put it away).
 		var controls := _take_controls()
 		if items.holds_still():
-			_held_still_frame = Engine.get_process_frames()
+			_held_still_frame = GameClock.step_number(self)
 		var waiting := _body_holds_still()
 		if items.holds_still() or waiting:
 			if items.holds_still():
@@ -519,8 +519,9 @@ func _tick_idle(delta: float) -> void:
 func _follow_host(delta: float) -> void:
 	if position.distance_to(target_position) > JUMP_DISTANCE:
 		position = target_position
+		_motion.jump(target_position, arena.replica_clock if arena else null)
 	else:
-		position = Arena.replica_step(arena, position, target_position, delta)
+		position = _motion.step(arena, position, target_position, delta)
 	_tick_idle(delta)
 	_show_state()
 
@@ -711,7 +712,7 @@ func _lose_life(by_falling: bool) -> void:
 	Log.info(_tag(), "Lost a life - %d left" % root().lives)
 	life_lost.emit(self)
 	if arena and arena.authority:
-		get_tree().create_timer(GameSettings.lives_respawn_delay, false).timeout.connect(func() -> void:
+		GameClock.timer(self, GameSettings.lives_respawn_delay).timeout.connect(func() -> void:
 			if is_instance_valid(arena):
 				arena.respawn_player(self))
 
@@ -725,7 +726,7 @@ var _held_still_frame := -1
 func _body_holds_still() -> bool:
 	if clones.is_empty() and not is_clone():
 		return false
-	var frame := Engine.get_process_frames()
+	var frame := GameClock.step_number(self)
 	for body in bodies():
 		if body != self and body.is_alive and body.items \
 				and (body.items.holds_still() or body._held_still_frame == frame):
@@ -807,7 +808,7 @@ func launch_to(pad: Vector2i, target: Vector2i) -> void:
 	var distance := pad_center.distance_to(to)
 	var duration := LAUNCH_TIME + distance * LAUNCH_TIME_PER_PX
 	var height := LAUNCH_HEIGHT + distance * LAUNCH_HEIGHT_PER_PX
-	var tween := create_tween()
+	var tween := GameClock.tween(self)
 	tween.tween_property(self, "position", pad_center, LAUNCH_WIND_UP)
 	tween.parallel().tween_property(_sprite, "scale", Vector2(1.25, 0.7), LAUNCH_WIND_UP)
 	tween.tween_callback(func() -> void:
@@ -837,7 +838,7 @@ func _land_launch(target: Vector2i) -> void:
 	_sprite.position = Vector2.ZERO
 	_sprite.rotation = 0.0
 	_sprite.panic = false
-	var squash := create_tween()
+	var squash := GameClock.tween(self)
 	_sprite.scale = Vector2(1.3, 0.75)
 	squash.tween_property(_sprite, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	is_airborne = false
@@ -1425,11 +1426,11 @@ func _ripple_goo() -> void:
 			var heavy := has_blessing(BlessingType.JUGGERNAUT)
 			var ripple := GooRipple.new()
 			ripple.setup(position + Vector2(0, 14), 1.8 if heavy else 1.0, arena)
-			arena.add_child(ripple)
+			arena.add_visual(ripple)
 			if heavy:
 				var splash := GooSplash.new()
 				splash.setup(position + Vector2(0, 14), arena)
-				arena.add_child(splash)
+				arena.add_visual(splash)
 	else:
 		_goo_travel = GOO_RIPPLE_EVERY  # a ripple as soon as we step in
 	_last_goo_position = position
@@ -1859,7 +1860,7 @@ func _footsteps(moved: float) -> void:
 			_ember_travel = 0.0
 			var embers := FireFootprint.new()
 			embers.setup(feet, _motion_direction)
-			arena.add_child(embers)
+			arena.add_visual(embers)
 	_step_travel += moved
 	if _step_travel < FOOTSTEP_EVERY:
 		return
@@ -1870,7 +1871,7 @@ func _footsteps(moved: float) -> void:
 		var side := _motion_direction.orthogonal() * (1.0 if _steps % 2 == 0 else -1.0)
 		var tremor := TremorEffect.new()
 		tremor.setup(feet + side * _hitbox_radius() * 0.45)
-		arena.add_child(tremor)
+		arena.add_visual(tremor)
 		arena.shake(2.5)
 		_sprite.stomp()
 		if _steps % STOMP_SOUND_EVERY_STEPS == 0:

@@ -26,6 +26,7 @@ func set_neighbors(mask: int) -> void:
 
 
 func _ready() -> void:
+	GameClock.shown_only(self)
 	z_index = -1
 	_seed = absi(hash(Grid.world_to_grid(position + Vector2.ONE)))
 

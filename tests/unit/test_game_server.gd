@@ -150,7 +150,7 @@ func test_a_custom_level_the_server_lacks_comes_with_the_request() -> void:
 	assert_eq(server._match_levels({ "levels": ["user://nope.json"], "custom": {} }).size(), 0, "nothing to play")
 
 
-func test_a_machine_on_the_servers_own_gets_a_snapshot_every_frame() -> void:
+func test_a_machine_on_the_servers_own_gets_a_snapshot_every_tick() -> void:
 	assert_true(await _open(owner_machine.token))
 	_start_match(owner_machine)
 	assert_true(await _until(func() -> bool: return _rounds.has(owner_machine)))
@@ -158,11 +158,36 @@ func test_a_machine_on_the_servers_own_gets_a_snapshot_every_frame() -> void:
 	assert_true(server.session.is_on_this_machine(owner_machine.local_peer_id()))
 	var got := [0]
 	owner_machine.game_listener = SnapshotCounter.new(got)
-	var frames := 30
-	for i in frames:
-		server.game.get_node("Arena").players[0].position.x += 1.0  # (something changes every frame)
-		await get_tree().process_frame
-	assert_true(got[0] > frames - 5, "%d snapshots in %d frames" % [got[0], frames])
+	var ticks := 30
+	for i in ticks:
+		server.game.get_node("Arena").players[0].position.x += 1.0  # (something changes every tick)
+		await get_tree().physics_frame
+	assert_true(got[0] > ticks - 5, "%d snapshots in %d ticks" % [got[0], ticks])
+
+
+func test_the_servers_game_runs_on_its_tick_and_shows_nothing() -> void:
+	assert_true(await _open(owner_machine.token))
+	_start_match(owner_machine)
+	assert_true(await _until(func() -> bool: return server.game != null and server.game.round_started))
+	var game := server.game
+	assert_true(GameClock.is_fixed(game))
+	assert_false(game.is_processing(), "Godot doesn't run it a frame at a time")
+	var elapsed := game._elapsed
+	var ticks := server.clock.ticks
+	for i in 10:
+		await get_tree().physics_frame
+	var ran := server.clock.ticks - ticks
+	assert_true(ran >= 9, "%d ticks" % ran)  # (physics_frame comes just before the frame's tick)
+	assert_almost_eq(game._elapsed - elapsed, ran / float(Engine.physics_ticks_per_second), 0.001, "a tick's time each")
+	assert_false(game.visible, "nothing drawn")
+	assert_null(game.get_node_or_null("RadarHud"))
+	var arena: Arena = game.get_node("Arena")
+	var flash := TeleportFlash.new()
+	arena.add_visual(flash)
+	assert_false(is_instance_valid(flash), "no effects only to look at")
+	var sprite: Node = arena.players[0].get_node("Sprite")
+	assert_true(sprite.has_meta(GameClock.STOPPED), "nor animations")
+	assert_false(arena.players[0].has_meta(GameClock.STOPPED), "but the player runs")
 
 
 ## Counts the snapshots a session gets (as its game would - see GameSync).

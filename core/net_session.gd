@@ -46,7 +46,7 @@ extends Node
 ## DROP_TIMEOUT_MS without an answer; shorter hiccups don't disconnect.
 
 ## Bumped whenever what machines send each other changes.
-const PROTOCOL_VERSION := 5
+const PROTOCOL_VERSION := 6
 const DEFAULT_PORT := 25565
 ## The host's machine id (and every player's in an offline game).
 const HOST_PEER := 1
@@ -124,8 +124,9 @@ var owner_token := ""
 ## next machine in the party takes over.
 var owner_peer := 0
 ## A machine and the host on the same one (the host's own client and its
-## server) play as such: a snapshot every frame, shown as it is, inputs as
-## they come (see GameSync) - off to play as if far apart (net_measure).
+## server) play as such: a snapshot every tick, blended from one to the
+## next, inputs as they come (see GameSync, ReplicaMotion) - off to play as
+## if far apart (net_measure).
 var same_machine_fast := true
 var joined_address := ""
 ## For tests: pretend to be another game version.
@@ -625,6 +626,21 @@ func send_input(controls: PackedByteArray) -> void:
 	message.append_array(controls)
 	stats.count_bytes("sent", "input", message.size() + NetStats.RAW_HEADER)
 	_api.send_bytes(message, HOST_PEER, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, LATEST_CHANNEL)
+
+
+## Sends what's waiting now, not at the next poll (next frame) - for a
+## machine on this one, which can have it this frame (see GameSync).
+func flush() -> void:
+	var enet := _api.multiplayer_peer as ENetMultiplayerPeer if _api.has_multiplayer_peer() else null
+	if enet and enet.host:
+		enet.host.flush()
+
+
+## Takes in what's come now, not just at the start of the next frame (Godot
+## polls then) - a server, just before its tick (see GameServer).
+func poll() -> void:
+	if _api.has_multiplayer_peer():
+		_api.poll()
 
 
 ## The round, packed: its size unpacked (4 bytes - zstd needs it), then the

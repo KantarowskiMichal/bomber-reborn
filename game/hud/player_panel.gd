@@ -20,6 +20,10 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
+func _ready() -> void:
+	GameClock.shown_only(self)
+
+
 func _process(_delta: float) -> void:
 	queue_redraw()
 

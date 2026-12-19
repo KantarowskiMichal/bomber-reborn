@@ -251,9 +251,9 @@ func test_a_lost_bodys_powers_can_scatter() -> void:
 	other.has_pierce = true
 	var kicks := player.has_kick
 	arena.kill_player(body, Vector2.ZERO)
-	for i in 40:  # (till they've landed)
+	for i in 40:  # (till they've landed - not just before they're off)
 		await wait_seconds(0.1)
-		if arena._flying_powerups.is_empty():
+		if arena._flying_powerups.is_empty() and not arena.powerups.is_empty():
 			break
 	var dropped: Array[Powerup.Type] = []
 	for powerup: Powerup in arena.powerups.values():

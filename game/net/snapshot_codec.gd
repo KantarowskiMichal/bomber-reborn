@@ -11,6 +11,31 @@ extends RefCounted
 const PARTS := 4
 
 
+## Seconds as a snapshot's time is sent (see stamp): ten thousandths.
+const STAMP_UNITS := 10000.0
+
+
+## A snapshot as it's sent: the host's time (`time` seconds, see
+## GameSync._stamp_time - its clients on the same machine show things by it,
+## see ReplicaClock), then the snapshot (pack_snapshot). Stamped once it's
+## known to be sent: the time doesn't count as something changing.
+static func stamp(snapshot: PackedByteArray, time: float) -> PackedByteArray:
+	var out := StreamPeerBuffer.new()
+	out.put_u32(int(time * STAMP_UNITS) & 0xFFFFFFFF)
+	out.put_data(snapshot)
+	return out.data_array
+
+
+## A sent snapshot's time (seconds) - -1.0 if it's cut short.
+static func time_of(data: PackedByteArray) -> float:
+	return data.decode_u32(0) / STAMP_UNITS if data.size() >= 4 else -1.0
+
+
+## A sent snapshot's snapshot (for unpack_snapshot).
+static func unstamped(data: PackedByteArray) -> PackedByteArray:
+	return data.slice(4)
+
+
 ## A whole snapshot: the round (its seed - a late one from the round before
 ## is told apart by it), then each part.
 static func pack_snapshot(round_seed: int, players: Array, bombs: Dictionary, decoys: Dictionary,

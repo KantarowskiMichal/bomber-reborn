@@ -91,6 +91,7 @@ var mega := false
 ## it moves - this one only shows it (gliding to replica_target).
 var authority := true
 var replica_target := Vector2.ZERO
+var _motion := ReplicaMotion.new()
 
 ## True while sliding after a kick.
 var is_moving := false
@@ -155,7 +156,7 @@ func _ready() -> void:
 	_glow.modulate = _color
 	_ring.draw.connect(_draw_ring)
 	if not remote:
-		_fuse_timer = get_tree().create_timer(fuse_time, false)
+		_fuse_timer = GameClock.timer(self, fuse_time)
 		_fuse_timer.timeout.connect(_on_fuse_expired)
 	_ring.draw.connect(_draw_extras)
 	# Debug menu: a tint on the tile it counts as being on (like the players').
@@ -184,7 +185,7 @@ func _process(delta: float) -> void:
 	_move_time_left = maxf(0.0, _move_time_left - delta)
 	_update_cell_marker()
 	if not authority:
-		position = Arena.replica_step(_arena, position, replica_target, delta)
+		position = _motion.step(_arena, position, replica_target, delta)
 	_animate(delta)
 
 
@@ -204,7 +205,7 @@ func light_fuse(seconds: float) -> void:
 		return
 	remote = false
 	fuse_time = seconds
-	_fuse_timer = get_tree().create_timer(seconds, false)
+	_fuse_timer = GameClock.timer(self, seconds)
 	_fuse_timer.timeout.connect(_on_fuse_expired)
 
 
@@ -218,7 +219,7 @@ func set_fuse_paused(paused: bool) -> void:
 		if _fuse_timer.timeout.is_connected(_on_fuse_expired):
 			_fuse_timer.timeout.disconnect(_on_fuse_expired)
 	else:
-		_fuse_timer = get_tree().create_timer(maxf(_paused_fuse, 0.001), false)
+		_fuse_timer = GameClock.timer(self, maxf(_paused_fuse, 0.001))
 		_fuse_timer.timeout.connect(_on_fuse_expired)
 		_paused_fuse = -1.0
 
@@ -243,7 +244,7 @@ func defuse() -> void:
 	is_moving = false
 	_collision_shape.set_deferred("disabled", true)
 	_spark.visible = false
-	var tween := create_tween()
+	var tween := GameClock.tween(self)
 	tween.tween_property(_body, "modulate", Color(0.45, 0.45, 0.5), 0.15)
 	tween.parallel().tween_property(_glow, "modulate:a", 0.0, 0.3)
 	tween.tween_property(self, "_squash", Vector2(1.15, 0.85), 0.08)
@@ -252,7 +253,7 @@ func defuse() -> void:
 	tween.tween_callback(queue_free)
 	var smoke := DefuseSmoke.new()
 	smoke.position = Vector2(0, -12)
-	add_child(smoke)
+	Arena.add_visual_in(_arena, smoke, self)
 
 
 func is_defused() -> bool:
@@ -360,7 +361,7 @@ func move_to_cell(cell: Vector2i, duration: float, first_half := -1.0, stopping 
 	var target := Grid.grid_to_world(cell)
 	if _tween:
 		_tween.kill()
-	_tween = create_tween()
+	_tween = GameClock.tween(self)
 	var halfway := first_half if first_half >= 0.0 else duration * 0.5
 	if first_half < 0.0:
 		_tween.tween_property(self, "position", target, duration)
@@ -370,7 +371,7 @@ func move_to_cell(cell: Vector2i, duration: float, first_half := -1.0, stopping 
 		if stopping:
 			rest.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	var step := _step_id
-	get_tree().create_timer(halfway, false).timeout.connect(func() -> void:
+	GameClock.timer(self, halfway).timeout.connect(func() -> void:
 		if step == _step_id and not _has_exploded:
 			_reach_halfway(from, cell, halfway))
 
@@ -385,7 +386,7 @@ func _reach_halfway(from: Vector2i, cell: Vector2i, halfway: float) -> void:
 		Arena.play_sound_in(_arena, &"bomb_stop")
 		if _tween:
 			_tween.kill()
-		_tween = create_tween()
+		_tween = GameClock.tween(self)
 		_tween.tween_property(self, "position", Grid.grid_to_world(from), halfway)
 		_move_time_left = halfway
 		return
@@ -483,7 +484,7 @@ func _ripple_goo(cell: Vector2i) -> void:
 	if is_instance_valid(_arena):
 		var ripple := GooRipple.new()
 		ripple.setup(Grid.grid_to_world(cell) + Vector2(0, 10), 1.3, _arena)
-		_arena.add_child(ripple)
+		_arena.add_visual(ripple)
 
 
 ## Moving into a warp field or onto a teleporter pad: once it's there (after
@@ -822,7 +823,7 @@ func _draw_ring() -> void:
 func _play_arc(peak: float, duration: float) -> void:
 	if _arc_tween:
 		_arc_tween.kill()
-	_arc_tween = create_tween()
+	_arc_tween = GameClock.tween(self)
 	_arc_tween.tween_method(func(t: float) -> void: _height = peak * sin(PI * t),
 		0.0, 1.0, maxf(duration, 0.01))
 
@@ -835,7 +836,7 @@ func _is_arc_playing() -> bool:
 func _play_landing() -> void:
 	if _arc_tween:
 		_arc_tween.kill()
-	var tween := create_tween()
+	var tween := GameClock.tween(self)
 	tween.tween_property(self, "_height", 0.0, 0.06)
 	tween.parallel().tween_property(_visual, "rotation", roundf(_visual.rotation / TAU) * TAU, 0.08)
 	tween.tween_property(self, "_squash", Vector2(1.25, 0.8), 0.05)
@@ -864,7 +865,7 @@ func lob_to(target: Vector2i, arena: Arena) -> void:
 	if _tween:
 		_tween.kill()
 	# Sinks into the hole...
-	var dip := create_tween()
+	var dip := GameClock.tween(self)
 	dip.tween_property(self, "_squash", Vector2(0.7, 0.7), LOB_WIND_UP * 0.7)
 	dip.tween_property(self, "_squash", Vector2(0.85, 1.25), LOB_WIND_UP * 0.3)
 	_after(LOB_WIND_UP, func() -> void:
@@ -875,7 +876,7 @@ func lob_to(target: Vector2i, arena: Arena) -> void:
 		var duration := LOB_TIME + distance * LOB_TIME_PER_PX
 		z_index = LOB_Z
 		_squash = Vector2.ONE
-		_tween = create_tween()
+		_tween = GameClock.tween(self)
 		_tween.tween_property(self, "position", to, duration)
 		_play_arc(LOB_HEIGHT + distance * LOB_HEIGHT_PER_PX, duration)
 		_after(duration, _land_lob.bind(target)))
@@ -901,7 +902,7 @@ func explodes_on_landing() -> bool:
 ## out in the same frame, before it's freed).
 func _after(seconds: float, callback: Callable) -> void:
 	var flight := _flight_id
-	get_tree().create_timer(seconds, false).timeout.connect(func() -> void:
+	GameClock.timer(self, seconds).timeout.connect(func() -> void:
 		if flight == _flight_id and not _has_exploded:
 			callback.call())
 

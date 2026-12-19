@@ -646,7 +646,7 @@ func fly_to_player(player: Player) -> void:
 	var distance := from.distance_to(player.position)
 	var duration := FLY_TIME * 0.8 + distance * FLY_TIME_PER_PX
 	var height := FLY_HEIGHT * 0.5 + distance * FLY_HEIGHT_PER_PX * 0.5
-	var tween := create_tween()
+	var tween := GameClock.tween(self)
 	_flight = tween
 	tween.tween_method(func(t: float) -> void:
 		var target := player.position if is_instance_valid(player) else from
@@ -672,7 +672,7 @@ func fly_to(cell: Vector2i) -> void:
 	var distance := position.distance_to(target)
 	var duration := FLY_TIME + distance * FLY_TIME_PER_PX
 	var height := FLY_HEIGHT + distance * FLY_HEIGHT_PER_PX
-	var tween := create_tween()
+	var tween := GameClock.tween(self)
 	_flight = tween
 	tween.tween_property(self, "position", target, duration)
 	# Up and down along the way (seen from above: bigger at the top), spinning.
@@ -786,13 +786,13 @@ func _update_visuals() -> void:
 func _start_immunity() -> void:
 	_is_immune = GameSettings.powerup_immunity_time > 0.0
 	if _is_immune:
-		get_tree().create_timer(GameSettings.powerup_immunity_time, false).timeout.connect(func() -> void:
+		GameClock.timer(self, GameSettings.powerup_immunity_time).timeout.connect(func() -> void:
 			_is_immune = false)
 
 
 ## Floats gently up and down so power-ups stand out from the floor.
 func _start_bob() -> void:
-	_bob = create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	_bob = GameClock.tween(self).set_loops().set_trans(Tween.TRANS_SINE)
 	_bob.tween_property(_visual, "position:y", -3.0, 0.6)
 	_bob.tween_property(_visual, "position:y", 1.0, 0.6)
 

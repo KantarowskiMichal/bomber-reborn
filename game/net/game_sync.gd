@@ -7,7 +7,9 @@ extends Node
 ## - everything the arena reports (Arena.happened: bombs, explosions,
 ##   blocks, power-ups, deaths) goes to every client as an event,
 ## - a snapshot of where everyone and every bomb is, SNAPSHOT_RATE times a
-##   second (fewer while nothing changes - see SNAPSHOT_REPEATS),
+##   second (fewer while nothing changes - see SNAPSHOT_REPEATS) - to a
+##   machine on the host's own, every step (a server's tick - see GameClock),
+##   - each stamped with the time of play (SnapshotCodec.stamp),
 ## - clients' inputs drive their players (Player.receive_input),
 ## - clients' requests (pause, resume, continue, ...) are handled by the Game,
 ## - a machine whose connection drops: its players are waited for (the Game
@@ -16,9 +18,11 @@ extends Node
 ##
 ## On a client (which only shows the game):
 ## - events are shown (Arena.apply_event, or the Game for round flow),
-## - snapshots move players and bombs (they glide there),
-## - our own players' controls go to the host every frame: held directions
-##   unreliably, frames with a button press reliably.
+## - snapshots move players, bombs and decoys (see ReplicaMotion: they glide
+##   there - or, the host on this machine, follow its clock, ReplicaClock),
+## - our own players' controls go to the host as they change, with their
+##   presses counted (see INPUT_RATE, InputCodec) - the host on this machine:
+##   at once, every frame if need be.
 
 const SNAPSHOT_RATE := 30.0
 ## A snapshot just like the one before goes SNAPSHOT_REPEATS times more, then
@@ -45,13 +49,16 @@ var _arena: Arena
 var _snapshot_timer := 0.0
 var _snapshot_pacer := SendPacer.new(SNAPSHOT_REPEATS, IDLE_SNAPSHOT_INTERVAL)
 ## Host: for machines on this one (see NetSession.is_on_this_machine), which
-## get one every frame.
+## get one every tick (a server's - see GameClock).
 var _near_pacer := SendPacer.new(SNAPSHOT_REPEATS, IDLE_SNAPSHOT_INTERVAL)
 ## Host: which machines are on this one (peer -> bool), as found out.
 var _near: Dictionary = {}
 ## Client: the host is on this machine - our inputs go as they change, every
-## frame if need be (see NetSession.is_host_on_this_machine).
+## frame if need be, right away (see NetSession.is_host_on_this_machine).
 var _host_near := false
+## Host: the time snapshots are stamped with (see SnapshotCodec.stamp):
+## seconds of play - it stops while the game is paused.
+var _stamp_time := 0.0
 var _input_timer := 0.0
 var _input_pacer := SendPacer.new(INPUT_REPEATS, IDLE_INPUT_INTERVAL)
 ## Client: this game's number (see _games_started).
@@ -78,7 +85,7 @@ func _ready() -> void:
 	if is_client:
 		session.game_listener = self
 		_host_near = session.is_host_on_this_machine()
-		_arena.snap_replicas = _host_near
+		_arena.replica_clock = ReplicaClock.new() if _host_near else null
 	else:
 		_arena.happened.connect(_on_arena_happened)
 		_arena.sound_played.connect(_on_sound_played)
@@ -107,9 +114,11 @@ func _process(delta: float) -> void:
 	_send_snapshots(delta)
 
 
-## Host: a snapshot SNAPSHOT_RATE times a second - every frame to machines on
-## this one - each as SendPacer says.
+## Host: a snapshot SNAPSHOT_RATE times a second - every step (a server's
+## tick) to machines on this one, right away - each as SendPacer says.
 func _send_snapshots(delta: float) -> void:
+	if not (is_inside_tree() and get_tree().paused):
+		_stamp_time += delta
 	var near: Array[int] = []
 	var far: Array[int] = []
 	for peer in session.connected_machines():
@@ -123,7 +132,8 @@ func _send_snapshots(delta: float) -> void:
 	if not near.is_empty():
 		snapshot = make_snapshot()
 		if _near_pacer.should_send(snapshot):
-			session.send_snapshot(snapshot, near)
+			session.send_snapshot(SnapshotCodec.stamp(snapshot, _stamp_time), near)
+			session.flush()  # (they can have it this frame)
 	if _snapshot_timer <= 0.0:
 		# (kept in step with the clock: SNAPSHOT_RATE a second, whatever the frame rate)
 		_snapshot_timer = maxf(_snapshot_timer + 1.0 / SNAPSHOT_RATE, 0.0)
@@ -132,7 +142,7 @@ func _send_snapshots(delta: float) -> void:
 		if snapshot.is_empty():
 			snapshot = make_snapshot()
 		if _snapshot_pacer.should_send(snapshot):
-			session.send_snapshot(snapshot, far)
+			session.send_snapshot(SnapshotCodec.stamp(snapshot, _stamp_time), far)
 
 
 ## Host: tells clients about round flow (see Game): "go", "pause", ...
@@ -238,9 +248,11 @@ func on_event(kind: String, data: Variant) -> void:
 ## A snapshot from the host (see make_snapshot): everything moves to where
 ## the host has it.
 func on_snapshot(data: PackedByteArray) -> void:
-	var snapshot := SnapshotCodec.unpack_snapshot(data)
+	var snapshot := SnapshotCodec.unpack_snapshot(SnapshotCodec.unstamped(data))
 	if snapshot.is_empty() or snapshot["round"] != game.round_seed & 0xFFFFFFFF:
 		return  # a late one from the round before (snapshots and events don't wait for each other)
+	if _arena.replica_clock:
+		_arena.replica_clock.received(SnapshotCodec.time_of(data))
 	SnapshotCodec.apply_players(snapshot["players"], _arena.get_player_by_id)
 	_arena.apply_bomb_snapshot(snapshot["bombs"])
 	game.apply_sudden_death_snapshot(snapshot["sudden_death"])
@@ -262,6 +274,8 @@ func _send_inputs(delta: float) -> void:
 	if _input_pacer.should_send(message):
 		_input_timer = 0.0 if _host_near else 1.0 / INPUT_RATE
 		session.send_input(message)
+		if _host_near:
+			session.flush()  # (in time for the server's next tick)
 
 
 ## Client: what we tell the host of `player` (see InputCodec): their controls

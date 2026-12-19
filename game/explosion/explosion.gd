@@ -30,7 +30,7 @@ var _blocks_to_break: Array[SoftBlock] = []
 func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
-	get_tree().create_timer(duration, false).timeout.connect(_finish)
+	GameClock.timer(self, duration).timeout.connect(_finish)
 	_animate()
 
 
@@ -42,7 +42,7 @@ func setup(pos: Vector2i) -> void:
 ## Purely visual: pop in, then shrink and fade out over `duration`.
 func _animate() -> void:
 	_visual.scale = Vector2.ONE * 0.4
-	var tween := create_tween()
+	var tween := GameClock.tween(self)
 	tween.tween_property(_visual, "scale", Vector2.ONE * 1.1, duration * 0.15) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_visual, "scale", Vector2.ONE * 0.9, duration * 0.85)

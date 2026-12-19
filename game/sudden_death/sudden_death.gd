@@ -206,7 +206,7 @@ func _stop() -> void:
 		if child is SkyDrop:
 			(child as SkyDrop).cancel()
 		elif child is VoidBouncer or child is Snail or child is LaserBeam or child is TagMarks:
-			child.set_process(false)
+			GameClock.stop_processing(child)
 
 
 ## What the host tells clients about sudden death (see apply_event) - the

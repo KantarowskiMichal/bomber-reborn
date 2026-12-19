@@ -92,12 +92,14 @@ var players: Array[Player] = []
 ## and where bombs are as snapshots (apply_bomb_snapshot).
 var authority := true
 ## Nobody watches this game: it's a server's (see Game.is_server) - it
-## decides and tells, but plays no sound here.
+## decides and tells, on a fixed tick (GameClock), but shows and plays
+## nothing here.
 var is_server := false
 ## Online, on a client whose host runs on this machine (the host's own - see
-## GameServer): snapshots come every frame, so copies of players, bombs and
-## decoys are shown right where the host has them, no glide (replica_step).
-var snap_replicas := false
+## GameServer): snapshots come every server tick, and copies of players,
+## bombs and decoys are shown on this clock, between one and the next (see
+## ReplicaMotion) - null elsewhere.
+var replica_clock: ReplicaClock = null
 
 ## The round is decided (see freeze_round): players and bombs are frozen,
 ## fire kills nobody and sets off nothing; belts, power-ups, fire fading
@@ -382,7 +384,7 @@ func _add_clone(source: Player, cell: Vector2i, id: int) -> Player:
 	register_player(body)
 	var flash := TeleportFlash.new()
 	flash.setup(Vector2.ZERO, original.player_color.lightened(0.3), true)
-	body.add_child(flash)
+	add_visual(flash, body)
 	play_sound(&"clone_pop")
 	Log.info(LOG_TAG, "Player %d cloned at %s" % [original.get_player_id(), cell])
 	clone_added.emit(body)
@@ -727,18 +729,18 @@ func show_teleport(from: Vector2, to: Vector2, traveller: Node2D = null,
 	var color := pad.color if pad else WarpTile.GLOW.lightened(0.25)
 	var leaving := TeleportFlash.new()
 	leaving.setup(from, color, false)
-	add_child(leaving)
+	add_visual(leaving)
 	var arriving := TeleportFlash.new()
 	if is_instance_valid(traveller):
 		arriving.setup(Vector2.ZERO, color, true)
-		traveller.add_child(arriving)
+		add_visual(arriving, traveller)
 	else:
 		arriving.setup(to, color, true)
-		add_child(arriving)
+		add_visual(arriving)
 	if not pad:
 		var trail := WarpTrail.new()
 		trail.setup(from, to, color, bounces)
-		add_child(trail)
+		add_visual(trail)
 	play_sound(&"teleport")
 	report("teleport", { "from": from, "to": to, "bounces": bounces,
 		"player": traveller.get_player_id() if traveller is Player else 0,
@@ -865,7 +867,7 @@ func void_blast(center: Vector2i, bomb_id := 0) -> void:
 	report("void_blast", { "id": bomb_id, "center": center })
 	var blast := VoidBlast.new()
 	blast.setup(Grid.grid_to_world(center), size)
-	add_child(blast)
+	add_visual(blast)
 	if not authority:
 		return
 	for x in range(center.x - size, center.x + size + 1):
@@ -909,7 +911,7 @@ func make_void(pos: Vector2i) -> void:
 	_connect_tiles()
 	var crumble := CrumbleEffect.new()
 	crumble.setup(pos, was)
-	add_child(crumble)
+	add_visual(crumble)
 	play_sound(&"void_crumble")
 	report("void", { "cell": pos })
 	if authority:
@@ -1773,7 +1775,7 @@ func _add_smash_effect(pos: Vector2i) -> void:
 				or player.position.distance_to(Grid.grid_to_world(pos)) < nearest.position.distance_to(Grid.grid_to_world(pos))):
 			nearest = player
 	smash.setup(pos, (Grid.grid_to_world(pos) - nearest.position).normalized() if nearest else Vector2.ZERO)
-	add_child(smash)
+	add_visual(smash)
 
 
 ## Host: power-ups and blessings lying within GameSettings.blessing_magnet_radius
@@ -2214,10 +2216,10 @@ func ignite_gas(start: Vector2i) -> void:
 		if delay <= 0.0:
 			_burn_gas(cell, start)
 		else:
-			get_tree().create_timer(delay, false).timeout.connect(_burn_gas.bind(cell, start))
+			GameClock.timer(self, delay).timeout.connect(_burn_gas.bind(cell, start))
 	if authority and GameSettings.gas_mist_regrow > 0.0:
 		var last := int(steps[cloud[-1]]) * GAS_SPREAD_STEP
-		get_tree().create_timer(GameSettings.gas_mist_regrow + last, false).timeout.connect(
+		GameClock.timer(self, GameSettings.gas_mist_regrow + last).timeout.connect(
 			_regrow_gas.bind(cloud))
 
 
@@ -2561,7 +2563,7 @@ func _obliterate(pos: Vector2i) -> bool:
 		grid[pos.x][pos.y] = CellType.POWERUP
 	var debris := SmashEffect.new()
 	debris.setup(pos, Vector2.ZERO, color)
-	add_child(debris)
+	add_visual(debris)
 	return true
 
 
@@ -2754,7 +2756,7 @@ func respawn_player(player: Player) -> void:
 		return
 	var target := blink_target(player)
 	if target == NO_EXIT:
-		get_tree().create_timer(0.5, false).timeout.connect(respawn_player.bind(player))
+		GameClock.timer(self, 0.5).timeout.connect(respawn_player.bind(player))
 		return
 	_show_respawn(player, target)
 	report("respawn", { "player": player.get_player_id(), "cell": target })
@@ -2764,7 +2766,7 @@ func _show_respawn(player: Player, cell: Vector2i) -> void:
 	player.respawn_at(cell)
 	var flash := TeleportFlash.new()
 	flash.setup(Vector2.ZERO, player.player_color.lightened(0.3), true)
-	player.add_child(flash)
+	add_visual(flash, player)
 	play_sound(&"player_respawn")
 
 
@@ -2836,6 +2838,26 @@ func poison_player(player: Player) -> void:
 ## are added last, so they draw over older ones that are still playing.
 func add_effect(effect: Node2D) -> void:
 	_effects.add_child(effect)
+
+
+## A purely visual effect, which frees itself (a flash, a puff, debris...),
+## under `parent` - the arena if null. A server's game makes none: nobody
+## watches (see is_server). (Not death and fall animations - see add_effect:
+## the round waits for them.)
+func add_visual(effect: Node, parent: Node = null) -> void:
+	if is_server:
+		effect.free()
+	else:
+		(parent if parent else self).add_child(effect)
+
+
+## add_visual, for a node whose arena may be missing (e.g. in a test):
+## then under `parent`.
+static func add_visual_in(arena: Arena, effect: Node, parent: Node) -> void:
+	if arena:
+		arena.add_visual(effect, parent)
+	else:
+		parent.add_child(effect)
 
 
 ## The round is decided: players and bombs stop where they are (bombs
@@ -3052,13 +3074,6 @@ static func play_sound_in(arena: Arena, sound: StringName, extra_db := 0.0, pitc
 	return arena.play_sound(sound, extra_db, pitch) if arena else Audio.play(sound, extra_db, pitch)
 
 
-## Replicated: a client's copy at `from` moving toward `to`, where the host
-## has it - a glide (Player.CATCH_UP_RATE), or there at once with
-## snap_replicas.
-static func replica_step(arena: Arena, from: Vector2, to: Vector2, delta: float) -> Vector2:
-	if arena and arena.snap_replicas:
-		return to
-	return from.lerp(to, 1.0 - exp(-Player.CATCH_UP_RATE * delta))
 
 
 ## The arena `node` is in (it, or one of its parents) - null if none.

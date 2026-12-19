@@ -6,12 +6,15 @@ extends TestCase
 const TICK := 1.0 / GameSync.SNAPSHOT_RATE
 
 
-## A session that only keeps what it was given to send.
+## A session that only keeps what it was given to send: each snapshot, and
+## the time it was stamped with.
 class KeptSession extends NetSession:
 	var sent: Array[PackedByteArray] = []
+	var times: Array[float] = []
 
 	func send_snapshot(snapshot: PackedByteArray, _peers: Array[int] = []) -> void:
-		sent.append(snapshot)
+		sent.append(SnapshotCodec.unstamped(snapshot))
+		times.append(SnapshotCodec.time_of(snapshot))
 
 
 ## A host's sync whose snapshot is whatever the test says.
@@ -57,6 +60,15 @@ func test_a_change_goes_out_at_once() -> void:
 	sync._process(TICK)
 	assert_eq(session.sent.size(), before + 1)
 	assert_eq(session.sent[-1], PackedByteArray([2]))
+
+
+func test_each_says_when_it_is_from() -> void:
+	for i in 3:
+		sync.next = PackedByteArray([i])
+		sync._process(TICK)
+	assert_eq(session.times.size(), 3)
+	for i in 3:
+		assert_almost_eq(session.times[i], (i + 1) * TICK, 0.001, "seconds of play")
 
 
 func test_while_things_change_every_snapshot_goes() -> void:

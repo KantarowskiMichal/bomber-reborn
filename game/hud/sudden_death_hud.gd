@@ -23,6 +23,7 @@ var _docked := false
 
 
 func _ready() -> void:
+	GameClock.shown_only(self)
 	layer = 4
 	_pill = PanelContainer.new()
 	_pill.theme_type_variation = &"Card"

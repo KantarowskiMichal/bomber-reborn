@@ -9,6 +9,7 @@ var conveyors: Array[Conveyor] = []
 
 
 func _ready() -> void:
+	GameClock.shown_only(self)
 	z_index = -1
 
 

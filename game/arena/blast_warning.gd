@@ -21,6 +21,7 @@ var arena: Arena
 
 
 func _ready() -> void:
+	GameClock.shown_only(self)
 	z_index = 1  # over the floor tiles, under power-ups, bombs and players
 
 

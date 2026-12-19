@@ -153,12 +153,14 @@ func _ready() -> void:
 
 	camera.setup(_arena, players, _level.extra_large, _hud_top)
 	camera.fit()
-
-	var radar := RadarHud.new()
-	radar.name = "RadarHud"
-	radar.players = players.duplicate()  # (and the clones, as they come - see _on_clone_added)
-	radar.top_of_room = _hud_top
-	add_child(radar)
+	if is_server:
+		_show_nothing()
+	else:
+		var radar := RadarHud.new()
+		radar.name = "RadarHud"
+		radar.players = players.duplicate()  # (and the clones, as they come - see _on_clone_added)
+		radar.top_of_room = _hud_top
+		add_child(radar)
 
 	_player_panels.setup(players, Vector2i(_arena.width, _arena.height), MatchState.active)
 	_score_hud.visible = MatchState.active
@@ -213,6 +215,17 @@ func _ready() -> void:
 			_start_round()
 	else:
 		_start_countdown()
+
+
+## A server's game: nobody watches it. Nothing is drawn - the world and the
+## backdrop hidden (the HUD stays: the round's flow goes through it, and it
+## only draws when it changes), the camera still; no radar.
+func _show_nothing() -> void:
+	visible = false
+	($Backdrop as CanvasLayer).visible = false
+	_player_panels.visible = false
+	GameClock.stop_processing(_player_panels)  # (it shows itself as the settings say)
+	GameClock.stop_processing(camera)
 
 
 func _process(delta: float) -> void:
@@ -966,7 +979,7 @@ func _on_player_died(dead_player: Player) -> void:
 		# The survivor might still die in time for a draw - wait and see.
 		if not _decision_scheduled:
 			_decision_scheduled = true
-			get_tree().create_timer(GameSettings.draw_window, false).timeout.connect(_decide_round)
+			GameClock.timer(self, GameSettings.draw_window).timeout.connect(_decide_round)
 		return
 	# Decide at the end of the frame, so players killed by the same explosion
 	# later in this frame still count as dying at the same time.
@@ -1016,8 +1029,8 @@ func _finish_death_animations() -> void:
 	_finishing = true
 	var deadline := Time.get_ticks_msec() + int(MAX_ANIMATIONS_WAIT * 1000.0)
 	while _arena.has_death_animations() and Time.get_ticks_msec() < deadline:
-		await get_tree().process_frame
-	await get_tree().create_timer(AFTER_ANIMATIONS_DELAY, false).timeout  # not while paused
+		await GameClock.next_step(self)
+	await GameClock.timer(self, AFTER_ANIMATIONS_DELAY).timeout  # not while paused
 	_finishing = false
 
 

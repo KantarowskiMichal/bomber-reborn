@@ -35,6 +35,10 @@ func clear() -> void:
 	visible = false
 
 
+func _ready() -> void:
+	GameClock.shown_only(self)
+
+
 func _process(delta: float) -> void:
 	if emote < 0:
 		return

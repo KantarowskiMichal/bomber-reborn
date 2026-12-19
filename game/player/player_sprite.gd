@@ -197,6 +197,7 @@ var _reaction_time := 0.0
 
 
 func _ready() -> void:
+	GameClock.shown_only(self)
 	# Everything except the shadow and the aura moves, so they stay on the ground.
 	_body = Node2D.new()
 	_body.draw.connect(_draw_body)
