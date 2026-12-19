@@ -32,8 +32,9 @@ extends Node
 ##   times a second; a lost one is simply replaced by the next. Raw bytes
 ##   (see Raw), packed once and sent as they are to every machine.
 ## - requests, client -> host, reliable: pause, continue, ...
-## - inputs, client -> host: held directions often (unreliable), presses
-##   reliably so none is lost.
+## - inputs, client -> host, unreliable: its players' controls as they
+##   change. Raw bytes too; each says how many presses so far (see
+##   InputCodec), so none is lost with a lost message.
 ##
 ## Dropped connections, mid-game (in_game, set by the host's GameSync): the
 ## host keeps the machine's players (machine_lost) and the game waits; the
@@ -51,9 +52,9 @@ const DEFAULT_PORT := 25565
 const HOST_PEER := 1
 ## Raw messages (SceneMultiplayer.send_bytes - no RPC around them): their
 ## first byte says what they are.
-enum Raw { SNAPSHOT = 1 }
-## The ENet channel for what only the newest of matters (snapshots, held
-## directions) - unreliable, and late ones are dropped.
+enum Raw { SNAPSHOT = 1, INPUT = 2 }
+## The ENet channel for what only the newest of matters (snapshots, a
+## client's controls) - unreliable, and late ones are dropped.
 const LATEST_CHANNEL := 1
 ## The round (see round_received) goes zstd-packed; unpacked, it's at most this.
 const ROUND_MAX_BYTES := 16 << 20
@@ -87,7 +88,7 @@ signal sound_received(sound: StringName, extra_db: float, pitch: float)
 ## Host: a client asks for something (kind: "pause", "continue", ...).
 signal request_received(peer: int, kind: String, data: Variant)
 ## Host: a client's players' inputs.
-signal input_received(peer: int, data: Dictionary)
+signal input_received(peer: int, data: PackedByteArray)
 ## Host: a machine left - its players are gone.
 signal machine_left(peer: int)
 ## Host, mid-game: a machine's connection dropped - its players are kept,
@@ -543,15 +544,15 @@ func send_request(kind: String, data: Variant = null) -> void:
 			_request.rpc_id(HOST_PEER, kind, data)
 
 
-## Client: our players' inputs. reliable: it has a button press in it.
-func send_input(data: Dictionary, reliable: bool) -> void:
+## Client: our players' controls (unreliable: each says all of them -
+## packed already, see InputCodec).
+func send_input(controls: PackedByteArray) -> void:
 	if state != State.JOINED:
 		return
-	stats.count("sent", "press" if reliable else "input", [data])
-	if reliable:
-		_client_input_reliable.rpc_id(HOST_PEER, data)
-	else:
-		_client_input.rpc_id(HOST_PEER, data)
+	var message := PackedByteArray([Raw.INPUT])
+	message.append_array(controls)
+	stats.count_bytes("sent", "input", message.size() + NetStats.RAW_HEADER)
+	_api.send_bytes(message, HOST_PEER, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, LATEST_CHANNEL)
 
 
 ## The round, packed: its size unpacked (4 bytes - zstd needs it), then the
@@ -624,6 +625,10 @@ func _on_raw_message(sender: int, message: PackedByteArray) -> void:
 			stats.count_bytes("received", "snapshot", message.size() + NetStats.RAW_HEADER)
 			if state == State.JOINED and sender == HOST_PEER and game_listener:
 				game_listener.on_snapshot(message.slice(1))
+		Raw.INPUT:
+			stats.count_bytes("received", "input", message.size() + NetStats.RAW_HEADER)
+			if state == State.HOSTING and _peer_tokens.has(sender):
+				input_received.emit(sender, message.slice(1))
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -631,23 +636,6 @@ func _request(kind: String, data: Variant) -> void:
 	stats.count("received", "request", [kind, data])
 	if state == State.HOSTING and _peer_tokens.has(_api.get_remote_sender_id()):
 		request_received.emit(_api.get_remote_sender_id(), kind, data)
-
-
-@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
-func _client_input(data: Dictionary) -> void:
-	stats.count("received", "input", [data])
-	_take_input(data)
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func _client_input_reliable(data: Dictionary) -> void:
-	stats.count("received", "press", [data])
-	_take_input(data)
-
-
-func _take_input(data: Dictionary) -> void:
-	if state == State.HOSTING and _peer_tokens.has(_api.get_remote_sender_id()):
-		input_received.emit(_api.get_remote_sender_id(), data)
 
 
 func _deliver_queued_events() -> void:

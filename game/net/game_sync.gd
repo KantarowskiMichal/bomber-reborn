@@ -21,12 +21,21 @@ extends Node
 ##   unreliably, frames with a button press reliably.
 
 const SNAPSHOT_RATE := 30.0
-## A snapshot just like the one before isn't sent again - but SNAPSHOT_REPEATS
-## times more all the same (one may be lost), and after that every
-## IDLE_SNAPSHOT_INTERVAL seconds: while nothing moves (paused, say) almost
-## nothing goes out.
+## A snapshot just like the one before goes SNAPSHOT_REPEATS times more, then
+## every IDLE_SNAPSHOT_INTERVAL seconds (see SendPacer).
 const SNAPSHOT_REPEATS := 3
 const IDLE_SNAPSHOT_INTERVAL := 0.5
+## A client sends its players' controls as they change, at most INPUT_RATE
+## times a second: each change INPUT_REPEATS times more, and the same again
+## every IDLE_INPUT_INTERVAL seconds (see SendPacer, InputCodec).
+const INPUT_RATE := 60.0
+const INPUT_REPEATS := 2
+const IDLE_INPUT_INTERVAL := 0.25
+
+## Client: numbers each GameSync (each round, and each time back after a
+## dropped connection), so the host can tell this game's press counts from
+## the last one's (see InputCodec).
+static var _games_started := 0
 
 var game: Game
 var session: NetSession
@@ -34,9 +43,16 @@ var is_client := false
 
 var _arena: Arena
 var _snapshot_timer := 0.0
-var _last_snapshot := PackedByteArray()
-var _repeats_left := 0
-var _since_sent := 0.0
+var _snapshot_pacer := SendPacer.new(SNAPSHOT_REPEATS, IDLE_SNAPSHOT_INTERVAL)
+var _input_timer := 0.0
+var _input_pacer := SendPacer.new(INPUT_REPEATS, IDLE_INPUT_INTERVAL)
+## Client: this game's number (see _games_started).
+var _game_number := 0
+## Presses counted (see InputCodec): on a client, our players' so far -
+## player id -> [bombs, interacts, emotes, the emote last picked]; on the
+## host, what each player's machine said last - player id -> [its game
+## number, bombs, interacts, emotes].
+var _press_counts: Dictionary = {}
 
 
 func setup(owner_game: Game, arena: Arena, owner_session: NetSession, client: bool) -> void:
@@ -44,6 +60,9 @@ func setup(owner_game: Game, arena: Arena, owner_session: NetSession, client: bo
 	_arena = arena
 	session = owner_session
 	is_client = client
+	if client:
+		_games_started += 1
+		_game_number = _games_started & 0xFF
 
 
 func _ready() -> void:
@@ -72,29 +91,16 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	if is_client:
 		if not get_tree().paused:
-			_send_inputs()
+			_send_inputs(delta)
 		return
 	_snapshot_timer -= delta
-	_since_sent += delta
+	_snapshot_pacer.advance(delta)
 	if _snapshot_timer <= 0.0:
 		# (kept in step with the clock: SNAPSHOT_RATE a second, whatever the frame rate)
 		_snapshot_timer = maxf(_snapshot_timer + 1.0 / SNAPSHOT_RATE, 0.0)
-		_send_snapshot()
-
-
-## Host: the snapshot now, unless it's just like the last one sent (see
-## SNAPSHOT_REPEATS).
-func _send_snapshot() -> void:
-	var snapshot := make_snapshot()
-	if snapshot != _last_snapshot:
-		_last_snapshot = snapshot
-		_repeats_left = SNAPSHOT_REPEATS
-	elif _repeats_left > 0:
-		_repeats_left -= 1
-	elif _since_sent < IDLE_SNAPSHOT_INTERVAL:
-		return
-	_since_sent = 0.0
-	session.send_snapshot(snapshot)
+		var snapshot := make_snapshot()
+		if _snapshot_pacer.should_send(snapshot):
+			session.send_snapshot(snapshot)
 
 
 ## Host: tells clients about round flow (see Game): "go", "pause", ...
@@ -118,15 +124,21 @@ func make_snapshot() -> PackedByteArray:
 		_arena.gadgets.snapshot(), game.sudden_death_snapshot())
 
 
-## A client's controls for its players: {player id: PlayerInput.to_wire()}.
-func _on_input_received(peer: int, data: Dictionary) -> void:
-	for player_id: Variant in data:
-		var player := _arena.get_player_by_id(player_id) if player_id is int else null
+## A client's controls for its players (see InputCodec): each held direction
+## as it is, and a press for each count that went up since its last.
+func _on_input_received(peer: int, data: PackedByteArray) -> void:
+	var game_number := InputCodec.game_of(data)
+	for entry in InputCodec.unpack(data):
+		var player := _arena.get_player_by_id(entry[0])
 		if not player or player.peer != peer:
 			continue  # only its own players
-		var frame := PlayerInput.from_wire(data[player_id])
-		if frame == null:
-			continue
+		var last: Array = _press_counts.get(entry[0], [])
+		if last.is_empty() or last[0] != game_number:
+			last = [game_number, 0, 0, 0]  # a game of theirs we hadn't heard from: it counts from 0
+		_press_counts[entry[0]] = [game_number, entry[2], entry[3], entry[4]]
+		var emoted: bool = InputCodec.presses_since(entry[4], last[3]) > 0 and entry[5] < Emotes.COUNT
+		var frame := PlayerInput.new(entry[1], InputCodec.presses_since(entry[2], last[1]) > 0,
+			InputCodec.presses_since(entry[3], last[2]) > 0, entry[5] if emoted else -1)
 		for body in player.bodies():  # (clones are on the same controls)
 			body.receive_input(frame)
 
@@ -166,7 +178,7 @@ func _on_machine_returned(old_peer: int, new_peer: int) -> void:
 			player.remote_input.held = Vector2.ZERO
 	game.wait_for_players(_reason(old_peer), [] as Array[Player], "")
 	session.send_event_to(new_peer, "round", game.round_data_for_rejoin())
-	_last_snapshot = PackedByteArray()  # (the next one goes out, changed or not)
+	_snapshot_pacer.send_next()
 
 
 static func _reason(peer: int) -> String:
@@ -198,14 +210,34 @@ func on_snapshot(data: PackedByteArray) -> void:
 	_arena.gadgets.apply_snapshot(snapshot["decoys"])
 
 
-## Our players' controls to the host.
-func _send_inputs() -> void:
-	var data := {}
-	var pressed_something := false
+## Our players' controls to the host: read every frame (no press is
+## missed), sent as they change (see INPUT_RATE).
+func _send_inputs(delta: float) -> void:
+	var controls: Array[Array] = []
 	for player in game.players:
 		if player.is_local() and player.team_in_round():
-			var frame := player.read_device_input()
-			data[player.get_player_id()] = frame.to_wire()
-			pressed_something = pressed_something or frame.has_press()
-	if not data.is_empty():
-		session.send_input(data, pressed_something)
+			controls.append(_controls_of(player))
+	_input_timer -= delta
+	_input_pacer.advance(delta)
+	if controls.is_empty() or _input_timer > 0.0:
+		return
+	var message := InputCodec.pack(_game_number, controls)
+	if _input_pacer.should_send(message):
+		_input_timer = 1.0 / INPUT_RATE
+		session.send_input(message)
+
+
+## Client: what we tell the host of `player` (see InputCodec): their controls
+## now, with this frame's presses counted.
+func _controls_of(player: Player) -> Array:
+	var frame := player.read_device_input()
+	var id := player.get_player_id()
+	var counts: Array = _press_counts.get_or_add(id, [0, 0, 0, 0])
+	if frame.bomb:
+		counts[0] = (counts[0] + 1) & 0xFF
+	if frame.interact:
+		counts[1] = (counts[1] + 1) & 0xFF
+	if frame.emote >= 0:
+		counts[2] = (counts[2] + 1) & 0xFF
+		counts[3] = frame.emote
+	return [id, frame.held] + counts

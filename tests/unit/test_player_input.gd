@@ -6,27 +6,6 @@ const ArenaScene := preload("res://game/arena/arena.tscn")
 const PlayerScene := preload("res://game/player/player.tscn")
 
 
-func test_it_goes_over_the_wire_and_back() -> void:
-	var sent := PlayerInput.new(Vector2(0.6, -0.8), true, false, Emotes.Emote.GG)
-	var got := PlayerInput.from_wire(sent.to_wire())
-	assert_eq(got.held, Vector2(0.6, -0.8))
-	assert_true(got.bomb)
-	assert_false(got.interact)
-	assert_eq(got.emote, Emotes.Emote.GG)
-
-
-func test_what_isnt_controls_is_turned_away() -> void:
-	for data: Variant in [null, 5, [], [Vector2.ZERO, true], ["up", true, false, -1],
-			[Vector2.ZERO, 1, false, -1], [Vector2(INF, 0), false, false, -1]]:
-		assert_null(PlayerInput.from_wire(data), str(data))
-
-
-func test_no_more_than_full_speed_and_no_such_emote() -> void:
-	var got := PlayerInput.from_wire([Vector2(30, 40), false, false, 999])
-	assert_almost_eq(got.held.length(), 1.0)
-	assert_eq(got.emote, -1)
-
-
 func test_presses_wait_until_theyre_used() -> void:
 	var waiting := PlayerInput.new()
 	waiting.add(PlayerInput.new(Vector2.RIGHT, true))
@@ -37,12 +16,6 @@ func test_presses_wait_until_theyre_used() -> void:
 	assert_eq(taken.held, Vector2.UP)
 	assert_false(waiting.take().bomb, "used up")
 	assert_eq(waiting.held, Vector2.UP, "the direction stays held")
-
-
-func test_a_press_is_worth_sending_reliably() -> void:
-	assert_false(PlayerInput.new(Vector2.LEFT).has_press())
-	assert_true(PlayerInput.new(Vector2.ZERO, false, true).has_press())
-	assert_true(PlayerInput.new(Vector2.ZERO, false, false, 0).has_press())
 
 
 func test_another_machines_player_walks_and_drops_bombs_with_what_it_sent() -> void:

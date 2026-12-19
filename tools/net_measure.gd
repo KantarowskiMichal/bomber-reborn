@@ -202,8 +202,9 @@ func _print_reports() -> void:
 	var arrived: Array[String] = []
 	for client in _clients:
 		arrived.append("%.1f" % client.stats.last["received"].get("snapshot", [0.0, 0.0])[1])
-	print("snapshots received a second, by each client (the host sends %d): %s" % [roundi(GameSync.SNAPSHOT_RATE),
-		", ".join(arrived)])
+	var sent_each: float = _host.stats.last["sent"].get("snapshot", [0.0, 0.0])[1] / _clients.size()
+	print("snapshots received a second, by each client (the host sent %.1f to each, of at most %d): %s" % [
+		sent_each, roundi(GameSync.SNAPSHOT_RATE), ", ".join(arrived)])
 	print("\n(Not counted here: gameplay sounds - Audio sends them through the Net autoload, not these")
 	print("sessions. The debug menu's network stats count them in a real game.)")
 

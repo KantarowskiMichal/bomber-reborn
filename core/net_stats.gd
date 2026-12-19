@@ -10,14 +10,14 @@ extends RefCounted
 ##
 ## A message's size here is its payload as Godot encodes it (var_to_bytes of
 ## its arguments) plus about RPC_HEADER bytes - what it adds to an ENet
-## packet. ENet's own totals also count its headers, acks and the lobby's
+## packet; a raw one's (snapshots, inputs) is its bytes and RAW_HEADER. ENet's own totals also count its headers, acks and the lobby's
 ## messages (everything not counted by kind shows as "other" - below zero
 ## when ENet dropped some of what it was given); not the IP and UDP headers,
 ## UDP_IP_HEADER more a packet.
 
 ## Kinds of traffic, and the ENet channel each goes on (0 reliable, 1 unreliable).
 const CHANNELS := {
-	"snapshot": 1, "input": 1, "press": 0, "event": 0, "sound": 0, "round": 0, "request": 0, "lobby": 0,
+	"snapshot": 1, "input": 1, "event": 0, "sound": 0, "round": 0, "request": 0, "lobby": 0,
 }
 ## Bytes of RPC header a message carries besides its arguments (about).
 const RPC_HEADER := 4
