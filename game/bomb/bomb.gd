@@ -275,8 +275,16 @@ func get_height() -> float:
 	return _height
 
 
-func set_height(height: float) -> void:
-	_height = height
+## Client: the host's snapshot of it in the air (see Arena.apply_bomb_snapshot)
+## - how high it is, and whether it's flying. Coming down, it lands as the
+## host's does (_play_landing): spun round in the air, it's turned upright.
+func apply_replica_flight(height: float, flying: bool) -> void:
+	var landed := is_flying and not flying
+	is_flying = flying
+	if landed:
+		_play_landing()
+	else:
+		_height = height
 
 
 # =============================================================================

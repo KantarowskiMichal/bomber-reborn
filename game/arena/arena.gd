@@ -3156,8 +3156,7 @@ func apply_bomb_snapshot(data: Dictionary) -> void:
 			if bomb.position.distance_to(data[id][0]) > Grid.TILE_SIZE * 1.5:
 				bomb.position = data[id][0]  # teleported: don't glide across the arena
 			bomb.replica_target = data[id][0]
-			bomb.set_height(data[id][1])
-			bomb.is_flying = data[id][2]
+			bomb.apply_replica_flight(data[id][1], data[id][2])
 
 
 func _remove_replica_bomb(id: int) -> void:
