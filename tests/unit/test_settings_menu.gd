@@ -163,8 +163,9 @@ func test_group_and_all_boxes_tick_everything_under_them() -> void:
 	assert_false(built_in_box.button_pressed, "one unticked: the group isn't all ticked any more")
 	setup._checks[LevelLibrary.PRESETS[0]["path"]].button_pressed = true
 	assert_true(built_in_box.button_pressed, "and back")
-	assert_eq(setup._all_check.button_pressed, setup._checks.size() == _shown_presets(),
-		"All is ticked only when every level is")
+	var every_shown_ticked: bool = setup._checks.keys().all(func(path: String) -> bool:
+		return not setup.is_shown(path) or setup._checks[path].button_pressed)
+	assert_eq(setup._all_check.button_pressed, every_shown_ticked, "All is ticked only when every level shown is")
 
 
 ## The built-in levels local play lists: all but the extra large ones.
@@ -173,16 +174,24 @@ func _shown_presets() -> int:
 		return not LevelLibrary.is_extra_large(entry["path"])).size()
 
 
-func test_extra_large_levels_are_only_listed_when_nobody_shares_a_screen() -> void:
+func test_extra_large_levels_are_only_playable_when_nobody_shares_a_screen() -> void:
 	var setup := _setup_screen()
-	assert_false(setup._checks.has("res://levels/expanse.json"), "local play: one screen")
-	assert_eq(setup._hidden_large, LevelLibrary.PRESETS.size() - _shown_presets(), "said so")
+	var expanse := "res://levels/expanse.json"
+	assert_false(setup.is_playable(expanse), "local play: one screen")
+	assert_false(setup.is_shown(expanse), "hidden by the filter to start with")
+	assert_false(expanse in setup.get_selected_paths())
+	setup._playable_check.button_pressed = false
+	assert_true(setup.is_shown(expanse), "filter off: listed")
+	assert_true(setup._checks[expanse].disabled, "but can't be picked")
+	assert_true(setup._checks[expanse].tooltip_text.contains("machine of their own"), "and says why")
+	setup._all_check.toggled.emit(true)
+	assert_false(expanse in setup.get_selected_paths(), "not even by All")
 	setup.free()
 	Lobby.players[1]["peer"] = 2  # (as if on a machine of their own)
 	assert_true(Lobby.each_on_own_machine())
 	setup = _setup_screen()
-	assert_true(setup._checks.has("res://levels/expanse.json"))
-	assert_eq(setup._hidden_large, 0)
+	assert_true(setup.is_playable(expanse))
+	assert_true(setup.is_shown(expanse))
 
 
 func test_match_setup_remembers_its_picks() -> void:
@@ -212,14 +221,120 @@ func test_match_setup_needs_enough_players() -> void:
 	assert_eq(setup._start_button.text, "Needs %d players" % Lobby.MIN_PLAYERS)
 
 
-func test_levels_without_room_for_everyone_are_hidden() -> void:
-	while Lobby.player_count() < 5:  # the built-in levels have 4 spawn points
+func test_levels_without_room_for_everyone_are_hidden_until_the_filter_is_off() -> void:
+	while Lobby.player_count() < 5:  # most built-in levels have 4 spawn points
 		Lobby.add_player()
 	var setup := _setup_screen()
+	var classic := "res://levels/classic.json"
 	for entry in LevelLibrary.PRESETS:
 		if LevelLibrary.player_capacity(entry["path"]) < 5:
-			assert_false(setup._checks.has(entry["path"]), "%s is hidden" % entry["name"])
-	assert_true(setup._hidden_count > 0)
+			assert_false(setup.is_shown(entry["path"]), "%s is hidden" % entry["name"])
+	assert_true(setup._filter_note.text.contains("hidden by the filters"), setup._filter_note.text)
+	setup._playable_check.button_pressed = false
+	assert_true(setup.is_shown(classic))
+	assert_true(setup._checks[classic].disabled)
+	assert_true(setup._checks[classic].tooltip_text.contains("Room for only 4 players"), setup._checks[classic].tooltip_text)
+	assert_false(classic in setup.get_selected_paths())
+
+
+# --- Match setup: player counts, search and filters ---------------------------------------
+
+func test_each_level_shows_its_player_count_and_size() -> void:
+	var setup := _setup_screen()
+	var details: Label = setup._details["res://levels/classic.json"]
+	assert_true(details.text.begins_with("4 players"), details.text)
+	assert_true(details.text.contains("13×11"), details.text)
+
+
+func test_search_by_name() -> void:
+	var setup := _setup_screen()
+	setup._search_edit.text = "carou"
+	setup._search_edit.text_changed.emit("carou")
+	assert_true(setup.is_shown("res://levels/carousel.json"), "case and part of the name")
+	assert_true(setup.is_shown("res://levels/grand_carousel.json"))
+	assert_false(setup.is_shown("res://levels/classic.json"))
+
+
+func test_group_boxes_tick_only_the_levels_shown() -> void:
+	var setup := _setup_screen()
+	setup._all_check.toggled.emit(false)
+	setup._search_edit.text = "Carousel"
+	setup._search_edit.text_changed.emit("Carousel")
+	setup._all_check.toggled.emit(true)
+	assert_eq(setup.get_selected_paths(), ["res://levels/carousel.json", "res://levels/grand_carousel.json"] as Array[String])
+	assert_true(setup._all_check.button_pressed, "all of those shown are ticked")
+	setup._checks["res://levels/classic.json"].set_pressed_no_signal(true)
+	setup._refresh()
+	assert_true(setup._filter_note.text.contains("1 of them is ticked"), setup._filter_note.text)
+	assert_eq(setup.get_selected_paths().size(), 3, "a hidden pick is still played")
+
+
+func test_size_players_and_rules_filters() -> void:
+	Lobby.players[1]["peer"] = 2  # (everything playable)
+	var setup := _setup_screen()
+	setup._size_filter.select(LevelLibrary.SIZE_CLASSES.find(LevelLibrary.SIZE_EXTRA_LARGE) + 1)
+	setup._refresh()
+	for path: String in setup._checks:
+		assert_eq(setup.is_shown(path), setup._info[path]["extra_large"], path)
+	setup._size_filter.select(0)
+	setup._set_players_filter(8)
+	setup._refresh()
+	for path: String in setup._checks:
+		assert_eq(setup.is_shown(path), setup._info[path]["capacity"] == 8, path)
+	setup._players_filter.select(0)
+	setup._rules_filter.select(setup.RulesFilter.OWN)
+	setup._refresh()
+	for path: String in setup._checks:
+		assert_eq(setup.is_shown(path), setup._level_rules.has(path), path)
+
+
+func test_clear_filters_shows_every_level() -> void:
+	var setup := _setup_screen()
+	setup._search_edit.text = "zzz"
+	setup._refresh()
+	assert_true(setup._filter_note.text.contains("No level matches"), setup._filter_note.text)
+	setup._clear_filters_button.pressed.emit()
+	assert_false(setup.is_filtered())
+	assert_true(setup._clear_filters_button.disabled)
+	for path: String in setup._checks:
+		assert_true(setup.is_shown(path), path)
+
+
+func test_sorting_reorders_the_list() -> void:
+	var setup := _setup_screen()
+	setup._sort_option.select(setup.Sort.NAME)
+	setup._sort_option.item_selected.emit(setup.Sort.NAME)
+	var list: VBoxContainer = setup._group_lists[setup._groups.keys()[0]]
+	var first: Dictionary = LevelLibrary.PRESETS[0]
+	for entry in LevelLibrary.PRESETS:
+		if tr(entry["name"]).naturalnocasecmp_to(tr(first["name"])) < 0:
+			first = entry
+	assert_eq(list.get_child(0), setup._rows[first["path"]])
+	setup._sort_option.select(setup.Sort.SIZE)
+	setup._sort_option.item_selected.emit(setup.Sort.SIZE)
+	assert_eq(list.get_child(list.get_child_count() - 1).get_child(0), setup._checks[_largest_extra_large()])
+
+
+func _largest_extra_large() -> String:
+	var best := ""
+	var best_area := 0
+	for entry in LevelLibrary.PRESETS:
+		var info := LevelLibrary.level_info(entry["path"])
+		if info["extra_large"] and info["area"] > best_area:
+			best = entry["path"]
+			best_area = info["area"]
+	return best
+
+
+func test_filters_come_back_from_the_match_settings() -> void:
+	SceneRouter._match_setup_draft = { "paths": [], "wins": 5, "shuffle": false,
+		"filters": { "search": "moat", "players": 4, "size": 2, "rules": 0, "sort": 1, "playable": false } }
+	var setup := _setup_screen()
+	assert_eq(setup._search_edit.text, "moat")
+	assert_eq(setup._players_filter_value(), 4)
+	assert_eq(setup._size_filter.selected, 2)
+	assert_eq(setup._sort_option.selected, 1)
+	assert_false(setup._playable_check.button_pressed)
 
 
 func test_level_capacity_is_its_spawn_points() -> void:

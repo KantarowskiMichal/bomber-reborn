@@ -187,6 +187,51 @@ static func player_capacity(path: String) -> int:
 	return spawns if spawns > 0 else Lobby.MAX_PLAYERS
 
 
+## Size classes, by floor area in tiles (extra large ones go by
+## LevelData.extra_large instead): below SMALL_AREA small, below LARGE_AREA
+## medium, the rest large.
+const SIZE_SMALL := "small"
+const SIZE_MEDIUM := "medium"
+const SIZE_LARGE := "large"
+const SIZE_EXTRA_LARGE := "extra_large"
+const SIZE_CLASSES: Array[String] = [SIZE_SMALL, SIZE_MEDIUM, SIZE_LARGE, SIZE_EXTRA_LARGE]
+const SIZE_NAMES := {
+	SIZE_SMALL: "Small", SIZE_MEDIUM: "Medium", SIZE_LARGE: "Large", SIZE_EXTRA_LARGE: "Extra large",
+}
+const SMALL_AREA := 200
+const LARGE_AREA := 300
+
+
+## What the level lists need to know about it, read in one go:
+## { "capacity", "width", "height", "area", "size" (one of SIZE_CLASSES),
+## "extra_large", "rules" } - capacity 0 if it can't be read.
+static func level_info(path: String) -> Dictionary:
+	var level := LevelData.load_file(path)
+	if not level:
+		return { "capacity": 0, "width": 0, "height": 0, "area": 0, "size": SIZE_SMALL,
+			"extra_large": false, "rules": {} }
+	var spawns := level.get_spawn_points().size()
+	var area := level.width * level.height
+	return {
+		"capacity": spawns if spawns > 0 else Lobby.MAX_PLAYERS,
+		"width": level.width,
+		"height": level.height,
+		"area": area,
+		"size": size_class(area, level.extra_large),
+		"extra_large": level.extra_large,
+		"rules": level.settings,
+	}
+
+
+## SIZE_SMALL, SIZE_MEDIUM, SIZE_LARGE or SIZE_EXTRA_LARGE.
+static func size_class(area: int, extra_large: bool) -> String:
+	if extra_large:
+		return SIZE_EXTRA_LARGE
+	if area < SMALL_AREA:
+		return SIZE_SMALL
+	return SIZE_MEDIUM if area < LARGE_AREA else SIZE_LARGE
+
+
 ## Whether the level is extra large (LevelData.extra_large).
 static func is_extra_large(path: String) -> bool:
 	var level := LevelData.load_file(path)

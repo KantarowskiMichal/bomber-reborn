@@ -51,7 +51,7 @@ alignment = 1
 theme_override_constants/separation = 20
 
 [node name="LevelsCard" type="PanelContainer" parent="Margin/Layout/Columns"]
-custom_minimum_size = Vector2(520, 0)
+custom_minimum_size = Vector2(660, 0)
 layout_mode = 2
 theme_type_variation = &"Card"
 
@@ -63,6 +63,63 @@ theme_override_constants/separation = 10
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "Levels"
+
+[node name="SearchRow" type="HBoxContainer" parent="Margin/Layout/Columns/LevelsCard/Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SearchEdit" type="LineEdit" parent="Margin/Layout/Columns/LevelsCard/Content/SearchRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Search by name..."
+clear_button_enabled = true
+
+[node name="ClearFiltersButton" type="Button" parent="Margin/Layout/Columns/LevelsCard/Content/SearchRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Show every level: clears the search and every filter."
+text = "Clear Filters"
+
+[node name="FilterRow" type="HBoxContainer" parent="Margin/Layout/Columns/LevelsCard/Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PlayersFilter" type="OptionButton" parent="Margin/Layout/Columns/LevelsCard/Content/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Only levels for this many players at most."
+
+[node name="SizeFilter" type="OptionButton" parent="Margin/Layout/Columns/LevelsCard/Content/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Only levels of this size."
+
+[node name="RulesFilter" type="OptionButton" parent="Margin/Layout/Columns/LevelsCard/Content/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Only levels that bring their own rules, or only those that don't."
+
+[node name="SortOption" type="OptionButton" parent="Margin/Layout/Columns/LevelsCard/Content/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "The order levels are listed in."
+
+[node name="PlayableCheck" type="CheckButton" parent="Margin/Layout/Columns/LevelsCard/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Hides levels with room for fewer players than the party - and extra large levels while some players share a screen. Shown, they still can't be picked."
+text = "Hide levels this party can't play"
+
+[node name="FilterNote" type="Label" parent="Margin/Layout/Columns/LevelsCard/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+autowrap_mode = 3
 
 [node name="Scroll" type="ScrollContainer" parent="Margin/Layout/Columns/LevelsCard/Content"]
 layout_mode = 2

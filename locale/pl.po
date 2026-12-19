@@ -202,6 +202,15 @@ msgstr "Animowane lonty bomb (szybciej, gdy się dopalają)"
 msgid "Another beam every (s, 0 = just one)"
 msgstr "Kolejny promień co (s, 0 = tylko jeden)"
 
+msgid "Any player count"
+msgstr "Dowolna liczba graczy"
+
+msgid "Any rules"
+msgstr "Dowolne zasady"
+
+msgid "Any size"
+msgstr "Dowolna wielkość"
+
 msgid "Arcade button"
 msgstr "Przycisk arkadowy"
 
@@ -493,6 +502,15 @@ msgstr "Przycisk"
 msgid "Button %d"
 msgstr "Przycisk %d"
 
+msgid "By name"
+msgstr "Według nazwy"
+
+msgid "By players"
+msgstr "Według graczy"
+
+msgid "By size"
+msgstr "Według wielkości"
+
 msgid "CONTROLLER BINDINGS - %s"
 msgstr "PRZYPISANIA KONTROLERA - %s"
 
@@ -516,6 +534,9 @@ msgstr "Nietykalność po skoku (s)"
 
 msgid "Can't be hurt for (s) when back"
 msgstr "Nietykalność po powrocie (s)"
+
+msgid "Can't be read"
+msgstr "Nie można odczytać"
 
 msgid "Can't read this (at character %d): %s"
 msgstr "Nie da się tego odczytać (znak %d): %s"
@@ -582,6 +603,9 @@ msgstr "Klasyka"
 
 msgid "Classic   ·   level 1 of 3"
 msgstr "Klasyka   ·   poziom 1 z 3"
+
+msgid "Clear Filters"
+msgstr "Wyczyść filtry"
 
 msgid "Clear"
 msgstr "Wyczyść"
@@ -1108,8 +1132,14 @@ msgstr "Bardzo duży (kamera podąża)"
 msgid "Extra large levels: the camera"
 msgstr "Bardzo duże poziomy: kamera"
 
+msgid "Extra large"
+msgstr "Bardzo duży"
+
 msgid "Extra large, solo: the camera follows you."
 msgstr "Bardzo duża, w pojedynkę: kamera podąża za tobą."
+
+msgid "Extra large: only played when every player has a machine of their own."
+msgstr "Bardzo duży: gra się na nim tylko, gdy każdy gracz ma własny komputer."
 
 msgid "Extra large: the camera follows each player - played only when everyone has a machine of their own"
 msgstr "Bardzo duży: kamera podąża za każdym graczem - gra się na nim tylko, gdy każdy ma własny komputer"
@@ -1477,8 +1507,14 @@ msgstr "Nadchodzi ślimak!"
 msgid "Hexagon"
 msgstr "Sześciokąt"
 
+msgid "Hide levels this party can't play"
+msgstr "Ukryj poziomy, na których ta drużyna nie zagra"
+
 msgid "Hide the shortcuts (F4)"
 msgstr "Ukryj skróty (F4)"
+
+msgid "Hides levels with room for fewer players than the party - and extra large levels while some players share a screen. Shown, they still can't be picked."
+msgstr "Ukrywa poziomy z miejscem dla mniejszej liczby graczy niż w drużynie - oraz bardzo duże poziomy, gdy niektórzy gracze dzielą ekran. Pokazanych i tak nie można wybrać."
 
 msgid "Highway"
 msgstr "Autostrada"
@@ -1557,6 +1593,39 @@ msgstr "Odwrócenie: odwrócone sterowanie"
 
 msgid "Invincible players (no death by fire or holes)"
 msgstr "Niezniszczalni gracze (bez śmierci od ognia i dziur)"
+
+msgid "Large"
+msgstr "Duży"
+
+msgid "Listed order"
+msgstr "Kolejność listy"
+
+msgid "Medium"
+msgstr "Średni"
+
+msgid "No level matches - try Clear Filters."
+msgstr "Żaden poziom nie pasuje - spróbuj Wyczyść filtry."
+
+msgid "Only levels for this many players at most."
+msgstr "Tylko poziomy dla co najwyżej tylu graczy."
+
+msgid "Only levels of this size."
+msgstr "Tylko poziomy tej wielkości."
+
+msgid "Only levels that bring their own rules, or only those that don't."
+msgstr "Tylko poziomy z własnymi zasadami albo tylko te bez nich."
+
+msgid "Own rules"
+msgstr "Własne zasady"
+
+msgid "Room for only %d players - the party has %d."
+msgstr "Miejsce tylko dla %d graczy - w drużynie jest %d."
+
+msgid "Search by name..."
+msgstr "Szukaj po nazwie..."
+
+msgid "Show every level: clears the search and every filter."
+msgstr "Pokaż wszystkie poziomy: czyści wyszukiwanie i wszystkie filtry."
 
 msgid "Show frames per second"
 msgstr "Pokazuj klatki na sekundę"
@@ -2977,6 +3046,9 @@ msgstr "Ospałość"
 msgid "Sluggish: very slow"
 msgstr "Ospałość: bardzo wolno"
 
+msgid "Small"
+msgstr "Mały"
+
 msgid "Smoke Bomb"
 msgstr "Bomba dymna"
 
@@ -3084,6 +3156,9 @@ msgstr "Sumuj: oba błogosławieństwa naraz"
 
 msgid "Stack: both curses at once"
 msgstr "Sumuj: obie klątwy naraz"
+
+msgid "Standard rules"
+msgstr "Zwykłe zasady"
 
 msgid "Standing on one sends you again after (s, 0 = never)"
 msgstr "Stanie na nim przenosi ponownie po (s, 0 = nigdy)"
@@ -3343,6 +3418,9 @@ msgstr "ID wyrzutni - według niego działa jej strefa lądowania"
 msgid "The lobby is full (%d players)."
 msgstr "Lobby jest pełne (%d graczy)."
 
+msgid "The order levels are listed in."
+msgstr "Kolejność, w jakiej poziomy są wymienione."
+
 msgid "The other way round (while off)"
 msgstr "Na odwrót (gdy wyłączony)"
 
@@ -3399,6 +3477,9 @@ msgstr "Lądują w promieniu (pola)"
 
 msgid "This level brings its own rules:"
 msgstr "Ten poziom ma własne zasady:"
+
+msgid "This level can't be read."
+msgstr "Nie można odczytać tego poziomu."
 
 msgid "Throw"
 msgstr "Rzut"
@@ -3727,11 +3808,11 @@ msgstr[0] "Podłączony %d kontroler:  %s"
 msgstr[1] "Podłączone %d kontrolery:  %s"
 msgstr[2] "Podłączonych %d kontrolerów:  %s"
 
-msgid "%d extra large level hidden - only played when every player has a machine of their own."
-msgid_plural "%d extra large levels hidden - only played when every player has a machine of their own."
-msgstr[0] "%d bardzo duży poziom ukryty - gra się na nim tylko, gdy każdy gracz ma własny komputer."
-msgstr[1] "%d bardzo duże poziomy ukryte - gra się na nich tylko, gdy każdy gracz ma własny komputer."
-msgstr[2] "%d bardzo dużych poziomów ukrytych - gra się na nich tylko, gdy każdy gracz ma własny komputer."
+msgid "%d level hidden by the filters."
+msgid_plural "%d levels hidden by the filters."
+msgstr[0] "%d poziom ukryty przez filtry."
+msgstr[1] "%d poziomy ukryte przez filtry."
+msgstr[2] "%d poziomów ukrytych przez filtry."
 
 msgid "%d level"
 msgid_plural "%d levels"
@@ -3745,17 +3826,23 @@ msgstr[0] "%d poziom ma własne zasady"
 msgstr[1] "%d poziomy mają własne zasady"
 msgstr[2] "%d poziomów ma własne zasady"
 
-msgid "%d level hidden - room for fewer than %d players."
-msgid_plural "%d levels hidden - room for fewer than %d players."
-msgstr[0] "%d poziom ukryty - miejsce dla mniej niż %d graczy."
-msgstr[1] "%d poziomy ukryte - miejsce dla mniej niż %d graczy."
-msgstr[2] "%d poziomów ukrytych - miejsce dla mniej niż %d graczy."
-
 msgid "%d machine"
 msgid_plural "%d machines"
 msgstr[0] "%d komputer"
 msgstr[1] "%d komputery"
 msgstr[2] "%d komputerów"
+
+msgid "%d of them is ticked and will be played."
+msgid_plural "%d of them are ticked and will be played."
+msgstr[0] "%d z nich jest zaznaczony i zostanie rozegrany."
+msgstr[1] "%d z nich są zaznaczone i zostaną rozegrane."
+msgstr[2] "%d z nich jest zaznaczonych i zostanie rozegranych."
+
+msgid "%d player"
+msgid_plural "%d players"
+msgstr[0] "%d gracz"
+msgstr[1] "%d graczy"
+msgstr[2] "%d graczy"
 
 msgid "%s has no color or controls selected and will be removed."
 msgid_plural "%s have no color or controls selected and will be removed."
@@ -3768,6 +3855,12 @@ msgid_plural "First to %d round wins takes the match."
 msgstr[0] "Mecz wygrywa, kto pierwszy wygra %d rundę."
 msgstr[1] "Mecz wygrywa, kto pierwszy wygra %d rundy."
 msgstr[2] "Mecz wygrywa, kto pierwszy wygra %d rund."
+
+msgid "For %d player"
+msgid_plural "For %d players"
+msgstr[0] "Dla %d gracza"
+msgstr[1] "Dla %d graczy"
+msgstr[2] "Dla %d graczy"
 
 msgid "Heads up: %s and %s share the key %s - change one in Settings > Controls."
 msgid_plural "Heads up: %s and %s share keys %s - change one in Settings > Controls."
