@@ -32,9 +32,11 @@ func _until(condition: Callable) -> bool:
 	return true
 
 
-## Net hosts, the friend joins.
+## Net hosts (its server runs here, and it joins it), then the friend joins.
 func _host_with_friend() -> bool:
 	assert_eq(Net.host(PORT), OK)
+	if not await _until(func() -> bool: return Net.state == NetSession.State.JOINED):
+		return false
 	assert_eq(friend.join("127.0.0.1:%d" % PORT), OK)
 	return await _until(func() -> bool: return Lobby.player_count() == 3)
 
@@ -94,7 +96,7 @@ func test_as_a_client_our_newer_edits_win_over_old_echoes() -> void:
 	for slot: Dictionary in stale:
 		if slot["peer"] == Net.local_peer_id():
 			slot["name"] = "Old"
-	friend._party.rpc(stale, [], false)
+	friend._party.rpc(stale, [], false, friend.owner_peer)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_eq(Lobby.players[mine]["name"], "Newest", "not overwritten")
@@ -149,10 +151,10 @@ func test_everyone_must_be_ready_before_the_match_is_created() -> void:
 	assert_true(ready_button.visible)
 	assert_true(create.disabled, "nobody is ready yet")
 	ready_button.button_pressed = true  # the host is ready
-	assert_true(Net.is_ready(NetSession.HOST_PEER))
-	assert_true(await _until(func() -> bool: return friend.is_ready(NetSession.HOST_PEER)), "the friend sees it")
+	assert_true(await _until(func() -> bool: return Net.is_ready(Net.local_peer_id())))
+	assert_true(await _until(func() -> bool: return friend.is_ready(Net.local_peer_id())), "the friend sees it")
+	assert_true(await _until(func() -> bool: return create.text == "Waiting for 1 not ready"), create.text)
 	assert_true(create.disabled, "the friend isn't")
-	assert_eq(create.text, "Waiting for 1 not ready")
 	friend.set_ready(true)
 	assert_true(await _until(func() -> bool: return Net.all_ready()))
 	await get_tree().process_frame
@@ -191,16 +193,16 @@ func test_a_created_match_turns_new_machines_away() -> void:
 	assert_true(reasons[0].contains("started a match"), reasons[0])
 	assert_eq(Net.machines().size(), 2)
 
-	Net.reopen()  # everyone back on the party screen
+	Net.local_server.session.reopen()  # everyone back on the party screen
 	assert_true(await _until(func() -> bool: return not friend.locked))
-	assert_false(Net.is_ready(NetSession.HOST_PEER), "everyone readies up anew")
+	assert_true(await _until(func() -> bool: return not Net.is_ready(Net.local_peer_id())), "everyone readies up anew")
 
 
 func test_locked_party_shows_our_players_read_only() -> void:
 	assert_true(await _host_with_friend())
 	var screen: Control = add_temp(LobbyScene.instantiate())
-	Net.lock(true)
-	await get_tree().process_frame
+	Net.lock(true)  # (the owner asks the server)
+	assert_true(await _until(func() -> bool: return Net.locked))
 	await get_tree().process_frame
 	assert_true(screen.get_node("%PlayerList").find_children("*", "OptionButton", true, false).is_empty(),
 		"nothing to edit while the match is being created")

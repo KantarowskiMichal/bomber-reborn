@@ -21,8 +21,9 @@ extends Node
 ##     --port=P        UDP port on this machine (default 25661)
 ##
 ## Under a bad network: run tools/netem.sh first (it slows down loopback).
-## Nothing is saved: the settings file is left as it is. Gameplay sounds
-## aren't counted (Audio sends them through Net, not these sessions).
+## Nothing is saved: the settings file is left as it is. The host here is
+## the direct kind (its Game plays its own players), and every client plays
+## as if far away (NetSession.same_machine_fast off).
 
 const GameScene := preload("res://game/game.tscn")
 ## Seconds after the round starts before measuring.
@@ -139,6 +140,7 @@ func _add_in_own_world(game: Game) -> void:
 func _session(session_name: String, slots: Array[Dictionary]) -> NetSession:
 	var session := NetSession.new()
 	session.name = session_name
+	session.same_machine_fast = false  # (measured as if each were far away)
 	add_child(session)
 	session.set_local_slots(slots)
 	return session
@@ -205,8 +207,6 @@ func _print_reports() -> void:
 	var sent_each: float = _host.stats.last["sent"].get("snapshot", [0.0, 0.0])[1] / _clients.size()
 	print("snapshots received a second, by each client (the host sent %.1f to each, of at most %d): %s" % [
 		sent_each, roundi(GameSync.SNAPSHOT_RATE), ", ".join(arrived)])
-	print("\n(Not counted here: gameplay sounds - Audio sends them through the Net autoload, not these")
-	print("sessions. The debug menu's network stats count them in a real game.)")
 
 
 ## Each kind's average message size: "label: kind N B, ...".

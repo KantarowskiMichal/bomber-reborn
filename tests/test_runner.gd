@@ -18,6 +18,7 @@ var _failed := 0
 
 func _ready() -> void:
 	Log.level = Log.Level.ERROR  # keep the report readable
+	await get_tree().process_frame  # (the tree is set up: tests can add nodes anywhere, e.g. a GameServer)
 	for file_name in _find_test_files(OS.get_cmdline_user_args()):
 		await _run_suite(TEST_DIR.path_join(file_name))
 

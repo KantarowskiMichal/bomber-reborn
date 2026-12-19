@@ -520,7 +520,7 @@ func _follow_host(delta: float) -> void:
 	if position.distance_to(target_position) > JUMP_DISTANCE:
 		position = target_position
 	else:
-		position = position.lerp(target_position, 1.0 - exp(-CATCH_UP_RATE * delta))
+		position = Arena.replica_step(arena, position, target_position, delta)
 	_tick_idle(delta)
 	_show_state()
 

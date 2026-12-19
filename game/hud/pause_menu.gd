@@ -39,7 +39,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Opens the menu and pauses. paused_by: who paused ("" = not known, e.g.
 ## a keyboard several players share).
 func open(paused_by := "") -> void:
-	Audio.play_ui(&"pause_open")
+	if Game.is_watched(self):
+		Audio.play_ui(&"pause_open")
 	_paused_by.text = tr("by %s") % paused_by
 	_paused_by.visible = paused_by != ""
 	show()
@@ -65,7 +66,8 @@ func _on_resume() -> void:
 
 
 func close() -> void:
-	Audio.play_ui(&"pause_close")
+	if Game.is_watched(self):
+		Audio.play_ui(&"pause_close")
 	hide()
 	get_tree().paused = false
 	closed.emit()

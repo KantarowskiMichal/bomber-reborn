@@ -46,10 +46,12 @@ extends Node
 ## DROP_TIMEOUT_MS without an answer; shorter hiccups don't disconnect.
 
 ## Bumped whenever what machines send each other changes.
-const PROTOCOL_VERSION := 4
+const PROTOCOL_VERSION := 5
 const DEFAULT_PORT := 25565
 ## The host's machine id (and every player's in an offline game).
 const HOST_PEER := 1
+## Addresses of this machine.
+const LOOPBACK: Array[String] = ["127.0.0.1", "::1", "::ffff:127.0.0.1"]
 ## Raw messages (SceneMultiplayer.send_bytes - no RPC around them): their
 ## first byte says what they are.
 enum Raw { SNAPSHOT = 1, INPUT = 2 }
@@ -113,6 +115,17 @@ var locked := false
 var token := ""
 ## The port we host on / the address we joined (while online).
 var hosted_port := 0
+## Host: the token of the machine that owns the room (see owner_peer) - ""
+## until one joins: the first to join then does.
+var owner_token := ""
+## The machine that owns the room: it creates the match, takes everyone back
+## to the lobby, ... (see GameServer) - 0 for none yet. If it leaves, the
+## next machine in the party takes over.
+var owner_peer := 0
+## A machine and the host on the same one (the host's own client and its
+## server) play as such: a snapshot every frame, shown as it is, inputs as
+## they come (see GameSync) - off to play as if far apart (net_measure).
+var same_machine_fast := true
 var joined_address := ""
 ## For tests: pretend to be another game version.
 var version_override := ""
@@ -199,6 +212,34 @@ func is_host() -> bool:
 	return state == State.OFFLINE or state == State.HOSTING
 
 
+## True if this machine may do what the room's owner does (see owner_peer):
+## offline, hosting, or the party's owner.
+func is_owner() -> bool:
+	return state == State.OFFLINE or state == State.HOSTING or (owner_peer != 0 and owner_peer == local_peer_id())
+
+
+## Host: whether `peer` runs on this machine (the host's own client, say -
+## see same_machine_fast).
+func is_on_this_machine(peer: int) -> bool:
+	var enet := _api.multiplayer_peer as ENetMultiplayerPeer
+	var connection := enet.get_peer(peer) if enet and state == State.HOSTING and same_machine_fast else null
+	return connection != null and connection.get_remote_address() in LOOPBACK
+
+
+## Client: whether the host runs on this machine (its server, say - see
+## GameServer and same_machine_fast).
+func is_host_on_this_machine() -> bool:
+	return same_machine_fast and state == State.JOINED \
+		and parse_address(joined_address).get("host", "") in LOOPBACK + ["localhost"]
+
+
+## Host: the machines connected now (not ones away).
+func connected_machines() -> Array[int]:
+	var peers: Array[int] = []
+	peers.assign(_peer_tokens.keys())
+	return peers
+
+
 ## This machine's id: HOST_PEER offline or when hosting.
 func local_peer_id() -> int:
 	match state:
@@ -227,6 +268,7 @@ func forget_machine(peer: int) -> void:
 			_away.erase(client_token)
 	machine_left.emit(peer)
 	_merge(peer, [] as Array[Dictionary])
+	_owner_left(peer)
 	_send_party()
 
 
@@ -248,11 +290,14 @@ func all_ready() -> bool:
 	return machines().all(func(peer: int) -> bool: return peer in ready_machines)
 
 
-## Host: the match is being created (locked) - or not after all.
+## The match is being created (locked) - or not after all. Hosting, or the
+## owner asking the host.
 func lock(on: bool) -> void:
 	if state == State.HOSTING and locked != on:
 		locked = on
 		_send_party()
+	elif state == State.JOINED and is_owner():
+		send_request("lock", on)
 
 
 ## Host: back on the party screen after a match - open to new machines
@@ -352,6 +397,8 @@ func leave() -> void:
 	in_game = false
 	ready_machines.clear()
 	locked = false
+	owner_token = ""
+	owner_peer = 0
 	# Offline first (quietly), then our own players, then say so: listeners
 	# see neither an online state without a connection nor the old party.
 	state = State.OFFLINE
@@ -471,9 +518,31 @@ func _merge(peer: int, slots: Array[Dictionary]) -> void:
 func _send_party() -> void:
 	party_changed.emit()
 	if state == State.HOSTING:
-		stats.count("sent", "lobby", [party, ready_machines, locked], _peer_tokens.size())
+		stats.count("sent", "lobby", [party, ready_machines, locked, owner_peer], _peer_tokens.size())
 		for peer: int in _peer_tokens:
-			_party.rpc_id(peer, party, ready_machines, locked)
+			_party.rpc_id(peer, party, ready_machines, locked, owner_peer)
+
+
+## Host: a machine joined (or came back) with `client_token`: the first owns
+## the room, if nobody does yet.
+func _owner_joined(client_token: String) -> void:
+	if owner_token == "":
+		owner_token = client_token
+	owner_peer = _peer_tokens.find_key(owner_token) if _peer_tokens.values().has(owner_token) else 0
+
+
+## Host: `peer` left for good - if it owned the room, the next machine in
+## the party does now.
+func _owner_left(peer: int) -> void:
+	if peer != owner_peer:
+		return
+	owner_token = ""
+	owner_peer = 0
+	for slot in party:
+		if _peer_tokens.has(slot["peer"]):
+			owner_peer = slot["peer"]
+			owner_token = _peer_tokens[owner_peer]
+			return
 
 
 ## Offline: the party is just this machine's players.
@@ -523,14 +592,16 @@ func send_event_to(peer: int, kind: String, data: Variant = null) -> void:
 
 
 ## Host: where everything is now (unreliable: only the newest matters) -
-## packed already (see SnapshotCodec), the same bytes to every machine.
-func send_snapshot(snapshot: PackedByteArray) -> void:
-	if state != State.HOSTING or _peer_tokens.is_empty():
+## packed already (see SnapshotCodec), the same bytes to every machine (or
+## to `peers`).
+func send_snapshot(snapshot: PackedByteArray, peers: Array[int] = []) -> void:
+	var to: Array = peers if not peers.is_empty() else _peer_tokens.keys()
+	if state != State.HOSTING or to.is_empty():
 		return
 	var message := PackedByteArray([Raw.SNAPSHOT])
 	message.append_array(snapshot)
-	stats.count_bytes("sent", "snapshot", message.size() + NetStats.RAW_HEADER, _peer_tokens.size())
-	for peer: int in _peer_tokens:
+	stats.count_bytes("sent", "snapshot", message.size() + NetStats.RAW_HEADER, to.size())
+	for peer: int in to:
 		_api.send_bytes(message, peer, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, LATEST_CHANNEL)
 
 
@@ -634,8 +705,14 @@ func _on_raw_message(sender: int, message: PackedByteArray) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _request(kind: String, data: Variant) -> void:
 	stats.count("received", "request", [kind, data])
-	if state == State.HOSTING and _peer_tokens.has(_api.get_remote_sender_id()):
-		request_received.emit(_api.get_remote_sender_id(), kind, data)
+	var sender := _api.get_remote_sender_id()
+	if state != State.HOSTING or not _peer_tokens.has(sender):
+		return
+	if kind == "lock":
+		if sender == owner_peer and data is bool:
+			lock(data)
+		return
+	request_received.emit(sender, kind, data)
 
 
 func _deliver_queued_events() -> void:
@@ -762,6 +839,7 @@ func _hello(protocol: int, version: String, client_token: String, slots: Array) 
 				slot["peer"] = sender
 		if old_peer in ready_machines:
 			ready_machines[ready_machines.find(old_peer)] = sender
+		_owner_joined(client_token)
 		_welcome.rpc_id(sender)
 		_send_party()
 		machine_returned.emit(old_peer, sender)
@@ -776,6 +854,7 @@ func _hello(protocol: int, version: String, client_token: String, slots: Array) 
 	var typed: Array[Dictionary] = []
 	typed.assign(slots.filter(func(slot: Variant) -> bool: return slot is Dictionary))
 	_merge(sender, typed)
+	_owner_joined(client_token)
 	_welcome.rpc_id(sender)
 	_send_party()
 
@@ -796,6 +875,7 @@ func _goodbye() -> void:
 	_peer_tokens.erase(sender)
 	machine_left.emit(sender)
 	_merge(sender, [] as Array[Dictionary])
+	_owner_left(sender)
 	_send_party()
 
 
@@ -839,15 +919,17 @@ func _machine_ready(on: Variant) -> void:
 		_set_machine_ready(sender, on)
 
 
-## Host -> everyone: the party, who's ready, and whether it's locked.
+## Host -> everyone: the party, who's ready, whether it's locked, and who
+## owns the room.
 @rpc("authority", "reliable")
-func _party(players: Array, ready_peers: Array, is_locked: bool) -> void:
-	stats.count("received", "lobby", [players, ready_peers, is_locked])
+func _party(players: Array, ready_peers: Array, is_locked: bool, owner: int) -> void:
+	stats.count("received", "lobby", [players, ready_peers, is_locked, owner])
 	if state != State.JOINED and state != State.CONNECTING and state != State.RECONNECTING:
 		return
 	party.assign(players)
 	ready_machines.assign(ready_peers)
 	locked = is_locked
+	owner_peer = owner
 	party_changed.emit()
 
 
@@ -870,4 +952,5 @@ func _on_peer_disconnected(peer: int) -> void:
 		return
 	machine_left.emit(peer)
 	_merge(peer, [] as Array[Dictionary])
+	_owner_left(peer)
 	_send_party()

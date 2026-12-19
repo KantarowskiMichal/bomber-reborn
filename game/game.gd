@@ -28,6 +28,10 @@ extends Node2D
 ## host sent - the same level, seed and players - and decides nothing: deaths,
 ## round ends, pausing and moving on all come from the host. Pausing,
 ## continuing etc. are requests to the host, which does them for everyone.
+## The room's owner (NetSession.owner_peer) also takes everyone back to the
+## lobby. Hosting runs a GameServer, whose Game nobody watches (is_server):
+## it decides the round and tells every machine - the host's own too, which
+## plays as a client like everyone else.
 ##
 ## Which level is played:
 ##   round_data         -> the level the host sent (online, on a client)
@@ -44,8 +48,17 @@ const AFTER_ANIMATIONS_DELAY := 0.5
 const MAX_ANIMATIONS_WAIT := 8.0
 const PlayerScene := preload("res://game/player/player.tscn")
 
+## Server (is_server): the round is over and the server moves on - to
+## &"next_round" (the match's next), &"restart" (a quick game, again) or
+## &"party" (everyone back to the lobby).
+signal round_closed(next: StringName)
+
 ## Play the Test Arena sandbox instead of a real level (set in test_game.tscn).
 @export var test_mode := false
+## Nobody watches this game: it's a GameServer's. It decides the round and
+## tells every machine, but plays no sound or music, and moves on through
+## the server (round_closed) instead of changing screens.
+var is_server := false
 ## With test_mode: the extra large Test Arena (TestLevel.create_large),
 ## played solo - the first player in the Lobby, with dummies that stand
 ## still in the corners (to blow up, and for the radar to point to). Set in
@@ -114,6 +127,7 @@ func _ready() -> void:
 		round_seed = randi()
 	_arena.seed_random(round_seed)
 	_arena.authority = not is_client()
+	_arena.is_server = is_server
 	var party: Array = _party()
 	if MatchState.active and not is_client():
 		# Scores follow the players, whoever left the party since last round.
@@ -179,15 +193,16 @@ func _ready() -> void:
 		add_child(_sync)
 		_pause_menu.request_resume = true
 		_pause_menu.resume_requested.connect(session.send_request.bind("resume", null))
-		# The host takes everyone back to the lobby (nobody is disconnected).
-		_pause_menu.set_menu_button_text("Leave Lobby" if is_client() else "Quit to Lobby")
+		# The owner takes everyone back to the lobby (nobody is disconnected).
+		_pause_menu.set_menu_button_text("Quit to Lobby" if session.is_owner() else "Leave Lobby")
 		_round_result.set_menu_button_text("Back to Lobby")
 		if not is_client():
 			session.send_event("round", _round_data_for_clients(party))
 		else:
 			session.state_changed.connect(_on_session_state_changed)
 
-	Audio.stop_music()
+	if not is_server:
+		Audio.stop_music()
 	var rejoin_state: Dictionary = round_data.get("state", {})
 	if not rejoin_state.is_empty():
 		_apply_rejoin_state(rejoin_state)
@@ -241,6 +256,20 @@ func is_client() -> bool:
 	return not round_data.is_empty()
 
 
+## The Game `node` is in (it, or one of its parents) - null if none.
+static func of(node: Node) -> Game:
+	while node and not node is Game:
+		node = node.get_parent()
+	return node as Game
+
+
+## Whether someone watches what `node` shows: not in a server's Game
+## (is_server) - its menus run, but nobody sees or hears them.
+static func is_watched(node: Node) -> bool:
+	var game := of(node)
+	return game == null or not game.is_server
+
+
 ## Who plays: the party online (everyone's players), the Lobby offline.
 func _party() -> Array:
 	if is_client():
@@ -284,23 +313,40 @@ func _round_data_for_clients(party: Array) -> Dictionary:
 
 
 ## The round's data (see _round_data_for_clients) but its level. Of the
-## match settings only those not at their defaults go: a client takes the
-## defaults for the rest (see Net._on_round_received).
+## match settings only those not at their defaults go (see
+## changed_match_settings).
 func _round_data_without_level(party: Array) -> Dictionary:
-	var settings := {}
-	for key in SettingsCatalog.keys(SettingsCatalog.MATCH):
-		var value: Variant = GameSettings.get(key)
-		if value != GameSettings.DEFAULTS.get(key):
-			settings[key] = value
 	return {
 		"seed": round_seed,
 		"party": party,
-		"settings": settings,
+		"settings": changed_match_settings(),
 		"match": {
 			"active": MatchState.active, "levels": MatchState.levels, "index": MatchState.current_index,
 			"scores": MatchState.scores, "wins_needed": MatchState.wins_needed,
 		},
 	}
+
+
+## The match settings that aren't at their defaults - what goes to another
+## machine, which takes the defaults for the rest (see use_match_settings).
+static func changed_match_settings() -> Dictionary:
+	var settings := {}
+	for key in SettingsCatalog.keys(SettingsCatalog.MATCH):
+		var value: Variant = GameSettings.get(key)
+		if value != GameSettings.DEFAULTS.get(key):
+			settings[key] = value
+	return settings
+
+
+## Plays by match settings another machine sent (see changed_match_settings):
+## those, and the defaults for the rest.
+static func use_match_settings(settings: Variant) -> void:
+	var sent: Dictionary = settings if settings is Dictionary else {}
+	for key in SettingsCatalog.keys(SettingsCatalog.MATCH):
+		if GameSettings.DEFAULTS.has(key):
+			var value: Variant = sent.get(key, GameSettings.DEFAULTS[key])
+			if GameSettings.get(key) != value:
+				GameSettings.set(key, value)
 
 
 ## The level a round's data says (see _round_data_for_clients): sent whole,
@@ -560,7 +606,8 @@ func _start_round() -> void:
 		_arena.vents.start()
 	if _sudden_death:
 		_sudden_death.start_clock()
-	Audio.play_battle_music()
+	if not is_server:
+		Audio.play_battle_music()
 	if _sync:
 		_sync.send("go")
 
@@ -614,6 +661,10 @@ func handle_request(peer: int, kind: String, data: Variant) -> void:
 	if kind == "whole_round":
 		# (their copy of the level isn't ours - see Net._on_round_received)
 		session.send_event_to(peer, "round", round_data_for_rejoin())
+		return
+	if kind == "back_to_party":
+		if peer == session.owner_peer:
+			back_to_party()
 		return
 	if _finishing:
 		return  # the death animations finish first (nothing to pause or continue yet)
@@ -704,7 +755,7 @@ func _show_host_round_over(data: Dictionary) -> void:
 		_score_hud.refresh(players)
 		_round_result.show_match_result(round_winners, by_ids.call(data["scorers"]),
 			by_ids.call(data["match_winners"]), players, AUTO_ADVANCE_DELAY)
-		if not data["match_winners"].is_empty():
+		if not data["match_winners"].is_empty() and not session.is_owner():
 			_round_result.show_waiting_for_host("Waiting for the host to go back to the lobby   ·   Esc / Start: menu")
 	else:
 		_round_result.show_quick_result(round_winners)
@@ -716,6 +767,8 @@ func _on_continue_requested() -> void:
 		session.send_request("continue")
 	elif session.is_online() and session.party.size() < Lobby.MIN_PLAYERS:
 		back_to_party()  # everyone else has left - not enough players for a round
+	elif is_server:
+		round_closed.emit(&"next_round")
 	else:
 		SceneRouter.start_match_round()
 
@@ -725,14 +778,18 @@ func _on_continue_requested() -> void:
 func _on_menu_requested() -> void:
 	if not _sync:
 		SceneRouter.goto_main_menu()
-	elif not is_client():  # (clients wait for the host - see show_waiting_for_host)
+	elif not is_client():
 		back_to_party()
+	elif session.is_owner():  # (the others wait for the owner - see show_waiting_for_host)
+		session.send_request("back_to_party")
 
 
 ## The pause menu's "Back to Main Menu" / "Quit to Lobby" / "Leave Lobby".
 func _on_quit_requested() -> void:
 	if not _sync:
 		SceneRouter.goto_main_menu()
+	elif is_client() and session.is_owner():
+		session.send_request("back_to_party")
 	elif is_client():
 		get_tree().paused = false
 		session.leave()
@@ -751,13 +808,19 @@ func back_to_party() -> void:
 	session.send_event("party_screen")
 	MatchState.end()
 	get_tree().paused = false
-	SceneRouter.goto_lobby()
+	if is_server:
+		round_closed.emit(&"party")
+	else:
+		SceneRouter.goto_lobby()
 
 
 ## Quick Game: play again (a new round - online, for everyone).
 func _restart() -> void:
 	get_tree().paused = false
-	get_tree().reload_current_scene()
+	if is_server:
+		round_closed.emit(&"restart")
+	else:
+		get_tree().reload_current_scene()
 
 
 # =============================================================================

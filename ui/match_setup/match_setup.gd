@@ -506,5 +506,10 @@ func _on_start_pressed() -> void:
 		SceneRouter.goto_lobby()
 		return
 	_remember()
+	if Net.is_online() and not Net.is_host():
+		# The party's server starts it, for everyone (see GameServer).
+		Net.start_match(selected, int(_wins_spin.value), _shuffle_check.button_pressed)
+		_start_button.disabled = true
+		return
 	MatchState.start(selected, int(_wins_spin.value), _shuffle_check.button_pressed)
 	SceneRouter.start_match_round()

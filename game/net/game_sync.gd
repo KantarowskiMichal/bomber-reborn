@@ -44,6 +44,14 @@ var is_client := false
 var _arena: Arena
 var _snapshot_timer := 0.0
 var _snapshot_pacer := SendPacer.new(SNAPSHOT_REPEATS, IDLE_SNAPSHOT_INTERVAL)
+## Host: for machines on this one (see NetSession.is_on_this_machine), which
+## get one every frame.
+var _near_pacer := SendPacer.new(SNAPSHOT_REPEATS, IDLE_SNAPSHOT_INTERVAL)
+## Host: which machines are on this one (peer -> bool), as found out.
+var _near: Dictionary = {}
+## Client: the host is on this machine - our inputs go as they change, every
+## frame if need be (see NetSession.is_host_on_this_machine).
+var _host_near := false
 var _input_timer := 0.0
 var _input_pacer := SendPacer.new(INPUT_REPEATS, IDLE_INPUT_INTERVAL)
 ## Client: this game's number (see _games_started).
@@ -69,6 +77,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # requests (resume) come in while paused
 	if is_client:
 		session.game_listener = self
+		_host_near = session.is_host_on_this_machine()
+		_arena.snap_replicas = _host_near
 	else:
 		_arena.happened.connect(_on_arena_happened)
 		_arena.sound_played.connect(_on_sound_played)
@@ -94,14 +104,35 @@ func _process(delta: float) -> void:
 		if not get_tree().paused:
 			_send_inputs(delta)
 		return
+	_send_snapshots(delta)
+
+
+## Host: a snapshot SNAPSHOT_RATE times a second - every frame to machines on
+## this one - each as SendPacer says.
+func _send_snapshots(delta: float) -> void:
+	var near: Array[int] = []
+	var far: Array[int] = []
+	for peer in session.connected_machines():
+		if not _near.has(peer):
+			_near[peer] = session.is_on_this_machine(peer)
+		(near if _near[peer] else far).append(peer)
 	_snapshot_timer -= delta
 	_snapshot_pacer.advance(delta)
+	_near_pacer.advance(delta)
+	var snapshot := PackedByteArray()
+	if not near.is_empty():
+		snapshot = make_snapshot()
+		if _near_pacer.should_send(snapshot):
+			session.send_snapshot(snapshot, near)
 	if _snapshot_timer <= 0.0:
 		# (kept in step with the clock: SNAPSHOT_RATE a second, whatever the frame rate)
 		_snapshot_timer = maxf(_snapshot_timer + 1.0 / SNAPSHOT_RATE, 0.0)
-		var snapshot := make_snapshot()
+		if far.is_empty() and not near.is_empty():
+			return
+		if snapshot.is_empty():
+			snapshot = make_snapshot()
 		if _snapshot_pacer.should_send(snapshot):
-			session.send_snapshot(snapshot)
+			session.send_snapshot(snapshot, far)
 
 
 ## Host: tells clients about round flow (see Game): "go", "pause", ...
@@ -184,6 +215,7 @@ func _on_machine_returned(old_peer: int, new_peer: int) -> void:
 	game.wait_for_players(_reason(old_peer), [] as Array[Player], "")
 	session.send_event_to(new_peer, "round", game.round_data_for_rejoin())
 	_snapshot_pacer.send_next()
+	_near_pacer.send_next()
 
 
 static func _reason(peer: int) -> String:
@@ -228,7 +260,7 @@ func _send_inputs(delta: float) -> void:
 		return
 	var message := InputCodec.pack(_game_number, controls)
 	if _input_pacer.should_send(message):
-		_input_timer = 1.0 / INPUT_RATE
+		_input_timer = 0.0 if _host_near else 1.0 / INPUT_RATE
 		session.send_input(message)
 
 

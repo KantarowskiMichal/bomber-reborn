@@ -45,7 +45,9 @@ func _on_host_pressed() -> void:
 		return
 	GameSettings.online_port = port
 	GameSettings.save_settings()
-	SceneRouter.goto_lobby()
+	_set_status(tr("Opening the lobby on port %d...") % port)  # (the lobby once we're in - see _on_net_state_changed)
+	_join_button.disabled = true
+	_host_button.disabled = true
 
 
 func _on_join_pressed() -> void:

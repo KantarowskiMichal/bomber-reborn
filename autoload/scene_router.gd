@@ -13,6 +13,7 @@ const ONLINE := "res://ui/online/online_menu.tscn"
 const LEVEL_BROWSER := "res://ui/level_browser/level_browser.tscn"
 const LEVEL_EDITOR := "res://ui/level_editor/level_editor.tscn"
 const GAME := "res://game/game.tscn"
+const SERVER_MAIN := "res://game/net/server_main.tscn"
 const TEST_GAME := "res://game/test_game.tscn"
 const LARGE_TEST_GAME := "res://game/test_game_large.tscn"
 
@@ -35,6 +36,18 @@ var _playtest_path := ""
 ## When true the editor opens the level as a template: the name is left blank so
 ## saving creates a new file instead of overwriting the source.
 var _editor_as_copy := false
+
+
+func _ready() -> void:
+	if ServerMain.wanted(OS.get_cmdline_user_args()):
+		_become_server.call_deferred()
+
+
+## A dedicated server (--server): no menus - unless it already is one (an
+## export made with the "Dedicated Server" preset starts there).
+func _become_server() -> void:
+	if not get_tree().current_scene is ServerMain:
+		_change_scene(SERVER_MAIN)
 
 
 func goto_main_menu() -> void:
@@ -232,7 +245,9 @@ func _change_scene(path: String) -> void:
 	# have a frozen screen there - no button would work.
 	get_tree().paused = false
 	# Menus share one track; a Game starts its own music when the round does.
-	if path != GAME and path != TEST_GAME and path != LARGE_TEST_GAME:
+	if path == SERVER_MAIN:
+		Audio.stop_music()  # (nobody listens)
+	elif path != GAME and path != TEST_GAME and path != LARGE_TEST_GAME:
 		Audio.play_music(&"menu")
 	var err := get_tree().change_scene_to_file(path)
 	if err != OK:

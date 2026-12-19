@@ -344,9 +344,9 @@ func _party_status() -> String:
 	var ready := Net.machines().filter(Net.is_ready).size()
 	var progress := tr("the host is creating the match") if Net.locked \
 		else tr("everyone is ready") if ready == machines else tr("%d / %d ready") % [ready, machines]
+	if Net.is_hosting():
+		return tr("Online lobby  -  hosting on port %d (UDP)  -  %s  -  %s") % [Net.hosted_port, count, progress]
 	match Net.state:
-		NetSession.State.HOSTING:
-			return tr("Online lobby  -  hosting on port %d (UDP)  -  %s  -  %s") % [Net.hosted_port, count, progress]
 		NetSession.State.JOINED:
 			return tr("Online lobby  -  joined %s  -  %s  -  %s") % [Net.joined_address, count, progress]
 	return ""
@@ -354,7 +354,7 @@ func _party_status() -> String:
 
 func _update_footer() -> void:
 	_title.text = "Online Lobby" if Net.is_online() else "Local Play  -  Players"
-	_back_button.text = "Close Lobby" if Net.state == NetSession.State.HOSTING \
+	_back_button.text = "Close Lobby" if Net.is_hosting() \
 		else "Leave Lobby" if Net.state == NetSession.State.JOINED else "Back"
 	var online := Net.is_online()
 	# Online every machine says it's ready (once its own players are set up).
@@ -365,8 +365,8 @@ func _update_footer() -> void:
 	_ready_button.disabled = Net.locked or (not me_ready and not _own_players_set_up())
 	_ready_button.add_theme_color_override("font_color", READY_COLOR) if me_ready \
 		else _ready_button.remove_theme_color_override("font_color")
-	# In a party only the host goes on (to the match setup); the others wait.
-	_continue_button.visible = not online or Net.state == NetSession.State.HOSTING
+	# In a party only the owner goes on (to the match setup); the others wait.
+	_continue_button.visible = not online or Net.is_owner()
 	_continue_button.disabled = not Lobby.can_start() or (online and not Net.all_ready())
 	if not online:
 		_continue_button.text = "Continue"
@@ -375,8 +375,8 @@ func _update_footer() -> void:
 	else:
 		var waiting := Net.machines().filter(func(peer: int) -> bool: return not Net.is_ready(peer)).size()
 		_continue_button.text = tr("Waiting for %d not ready") % waiting
-	_match_settings_button.disabled = not Net.is_host()
-	_match_settings_button.tooltip_text = "" if Net.is_host() else "Only the host sets the match rules."
+	_match_settings_button.disabled = not Net.is_owner()
+	_match_settings_button.tooltip_text = "" if Net.is_owner() else "Only the host sets the match rules."
 	var full := Lobby.player_count() >= Lobby.MAX_PLAYERS
 	_add_button.disabled = full or Net.locked
 	_add_button.text = tr("Lobby full  (%d players)") % Lobby.MAX_PLAYERS if full \
@@ -473,7 +473,7 @@ func _leave() -> void:
 func _confirm_leave_party() -> void:
 	if get_node_or_null("LeaveDialog"):
 		return
-	var hosting := Net.state == NetSession.State.HOSTING
+	var hosting := Net.is_hosting()
 	var dialog := ConfirmationDialog.new()
 	dialog.name = "LeaveDialog"
 	dialog.title = "Close Lobby" if hosting else "Leave Lobby"

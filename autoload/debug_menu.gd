@@ -9,9 +9,10 @@ extends CanvasLayer
 ##   Arena, Player). Online it's the host's that counts.
 ## - debug_show_fps: a frames-per-second counter in the top right corner,
 ##   shown with the menu closed too.
-## - debug_show_net: what goes over the network (Net.stats - see NetStats),
-##   under it: bytes and messages a second by kind, ENet's totals, each
-##   connection's round trip time and packet loss. Measured only while shown.
+## - debug_show_net: what goes over the network (Net.stats - see NetStats;
+##   hosting, the server's), under it: bytes and messages a second by kind,
+##   ENet's totals, each connection's round trip time and packet loss.
+##   Measured only while shown.
 ## And, during a round: start sudden death now, with the scenario picked
 ## (see Game.debug_start_sudden_death).
 
@@ -149,7 +150,7 @@ func _process(delta: float) -> void:
 	_fps_wait -= delta
 	_update_fps(_fps_wait <= 0.0)
 	if GameSettings.debug_show_net:
-		Net.update_stats(delta)
+		_measured().update_stats(delta)
 	_net_wait -= delta
 	_update_net(_net_wait <= 0.0)
 
@@ -158,14 +159,22 @@ func _process(delta: float) -> void:
 ## while they show) - and, `refresh`, puts the latest up.
 func _update_net(refresh: bool) -> void:
 	_net_box.visible = GameSettings.debug_show_net
-	Net.stats.enabled = _net_box.visible
+	_measured().stats.enabled = _net_box.visible
 	if refresh and _net_box.visible:
 		_net_wait = NET_REFRESH
-		_net_label.text = Net.stats.report(_net_title())
+		_net_label.text = _measured().stats.report(_net_title())
+
+
+## The session measured: hosting, the server's (what goes to and from every
+## machine - not just ours to it, which stays on this machine); else ours.
+func _measured() -> NetSession:
+	return Net.local_server.session if Net.local_server else Net
 
 
 ## What the game's session is doing, for the stats' first line.
 func _net_title() -> String:
+	if Net.local_server:
+		return "hosting (the server here), %d machine(s)" % Net.local_server.session.connected_machines().size()
 	match Net.state:
 		NetSession.State.HOSTING:
 			return "hosting, %d other machine(s)" % (Net.machines().size() - 1)

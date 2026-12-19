@@ -10,6 +10,15 @@ func after_each() -> void:
 	Net.leave_now()
 
 
+func _until(condition: Callable, seconds := 3.0) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
+	while not condition.call():
+		if Time.get_ticks_msec() > deadline:
+			return false
+		await get_tree().process_frame
+	return true
+
+
 func _start(round_seed := 0) -> Game:
 	GameSettings.round_countdown = false
 	var game: Game = GameScene.instantiate()
@@ -25,13 +34,19 @@ func test_offline_this_machine_hosts_everything() -> void:
 	assert_eq(Net.local_peer_id(), Net.HOST_PEER)
 
 
-func test_hosting_counts_as_online() -> void:
+func test_hosting_runs_the_server_here_and_joins_it_as_owner() -> void:
 	assert_eq(Net.host(Net.DEFAULT_PORT + 37), OK)
+	assert_true(Net.is_hosting())
+	assert_not_null(Net.local_server)
+	assert_true(Net.local_server.session.is_host(), "the server decides")
+	assert_true(await _until(func() -> bool: return Net.state == NetSession.State.JOINED and Net.is_owner()))
 	assert_true(Net.is_online())
-	assert_true(Net.is_host(), "the server is the host")
-	assert_eq(Net.local_peer_id(), Net.HOST_PEER)
+	assert_false(Net.is_host(), "this machine plays like everyone else")
+	var server := Net.local_server
 	Net.leave()
 	assert_false(Net.is_online())
+	assert_null(Net.local_server, "the server stops with it")
+	assert_false(server.session.is_online())
 
 
 func test_versions_must_match() -> void:

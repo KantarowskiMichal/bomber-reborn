@@ -84,7 +84,7 @@ func look(direction: Vector2i) -> void:
 
 func _process(delta: float) -> void:
 	if target_position != Vector2.INF:
-		position = position.lerp(target_position, 1.0 - exp(-Player.CATCH_UP_RATE * delta))
+		position = Arena.replica_step(_arena, position, target_position, delta)
 		cell = Grid.world_to_grid(position)
 		return
 	if _arena.authority:

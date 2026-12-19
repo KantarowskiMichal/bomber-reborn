@@ -2,7 +2,9 @@ extends NetSession
 ## The game's network session (see NetSession). Autoloaded as "Net".
 ##
 ## Game code asks Net instead of assuming the game is local:
-##   Net.is_host()        - should this machine decide this?
+##   Net.is_host()        - should this machine decide this? (offline; online
+##                          the party's server does - see GameServer)
+##   Net.is_owner()       - may this machine run the party (create the match...)?
 ##   Net.local_peer_id()  - which machine is this? (players belong to one,
 ##                          see Lobby party slots and Player.peer)
 ##   Net.is_online()      - hosting or in a party?
@@ -10,6 +12,9 @@ extends NetSession
 ## Keeps the Lobby in step with the party: this machine's players (edited on
 ## the Players screen) are shared with the party, and online Lobby.players is
 ## the whole party - everyone's players. Leaving goes back to just ours.
+##
+## Hosting runs the party's GameServer here (local_server), and joins it as
+## its owner - from then on this machine plays like every other.
 
 ## Set while copying the party into the Lobby, so that doesn't count as an edit.
 var _applying_party := false
@@ -17,6 +22,10 @@ var _applying_party := false
 var _pending_round: Dictionary = {}
 ## Client: our own match rules, while the host's are in use.
 var _own_match_settings: Dictionary = {}
+## Hosting: the party's server, here (see host).
+var local_server: GameServer = null
+## One we stopped, still saying goodbye (it holds the port until it's done).
+var _closing_server: GameServer = null
 
 
 func _ready() -> void:
@@ -32,10 +41,62 @@ func _ready() -> void:
 	_watch_lobby.call_deferred()
 
 
-## Hosting or joining shares our players as they are now.
+## Hosts a party on `port`: runs its GameServer here and joins it like
+## everyone else, as the room's owner. Hosting or joining shares our players
+## as they are now.
 func host(port: int = DEFAULT_PORT) -> Error:
-	_watch_lobby()
-	return super.host(port)
+	var err := join("127.0.0.1:%d" % port)  # (leaves first - a server of ours stops)
+	if err != OK:
+		return err
+	_stop_server(true)  # (one still closing lets go of the port now)
+	var server := GameServer.new()
+	server.name = "GameServer"
+	get_tree().root.add_child(server)
+	err = server.start(port, token)
+	if err != OK:
+		server.free()
+		leave()
+		return err
+	local_server = server
+	hosted_port = port
+	return OK
+
+
+## True while the party's server runs on this machine (see host).
+func is_hosting() -> bool:
+	return state == State.HOSTING or local_server != null
+
+
+## Leaves the party - hosting, it closes for everyone.
+func leave() -> void:
+	super.leave()
+	_stop_server(false)
+
+
+func leave_now() -> void:
+	_stop_server(true)  # (the port is free at once)
+	super.leave_now()
+
+
+func _stop_server(now: bool) -> void:
+	if local_server:
+		local_server.stop(now)
+		_closing_server = null if now else local_server
+		local_server = null
+	elif now and is_instance_valid(_closing_server):
+		_closing_server.stop(true)
+		_closing_server = null
+
+
+## The room's owner: asks the party's server to start the match (see
+## GameServer) - our match settings with it, and our custom levels.
+func start_match(levels: Array[String], wins: int, shuffle: bool) -> void:
+	var custom := {}
+	for path in levels:
+		if not path.begins_with("res://"):
+			custom[path] = FileAccess.get_file_as_string(path)
+	send_request("start_match", { "levels": levels, "wins": wins, "shuffle": shuffle,
+		"level_rules": GameSettings.match_level_rules, "settings": Game.changed_match_settings(), "custom": custom })
 
 
 func join(address: String) -> Error:
@@ -97,21 +158,20 @@ func _on_round_received(data: Dictionary) -> void:
 		Log.warn("Net", "Our %s isn't the host's - asking for it whole" % data.get("level_path"))
 		send_request("whole_round")
 		return
-	_play_by_host_rules(data.get("settings", {}))
+	if local_server == null:  # (ours plays by our settings already)
+		_play_by_host_rules(data.get("settings", {}))
 	_pending_round = data
 	SceneRouter.goto_online_round()
 
 
-## The match settings the host sent, and the defaults for the rest (it sends
-## only those that aren't - see Game._round_data_without_level). Ours come
-## back after the game (_restore_own_match_settings).
+## The match settings the host sent, and the defaults for the rest (see
+## Game.use_match_settings). Ours come back after the game
+## (_restore_own_match_settings).
 func _play_by_host_rules(settings: Dictionary) -> void:
 	if _own_match_settings.is_empty():
 		for key in SettingsCatalog.keys(SettingsCatalog.MATCH):
 			_own_match_settings[key] = GameSettings.get(key)
-	for key in SettingsCatalog.keys(SettingsCatalog.MATCH):
-		if GameSettings.DEFAULTS.has(key):
-			GameSettings.set(key, settings.get(key, GameSettings.DEFAULTS[key]))
+	Game.use_match_settings(settings)
 
 
 func has_pending_round() -> bool:

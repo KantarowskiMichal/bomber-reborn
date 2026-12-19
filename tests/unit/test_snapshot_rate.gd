@@ -10,7 +10,7 @@ const TICK := 1.0 / GameSync.SNAPSHOT_RATE
 class KeptSession extends NetSession:
 	var sent: Array[PackedByteArray] = []
 
-	func send_snapshot(snapshot: PackedByteArray) -> void:
+	func send_snapshot(snapshot: PackedByteArray, _peers: Array[int] = []) -> void:
 		sent.append(snapshot)
 
 

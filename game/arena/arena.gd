@@ -94,6 +94,10 @@ var authority := true
 ## Nobody watches this game: it's a server's (see Game.is_server) - it
 ## decides and tells, but plays no sound here.
 var is_server := false
+## Online, on a client whose host runs on this machine (the host's own - see
+## GameServer): snapshots come every frame, so copies of players, bombs and
+## decoys are shown right where the host has them, no glide (replica_step).
+var snap_replicas := false
 
 ## The round is decided (see freeze_round): players and bombs are frozen,
 ## fire kills nobody and sets off nothing; belts, power-ups, fire fading
@@ -3046,6 +3050,15 @@ func play_sound(sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
 ## with no arena (e.g. in a test).
 static func play_sound_in(arena: Arena, sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
 	return arena.play_sound(sound, extra_db, pitch) if arena else Audio.play(sound, extra_db, pitch)
+
+
+## Replicated: a client's copy at `from` moving toward `to`, where the host
+## has it - a glide (Player.CATCH_UP_RATE), or there at once with
+## snap_replicas.
+static func replica_step(arena: Arena, from: Vector2, to: Vector2, delta: float) -> Vector2:
+	if arena and arena.snap_replicas:
+		return to
+	return from.lerp(to, 1.0 - exp(-Player.CATCH_UP_RATE * delta))
 
 
 ## The arena `node` is in (it, or one of its parents) - null if none.

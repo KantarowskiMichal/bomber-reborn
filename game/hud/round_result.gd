@@ -206,5 +206,6 @@ func _on_continue_pressed() -> void:
 		return
 	_waiting_to_continue = false
 	_countdown.stop()
-	Audio.play_ui(&"ui_confirm")
+	if Game.is_watched(self):
+		Audio.play_ui(&"ui_confirm")
 	continue_requested.emit()

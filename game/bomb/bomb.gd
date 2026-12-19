@@ -184,7 +184,7 @@ func _process(delta: float) -> void:
 	_move_time_left = maxf(0.0, _move_time_left - delta)
 	_update_cell_marker()
 	if not authority:
-		position = position.lerp(replica_target, 1.0 - exp(-Player.CATCH_UP_RATE * delta))
+		position = Arena.replica_step(_arena, position, replica_target, delta)
 	_animate(delta)
 
 
