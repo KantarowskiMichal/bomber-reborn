@@ -60,7 +60,8 @@ enum Raw { SNAPSHOT = 1, INPUT = 2 }
 const LATEST_CHANNEL := 1
 ## The round (see round_received) goes zstd-packed; unpacked, it's at most this.
 const ROUND_MAX_BYTES := 16 << 20
-## Machines in a party, host included.
+## Machines in a party, the host's own included - each connects to the
+## party's server (see GameServer), which plays nobody itself.
 const MAX_MACHINES := 8
 ## Seconds a turned-away client gets to read why before being disconnected.
 const KICK_DELAY := 0.3
@@ -340,7 +341,7 @@ func host(port: int = DEFAULT_PORT) -> Error:
 	if _closing:  # still saying goodbye on the port we want
 		_finish_closing(_closing)
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(port, MAX_MACHINES - 1)
+	var err := peer.create_server(port, MAX_MACHINES)
 	if err != OK:
 		return err
 	_api.multiplayer_peer = peer

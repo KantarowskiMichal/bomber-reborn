@@ -179,6 +179,19 @@ class SnapshotCounter extends RefCounted:
 		pass
 
 
+func test_a_full_party_fits_every_machine_connects_to_the_server() -> void:
+	assert_true(await _open(owner_machine.token))
+	var more: Array[NetSession] = []
+	for i in NetSession.MAX_MACHINES - 2:
+		var session := _session("More%d" % i, "joy%d" % i, 2 + i)
+		session.join("127.0.0.1:%d" % PORT)
+		more.append(session)
+	assert_true(await _until(func() -> bool: return server.session.party.size() == NetSession.MAX_MACHINES, 8.0),
+		"%d of %d" % [server.session.party.size(), NetSession.MAX_MACHINES])
+	for session in more:
+		session.leave_now()
+
+
 func test_a_server_of_its_own_takes_its_port_from_the_command_line() -> void:
 	assert_true(ServerMain.wanted(PackedStringArray(["--server"])))
 	assert_false(ServerMain.wanted(PackedStringArray([])))
