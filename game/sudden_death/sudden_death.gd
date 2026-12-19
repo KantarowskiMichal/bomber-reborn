@@ -171,7 +171,7 @@ func begin(chosen: int) -> void:
 		return
 	scenario = chosen
 	time_left = 0.0
-	Arena.play_sound_in(arena, &"sudden_death")
+	Arena.play_sound_everywhere_in(arena, &"sudden_death")
 	_drop_interval = _sky("interval")
 	_drop_wait = 0.6  # a moment to read the banner
 	_per_drop = _sky("count")
@@ -467,7 +467,7 @@ func _tag_free(free_id: int, left: float, safe: float) -> void:
 
 func _show_tag(free_id: int, left: float, safe: float) -> void:
 	if free_id != _tag.free_id and _tag.free_id != 0:
-		Arena.play_sound_in(arena, &"tag_switch")
+		Arena.play_sound_everywhere_in(arena, &"tag_switch")
 	_tag.free_id = free_id
 	_tag.time_left = left
 	_tag.safe_left = safe

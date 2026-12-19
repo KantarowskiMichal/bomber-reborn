@@ -74,7 +74,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	if not _melt_sound_played and _time >= CHOKE_TIME:
 		_melt_sound_played = true
-		Arena.play_sound_in(Arena.of(self), &"player_melt")
+		Arena.play_sound_everywhere_in(Arena.of(self), &"player_melt")
 	if _time >= CHOKE_TIME + COLLAPSE_TIME + FUMES_TIME:
 		queue_free()
 		return

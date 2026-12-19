@@ -448,17 +448,10 @@ func _burn() -> void:
 # ONLINE
 # =============================================================================
 
-## Host: what clients need to show it.
-func snapshot() -> Array:
-	return [held, aim, laser_pos, uses_left, waiting.map(func(entry: Array) -> int: return entry[0])]
-
-
-func apply_snapshot(state: Array) -> void:
-	held = state[0]
-	aim = state[1]
-	uses_left = state[3]
-	waiting = (state[4] as Array).map(func(item: int) -> Array: return [item, 1])
-	var beam_at: Vector2 = state[2]
+## Client: where the host's player aims and steers the laser (INF: they
+## don't) - see SnapshotCodec.
+func apply_aim(aim_at: Vector2, beam_at: Vector2) -> void:
+	aim = aim_at
 	if beam_at == Vector2.INF:
 		_stop_laser()
 	else:
@@ -466,6 +459,15 @@ func apply_snapshot(state: Array) -> void:
 			_start_laser(beam_at)
 		laser_pos = beam_at
 		_beam.target_position = beam_at
+	queue_redraw()
+
+
+## Client: what the host's player holds, its uses left, and the items
+## waiting after it.
+func apply_items(item: int, uses: int, waiting_items: Array) -> void:
+	held = item as Player.ItemType
+	uses_left = uses
+	waiting = waiting_items.map(func(waiting_item: int) -> Array: return [waiting_item, 1])
 	queue_redraw()
 
 

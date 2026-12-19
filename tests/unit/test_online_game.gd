@@ -16,6 +16,7 @@ var _round_data: Dictionary = {}
 
 func before_each() -> void:
 	_round_data = {}
+	EventCodec.unpacked_kinds.clear()
 	GameSettings.round_countdown = false
 	GameSettings.draw_window = 0.0
 	GameSettings.bomb_fuse_time = 0.6
@@ -26,6 +27,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	assert_eq(EventCodec.unpacked_kinds, {}, "every event in the round packed small (see EventCodec.EVENTS)")
 	for action in ["kb_wasd_bomb", "kb_wasd_left"]:
 		_key(action, false)
 	get_tree().paused = false
@@ -147,6 +149,26 @@ func test_explosion_and_death_come_from_the_host() -> void:
 	assert_true(await _until(func() -> bool: return client_game.game_over), "round over")
 	assert_eq(client_game.round_winners, [client_game.players[0]] as Array[Player], "the host's player won")
 	assert_true(client_game.get_node("RoundResult").visible)
+
+
+func test_the_client_hears_what_the_host_does() -> void:
+	assert_true(await _start_round())
+	var heard := { "host": [], "client": [] }
+	# (one Audio for both machines here: a blast heard a moment later counts as a chain's)
+	var note := func(sound: StringName, machine: String) -> void:
+		heard[machine].append(&"explosion" if sound == &"explosion_chain" else sound)
+	_host_arena().sound_heard.connect(note.bind("host"))
+	_client_arena().sound_heard.connect(note.bind("client"))
+	var cell: Vector2i = _host_arena()._soft_blocks.keys()[0]
+	_host_arena()._soft_blocks[cell].destroy()
+	await _tap(&"kb_wasd_bomb")  # the client's player stands on its own bomb
+	assert_true(await _until(func() -> bool: return client_game.game_over, 8.0), "round over")
+	await wait_seconds(2.0)  # (the death animation plays out)
+	for sound: StringName in [&"block_break", &"bomb_place", &"explosion", &"player_death"]:
+		assert_has(heard["host"], sound)
+	heard["host"].sort()
+	heard["client"].sort()
+	assert_eq(heard["client"], heard["host"], "each sound once - played itself, or sent by the host")
 
 
 func test_poison_shows_and_kills_on_the_client_too() -> void:

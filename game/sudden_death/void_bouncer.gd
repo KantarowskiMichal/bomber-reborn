@@ -54,7 +54,7 @@ func hop(from: Vector2i, target: Vector2i, duration: float) -> void:
 	_time = 0.0
 	_hopping = true
 	if not _from_sky:
-		Arena.play_sound_in(Arena.of(self), &"void_hop")
+		Arena.play_sound_everywhere_in(Arena.of(self), &"void_hop")
 
 
 ## Nothing left to break: one last leap, up and away.

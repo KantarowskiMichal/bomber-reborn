@@ -522,8 +522,21 @@ func _follow_host(delta: float) -> void:
 		_motion.jump(target_position, arena.replica_clock if arena else null)
 	else:
 		position = _motion.step(arena, position, target_position, delta)
+	_count_down_replica(delta)
 	_tick_idle(delta)
 	_show_state()
+
+
+## Replicated: timers that only count down on the host count down here too -
+## a snapshot brings one only when it's set (see SnapshotCodec). The host
+## says when one's over.
+func _count_down_replica(delta: float) -> void:
+	invulnerable_time = maxf(invulnerable_time - delta, 0.0)
+	for i in _bomb_reloads.size():
+		_bomb_reloads[i] = maxf(_bomb_reloads[i] - delta, 0.0)
+	for table: Dictionary in [curses, blessings]:
+		for kind: int in table:
+			table[kind] = maxf(table[kind] - delta, 0.0)
 
 
 ## 1-based id (Player 1 = 1). Used for scores, spawn order and logs.
@@ -685,7 +698,7 @@ func kill(by_falling := false) -> void:
 		items.on_death()
 	is_alive = false
 	visible = false
-	Arena.play_sound_in(arena, &"player_fall" if by_falling else &"player_death")
+	Arena.play_sound_everywhere_in(arena, &"player_fall" if by_falling else &"player_death")
 	Log.info(_tag(), "Killed!")
 	died.emit(self)
 
@@ -708,7 +721,7 @@ func _lose_life(by_falling: bool) -> void:
 	daze_time = 0.0
 	daze_build = 0.0
 	velocity = Vector2.ZERO
-	Arena.play_sound_in(arena, &"player_fall" if by_falling else &"player_death")
+	Arena.play_sound_everywhere_in(arena, &"player_fall" if by_falling else &"player_death")
 	Log.info(_tag(), "Lost a life - %d left" % root().lives)
 	life_lost.emit(self)
 	if arena and arena.authority:
@@ -867,7 +880,7 @@ func _lose_body(by_falling: bool) -> void:
 		items.dropped.clear()
 	is_alive = false
 	visible = false
-	Arena.play_sound_in(arena, &"player_fall" if by_falling else &"player_death")
+	Arena.play_sound_everywhere_in(arena, &"player_fall" if by_falling else &"player_death")
 	Log.info(_tag(), "Lost a body - playing on with the others")
 	body_lost.emit(self)
 

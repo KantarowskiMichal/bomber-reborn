@@ -24,10 +24,16 @@ extends Node
 ## Connecting is plain UDP (ENet): the host forwards the port on their
 ## router, or uses a tunnel/VPN that carries UDP (playit.gg, Tailscale...).
 ##
-## Playing (see GameSync): the host runs the game. Four channels carry it:
+## Playing (see GameSync): the host runs the game. This carries it:
 ## - events, host -> everyone, reliable: a round starts, a bomb is placed,
 ##   someone dies... A client loading the round meanwhile gets them once its
-##   game is listening (game_listener), in order.
+##   game is listening (game_listener), in order. What happens in the arena
+##   goes packed (raw bytes - see EventCodec), the round's flow as it is.
+## - what's only for show, host -> everyone, unreliable (one lost doesn't
+##   matter - see SHOW_CHANNEL): events that only show something for a
+##   moment (EventCodec.SHOW_ONLY), and sounds - a gameplay sound's number
+##   (see send_sound), only those clients don't come to by themselves (see
+##   Arena.play_sound_everywhere).
 ## - snapshots, host -> everyone, unreliable: where everything is now, many
 ##   times a second; a lost one is simply replaced by the next. Raw bytes
 ##   (see Raw), packed once and sent as they are to every machine.
@@ -46,18 +52,23 @@ extends Node
 ## DROP_TIMEOUT_MS without an answer; shorter hiccups don't disconnect.
 
 ## Bumped whenever what machines send each other changes.
-const PROTOCOL_VERSION := 6
+const PROTOCOL_VERSION := 7
 const DEFAULT_PORT := 25565
 ## The host's machine id (and every player's in an offline game).
 const HOST_PEER := 1
 ## Addresses of this machine.
 const LOOPBACK: Array[String] = ["127.0.0.1", "::1", "::ffff:127.0.0.1"]
 ## Raw messages (SceneMultiplayer.send_bytes - no RPC around them): their
-## first byte says what they are.
-enum Raw { SNAPSHOT = 1, INPUT = 2 }
+## first byte says what they are. Events go reliably on channel 0, like the
+## RPCs - in order with them.
+enum Raw { SNAPSHOT = 1, INPUT = 2, EVENT = 3, SOUND = 4 }
 ## The ENet channel for what only the newest of matters (snapshots, a
 ## client's controls) - unreliable, and late ones are dropped.
 const LATEST_CHANNEL := 1
+## The ENet channel for what's only for show (sounds, some events - see
+## EventCodec.SHOW_ONLY) - unreliable, each as it comes, not held up by
+## anything else.
+const SHOW_CHANNEL := 2
 ## The round (see round_received) goes zstd-packed; unpacked, it's at most this.
 const ROUND_MAX_BYTES := 16 << 20
 ## Machines in a party, the host's own included - each connects to the
@@ -86,7 +97,7 @@ signal connection_ended(reason: String)
 signal round_received(data: Dictionary)
 ## Client: the host sent everyone back to the party screen.
 signal party_screen_requested
-## Client: a gameplay sound the host played.
+## Client: a gameplay sound the host played (see send_sound).
 signal sound_received(sound: StringName, extra_db: float, pitch: float)
 ## Host: a client asks for something (kind: "pause", "continue", ...).
 signal request_received(peer: int, kind: String, data: Variant)
@@ -135,6 +146,8 @@ var version_override := ""
 ## This machine's players: [{ "device", "model", "name" }].
 var _local_slots: Array[Dictionary] = []
 var _api: SceneMultiplayer
+## Every sound's name, by number (see _sound_names).
+static var _sounds: Array = []
 ## Host: each client's token.
 var _peer_tokens: Dictionary = {}  # peer id -> String
 ## Host: a game is being played (dropped machines are waited for).
@@ -584,6 +597,51 @@ func send_event(kind: String, data: Variant = null) -> void:
 			_event.rpc_id(peer, kind, data)
 
 
+## Host: tells every client something happened in the arena - packed (see
+## EventCodec), once for everyone. Reliable, in order with send_event's -
+## but what's only for show (EventCodec.SHOW_ONLY) goes unreliably, on
+## SHOW_CHANNEL.
+func send_arena_event(kind: String, data: Dictionary) -> void:
+	if state != State.HOSTING or _peer_tokens.is_empty():
+		return
+	var message := PackedByteArray([Raw.EVENT])
+	message.append_array(EventCodec.pack(kind, data))
+	var show_only := EventCodec.SHOW_ONLY.has(kind)
+	stats.count_bytes("sent", "show" if show_only else "event", message.size() + NetStats.RAW_HEADER,
+		_peer_tokens.size(), kind)
+	for peer: int in _peer_tokens:  # only machines in the party (not stale connections)
+		if show_only:
+			_api.send_bytes(message, peer, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE, SHOW_CHANNEL)
+		else:
+			_api.send_bytes(message, peer, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 0)
+
+
+## Host: a gameplay sound for every client to play (unreliable): its number
+## (its place in Audio.SOUNDS - a byte), then, only if they aren't the usual,
+## its extra volume and pitch (half precision each).
+func send_sound(sound: StringName, extra_db := 0.0, pitch := 1.0) -> void:
+	var number := _sound_names().find(sound)
+	if state != State.HOSTING or _peer_tokens.is_empty() or number < 0:
+		return
+	var out := ByteWriter.new()
+	out.u8(Raw.SOUND)
+	out.u8(number)
+	if extra_db != 0.0 or pitch != 1.0:
+		out.half(extra_db)
+		out.half(pitch)
+	var message := out.data()
+	stats.count_bytes("sent", "sound", message.size() + NetStats.RAW_HEADER, _peer_tokens.size())
+	for peer: int in _peer_tokens:
+		_api.send_bytes(message, peer, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE, SHOW_CHANNEL)
+
+
+## Every sound's name, by number (see send_sound).
+static func _sound_names() -> Array:
+	if _sounds.is_empty():
+		_sounds = Audio.SOUNDS.keys()
+	return _sounds
+
+
 ## Host: tells one client something (e.g. the round, after it reconnects).
 func send_event_to(peer: int, kind: String, data: Variant = null) -> void:
 	if state == State.HOSTING:
@@ -675,8 +733,6 @@ func update_stats(delta: float) -> void:
 ## Which kind of traffic (see NetStats.CHANNELS) an event is.
 static func _event_traffic(kind: String) -> String:
 	match kind:
-		"sound":
-			return "sound"
 		"round":
 			return "round"
 	return "event"
@@ -697,8 +753,6 @@ func _event(kind: String, data: Variant) -> void:
 		"party_screen":
 			_queued_events.clear()
 			party_screen_requested.emit()
-		"sound":
-			sound_received.emit(StringName(data[0]), data[1], data[2])
 		_:
 			_queued_events.append([kind, data])
 			_deliver_queued_events()
@@ -717,6 +771,22 @@ func _on_raw_message(sender: int, message: PackedByteArray) -> void:
 			stats.count_bytes("received", "input", message.size() + NetStats.RAW_HEADER)
 			if state == State.HOSTING and _peer_tokens.has(sender):
 				input_received.emit(sender, message.slice(1))
+		Raw.SOUND:
+			stats.count_bytes("received", "sound", message.size() + NetStats.RAW_HEADER)
+			var input := ByteReader.new(message.slice(1))
+			var number := input.u8()
+			var extra_db := input.half() if input.left() > 0 else 0.0
+			var pitch := input.half() if input.left() > 0 else 1.0
+			if state == State.JOINED and sender == HOST_PEER and not input.short and number < _sound_names().size():
+				sound_received.emit(_sound_names()[number], extra_db, pitch)
+		Raw.EVENT:
+			var event := EventCodec.unpack(message.slice(1))
+			var kind: String = event[0] if not event.is_empty() else "?"
+			stats.count_bytes("received", "show" if EventCodec.SHOW_ONLY.has(kind) else "event",
+				message.size() + NetStats.RAW_HEADER, 1, kind)
+			if state == State.JOINED and sender == HOST_PEER and not event.is_empty():
+				_queued_events.append(event)
+				_deliver_queued_events()
 
 
 @rpc("any_peer", "call_remote", "reliable")

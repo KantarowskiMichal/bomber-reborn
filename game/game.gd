@@ -454,7 +454,7 @@ func round_data_for_rejoin() -> Dictionary:
 	var bombs: Array = []
 	for bomb in _arena.all_bombs():
 		bombs.append({ "id": bomb.net_id, "cell": bomb.grid_pos, "range": bomb.explosion_range,
-			"color": bomb.get_color(), "fuse": bomb.fuse_left() })
+			"color": bomb.get_color(), "fuse": bomb.fuse_left(), "quiet": true })
 	data["state"] = {
 		"started": round_started,
 		"out": players.filter(func(p: Player) -> bool: return not p.team_in_round()).map(func(p: Player) -> int: return p.get_player_id()),

@@ -329,11 +329,6 @@ func play(sound: StringName, extra_db := 0.0, pitch := 1.0) -> bool:
 	return _play(sound, extra_db, pitch)
 
 
-## A gameplay sound the host played.
-func play_from_host(sound: StringName, extra_db: float, pitch: float) -> void:
-	_play(sound, extra_db, pitch)
-
-
 ## Sounds of what happens in a round (not menus, pausing or the countdown,
 ## which every machine plays itself).
 static func is_gameplay_sound(sound: StringName) -> bool:

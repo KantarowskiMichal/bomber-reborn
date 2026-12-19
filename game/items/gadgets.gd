@@ -11,6 +11,7 @@ var arena: Arena
 ## Land mines by cell.
 var _mines: Dictionary = {}  # Vector2i -> LandMine
 var _decoys: Array[Decoy] = []
+## Decoys' ids (see SnapshotCodec): 1 to 65535, then round again.
 var _next_decoy_id := 1
 ## Portal pairs: the pads of each (an id -> cells), for taking them away.
 var _portals: Dictionary = {}  # int -> Array[Vector2i]
@@ -109,7 +110,7 @@ func decoys() -> Array[Decoy]:
 ## wanders off, for GameSettings.item_decoy_time.
 func add_decoy(owner: Player) -> void:
 	var id := _next_decoy_id
-	_next_decoy_id += 1
+	_next_decoy_id = _next_decoy_id % 0xFFFF + 1
 	_spawn_decoy(id, owner, owner.position)
 	arena.report("decoy", { "id": id, "player": owner.get_player_id(), "at": owner.position })
 	GameClock.timer(self, GameSettings.item_decoy_time).timeout.connect(func() -> void:
@@ -140,7 +141,7 @@ func _puff(at: Vector2) -> void:
 	var puff := SmokePuff.new()
 	puff.position = at
 	Arena.add_visual_in(arena, puff, self)
-	Arena.play_sound_in(arena, &"decoy_poof")
+	Arena.play_sound_everywhere_in(arena, &"decoy_poof")
 
 
 # =============================================================================
@@ -159,7 +160,7 @@ func _show_smoke(data: Dictionary) -> void:
 	var cloud := SmokeCloud.new()
 	cloud.setup(Grid.grid_to_world(data["cell"]), data["radius"], data["time"])
 	add_child(cloud)
-	Arena.play_sound_in(arena, &"smoke_bomb")
+	Arena.play_sound_everywhere_in(arena, &"smoke_bomb")
 
 
 ## True if `point` (arena px) is hidden in a smoke cloud (see SmokeCloud).
@@ -199,7 +200,7 @@ func _show_shockwave(at: Vector2) -> void:
 	var ring := ShockwaveRing.new()
 	ring.setup(at, GameSettings.item_shockwave_radius * Grid.TILE_SIZE)
 	Arena.add_visual_in(arena, ring, self)
-	Arena.play_sound_in(arena, &"shockwave")
+	Arena.play_sound_everywhere_in(arena, &"shockwave")
 
 
 ## Host: `a` and `b` trade places - after a beam joins them for
@@ -228,7 +229,7 @@ func _show_swap(data: Dictionary) -> void:
 	var beam := SwapBeam.new()
 	beam.setup(arena.get_player_by_id(data["a"]), arena.get_player_by_id(data["b"]), data["time"])
 	Arena.add_visual_in(arena, beam, self)
-	Arena.play_sound_in(arena, &"swap_ray")
+	Arena.play_sound_everywhere_in(arena, &"swap_ray")
 
 
 ## Host: a random curse (by the curses' weights - see Powerup.roll_curse)
@@ -297,7 +298,7 @@ func _show_orbital(data: Dictionary) -> void:
 	var marker := OrbitalMarker.new()
 	marker.setup(Grid.grid_to_world(data["cell"]), data["radius"] * Grid.TILE_SIZE, data["delay"])
 	Arena.add_visual_in(arena, marker, self)
-	Arena.play_sound_in(arena, &"orbital_lock")
+	Arena.play_sound_everywhere_in(arena, &"orbital_lock")
 
 
 ## Host: a missile onto `cell` (its crosshair shows `warning` seconds).
@@ -336,7 +337,7 @@ func place_portal(cell: Vector2i, id: int, color: Color, complete: bool) -> void
 func _add_portal(cell: Vector2i, id: int, color: Color) -> void:
 	arena.add_portal(cell, id, color)
 	(_portals.get_or_add(id, []) as Array).append(cell)
-	Arena.play_sound_in(arena, &"portal_place")
+	Arena.play_sound_everywhere_in(arena, &"portal_place")
 
 
 # =============================================================================

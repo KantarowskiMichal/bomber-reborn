@@ -219,7 +219,7 @@ func _show_button(pos: Vector2i, pressed: bool, on: bool, timer: float) -> void:
 	if button.is_empty():
 		return
 	if pressed and not button["pressed"]:
-		Arena.play_sound_in(arena, &"button_press")
+		Arena.play_sound_everywhere_in(arena, &"button_press")
 	button["pressed"] = pressed
 	button["on"] = on
 	(button["node"] as ButtonTile).set_state(pressed, on, timer)
@@ -286,7 +286,7 @@ func _set_gate(pos: Vector2i, open: bool, at_once := false) -> void:
 		arena.lose_powerup(pos)
 		arena.grid[pos.x][pos.y] = Arena.CellType.HARD_BLOCK
 	if not at_once:
-		Arena.play_sound_in(arena, &"gate_open" if open else &"gate_shut")
+		Arena.play_sound_everywhere_in(arena, &"gate_open" if open else &"gate_shut")
 
 
 ## Client: shows what the host's buttons and gates did ("button",

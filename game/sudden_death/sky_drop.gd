@@ -57,7 +57,7 @@ func _ready() -> void:
 	_faller.z_as_relative = false
 	_faller.draw.connect(_draw_faller)
 	add_child(_faller)
-	Arena.play_sound_in(Arena.of(self), &"sky_target")
+	Arena.play_sound_everywhere_in(Arena.of(self), &"sky_target")
 
 
 ## The round is over: the crosshair fades and nothing lands.
@@ -77,7 +77,7 @@ func _process(delta: float) -> void:
 	var falling_from := warning - _fall_time()
 	if not _sound_played and _time >= falling_from:
 		_sound_played = true
-		Arena.play_sound_in(Arena.of(self), &"sky_whistle" if kind == Kind.BOMB else &"missile_whoosh")
+		Arena.play_sound_everywhere_in(Arena.of(self), &"sky_whistle" if kind == Kind.BOMB else &"missile_whoosh")
 	if not _landed and _time >= warning:
 		_landed = true
 		landed.emit(self)

@@ -15,9 +15,10 @@ extends RefCounted
 ## when ENet dropped some of what it was given); not the IP and UDP headers,
 ## UDP_IP_HEADER more a packet.
 
-## Kinds of traffic, and the ENet channel each goes on (0 reliable, 1 unreliable).
+## Kinds of traffic, and how each goes: 0 reliably, 1 not (see NetSession's
+## channels).
 const CHANNELS := {
-	"snapshot": 1, "input": 1, "event": 0, "sound": 0, "round": 0, "request": 0, "lobby": 0,
+	"snapshot": 1, "input": 1, "event": 0, "show": 1, "sound": 1, "round": 0, "request": 0, "lobby": 0,
 }
 ## Bytes of RPC header a message carries besides its arguments (about).
 const RPC_HEADER := 4

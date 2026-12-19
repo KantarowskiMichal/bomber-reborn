@@ -35,8 +35,6 @@ func _ready() -> void:
 	connection_ended.connect(_on_connection_ended)
 	round_received.connect(_on_round_received)
 	party_screen_requested.connect(_on_party_screen_requested)
-	sound_received.connect(func(sound: StringName, extra_db: float, pitch: float) -> void:
-		Audio.play_from_host(sound, extra_db, pitch))
 	# The Lobby autoload comes after this one.
 	_watch_lobby.call_deferred()
 

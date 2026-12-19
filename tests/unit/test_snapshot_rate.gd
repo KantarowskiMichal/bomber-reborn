@@ -21,7 +21,7 @@ class KeptSession extends NetSession:
 class FixedSync extends GameSync:
 	var next := PackedByteArray([1])
 
-	func make_snapshot() -> PackedByteArray:
+	func make_snapshot(_full := false) -> PackedByteArray:
 		return next
 
 
