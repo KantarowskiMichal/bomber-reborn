@@ -68,6 +68,16 @@ func _start_round() -> bool:
 	return true
 
 
+func test_a_client_whose_level_differs_gets_the_round_whole() -> void:
+	assert_true(await _start_round())
+	assert_true(_round_data.has("level_path"), "the game's own level: just which")
+	_round_data = {}
+	client.send_request("whole_round")  # (what Net asks when its copy isn't the host's)
+	assert_true(await _until(func() -> bool: return not _round_data.is_empty()))
+	assert_true(_round_data.has("level"), "the level itself")
+	assert_true(_round_data.has("state"), "as it is now")
+
+
 func _host_arena() -> Arena:
 	return host_game.get_node("Arena")
 

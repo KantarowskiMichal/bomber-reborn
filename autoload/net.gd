@@ -89,16 +89,29 @@ func _on_state_changed() -> void:
 # ROUNDS (client)
 # =============================================================================
 
-## The host started a round: play by its rules, and load it.
+## The host started a round: play by its rules (the defaults, but for those
+## it sent), and load it - unless our copy of its level isn't the host's:
+## then we ask for the whole round (see Game.round_level).
 func _on_round_received(data: Dictionary) -> void:
+	if Game.round_level(data) == null:
+		Log.warn("Net", "Our %s isn't the host's - asking for it whole" % data.get("level_path"))
+		send_request("whole_round")
+		return
+	_play_by_host_rules(data.get("settings", {}))
+	_pending_round = data
+	SceneRouter.goto_online_round()
+
+
+## The match settings the host sent, and the defaults for the rest (it sends
+## only those that aren't - see Game._round_data_without_level). Ours come
+## back after the game (_restore_own_match_settings).
+func _play_by_host_rules(settings: Dictionary) -> void:
 	if _own_match_settings.is_empty():
 		for key in SettingsCatalog.keys(SettingsCatalog.MATCH):
 			_own_match_settings[key] = GameSettings.get(key)
-	for key: String in data.get("settings", {}):
+	for key in SettingsCatalog.keys(SettingsCatalog.MATCH):
 		if GameSettings.DEFAULTS.has(key):
-			GameSettings.set(key, data["settings"][key])
-	_pending_round = data
-	SceneRouter.goto_online_round()
+			GameSettings.set(key, settings.get(key, GameSettings.DEFAULTS[key]))
 
 
 func has_pending_round() -> bool:

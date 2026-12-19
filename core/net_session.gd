@@ -55,6 +55,8 @@ enum Raw { SNAPSHOT = 1 }
 ## The ENet channel for what only the newest of matters (snapshots, held
 ## directions) - unreliable, and late ones are dropped.
 const LATEST_CHANNEL := 1
+## The round (see round_received) goes zstd-packed; unpacked, it's at most this.
+const ROUND_MAX_BYTES := 16 << 20
 ## Machines in a party, host included.
 const MAX_MACHINES := 8
 ## Seconds a turned-away client gets to read why before being disconnected.
@@ -503,6 +505,8 @@ func _end(reason: String) -> void:
 ## Host: tells every client something happened (reliable, in order).
 func send_event(kind: String, data: Variant = null) -> void:
 	if state == State.HOSTING:
+		if kind == "round":
+			data = _pack_round(data)  # (once, for everyone)
 		stats.count("sent", _event_traffic(kind), [kind, data], _peer_tokens.size(), kind)
 		for peer: int in _peer_tokens:  # only machines in the party (not stale connections)
 			_event.rpc_id(peer, kind, data)
@@ -511,6 +515,8 @@ func send_event(kind: String, data: Variant = null) -> void:
 ## Host: tells one client something (e.g. the round, after it reconnects).
 func send_event_to(peer: int, kind: String, data: Variant = null) -> void:
 	if state == State.HOSTING:
+		if kind == "round":
+			data = _pack_round(data)
 		stats.count("sent", _event_traffic(kind), [kind, data], 1, kind)
 		_event.rpc_id(peer, kind, data)
 
@@ -548,6 +554,30 @@ func send_input(data: Dictionary, reliable: bool) -> void:
 		_client_input.rpc_id(HOST_PEER, data)
 
 
+## The round, packed: its size unpacked (4 bytes - zstd needs it), then the
+## round zstd-packed (it's mostly the level and the settings - see
+## Game._round_data_for_clients - which shrink to a tenth or so).
+static func _pack_round(data: Variant) -> PackedByteArray:
+	var bytes := var_to_bytes(data)
+	var packed := PackedByteArray()
+	packed.resize(4)
+	packed.encode_u32(0, bytes.size())
+	packed.append_array(bytes.compress(FileAccess.COMPRESSION_ZSTD))
+	return packed
+
+
+## The round, unpacked (see _pack_round) - {} if it isn't one.
+static func _unpack_round(data: Variant) -> Dictionary:
+	if not data is PackedByteArray or (data as PackedByteArray).size() <= 4:
+		return {}
+	var size := (data as PackedByteArray).decode_u32(0)
+	if size == 0 or size > ROUND_MAX_BYTES:
+		return {}
+	var bytes := (data as PackedByteArray).slice(4).decompress(size, FileAccess.COMPRESSION_ZSTD)
+	var round_data: Variant = bytes_to_var(bytes) if bytes.size() == size else null
+	return round_data if round_data is Dictionary else {}
+
+
 ## Measures another frame's traffic (see stats).
 func update_stats(delta: float) -> void:
 	stats.tick(delta)
@@ -570,8 +600,11 @@ func _event(kind: String, data: Variant) -> void:
 		return  # e.g. just left, while saying goodbye
 	match kind:
 		"round":
+			var round_data := _unpack_round(data)
+			if round_data.is_empty():
+				return
 			_queued_events.clear()  # a new round: anything older is stale
-			round_received.emit(data)
+			round_received.emit(round_data)
 		"party_screen":
 			_queued_events.clear()
 			party_screen_requested.emit()

@@ -88,6 +88,9 @@ var _sync: GameSync = null
 var _sudden_death: SuddenDeath = null
 var _sudden_death_hud: SuddenDeathHud = null
 var _level: LevelData
+## Host: the level's file if it's one of the game's own, as loaded (clients
+## have those too: the round tells them just which) - "" for a custom one.
+var _builtin_level_path := ""
 ## Client: already asked the host to play again / move on.
 var _requested := false
 
@@ -115,7 +118,7 @@ func _ready() -> void:
 	if MatchState.active and not is_client():
 		# Scores follow the players, whoever left the party since last round.
 		MatchState.use_roster(party.map(func(slot: Dictionary) -> int: return slot["model"]))
-	_level = LevelData.from_dict(round_data["level"]) if is_client() else _create_level()
+	_level = _client_level() if is_client() else _create_level()
 	# The level's own rules, if it has some, for this round (a client gets
 	# the host's rules, these included, with the round).
 	if not is_client() and not test_mode:
@@ -266,15 +269,31 @@ static func large_test_party() -> Array:
 const DUMMY_PEER := 1000
 
 
-## What a client needs to show this round: the level itself (custom levels
-## are only on the host), the seed, the players, the match rules and score.
+## What a client needs to show this round: the seed, the players, the match
+## rules and score, and the level - which of the game's own it is (with a
+## check it's the same as theirs), or the whole of a custom one (those are
+## only on the host). See round_level.
 func _round_data_for_clients(party: Array) -> Dictionary:
+	var data := _round_data_without_level(party)
+	if _builtin_level_path != "":
+		data["level_path"] = _builtin_level_path
+		data["level_hash"] = _level.to_dict().hash()
+	else:
+		data["level"] = _level.to_dict()
+	return data
+
+
+## The round's data (see _round_data_for_clients) but its level. Of the
+## match settings only those not at their defaults go: a client takes the
+## defaults for the rest (see Net._on_round_received).
+func _round_data_without_level(party: Array) -> Dictionary:
 	var settings := {}
 	for key in SettingsCatalog.keys(SettingsCatalog.MATCH):
-		settings[key] = GameSettings.get(key)
+		var value: Variant = GameSettings.get(key)
+		if value != GameSettings.DEFAULTS.get(key):
+			settings[key] = value
 	return {
 		"seed": round_seed,
-		"level": _level.to_dict(),
 		"party": party,
 		"settings": settings,
 		"match": {
@@ -282,6 +301,32 @@ func _round_data_for_clients(party: Array) -> Dictionary:
 			"scores": MatchState.scores, "wins_needed": MatchState.wins_needed,
 		},
 	}
+
+
+## The level a round's data says (see _round_data_for_clients): sent whole,
+## or one of the game's own - null if this machine's copy of it isn't the
+## host's (or it has none).
+static func round_level(data: Dictionary) -> LevelData:
+	if data.has("level"):
+		return LevelData.from_dict(data["level"])
+	var path := str(data.get("level_path", ""))
+	if not path.begins_with("res://"):
+		return null
+	var level := LevelData.load_file(path)
+	if level == null or level.to_dict().hash() != data.get("level_hash"):
+		return null
+	return level
+
+
+## Client: the round's level (see round_level). One this machine has another
+## copy of was asked for whole before the round loaded (Net._on_round_received).
+func _client_level() -> LevelData:
+	var level := round_level(round_data)
+	if level == null:
+		Log.error("Game", "This machine's %s isn't the host's - playing %s" % [round_data.get("level_path"),
+			LevelLibrary.DEFAULT_LEVEL])
+		level = LevelData.load_file(LevelLibrary.DEFAULT_LEVEL)
+	return level
 
 
 ## Sudden death for this round (not in the Test Arena), with its clock on
@@ -333,7 +378,7 @@ func _on_sudden_death_started(scenario: SuddenDeath.Scenario) -> void:
 ## Host: the round as it is now, for a machine that reconnected: the
 ## level with its broken blocks, power-ups on the ground, bombs, who's out.
 func round_data_for_rejoin() -> Dictionary:
-	var data := _round_data_for_clients(_party())
+	var data := _round_data_without_level(_party())
 	var level := LevelData.from_dict(_level.to_dict())
 	for x in level.width:
 		for y in level.height:
@@ -424,8 +469,10 @@ func _create_level() -> LevelData:
 	if path != "":
 		var level := LevelData.load_file(path)
 		if level:
+			_builtin_level_path = path if path.begins_with("res://") else ""
 			return level
 		Log.warn("Game", "Could not load level %s - playing %s" % [path, LevelLibrary.DEFAULT_LEVEL])
+	_builtin_level_path = LevelLibrary.DEFAULT_LEVEL
 	return LevelData.load_file(LevelLibrary.DEFAULT_LEVEL)
 
 
@@ -562,7 +609,11 @@ func _starting_pickup(setting: String) -> int:
 
 ## Host: a machine asks for something (see GameSync). The host's own asks
 ## come through here too, so everyone sees the same.
-func handle_request(_peer: int, kind: String, data: Variant) -> void:
+func handle_request(peer: int, kind: String, data: Variant) -> void:
+	if kind == "whole_round":
+		# (their copy of the level isn't ours - see Net._on_round_received)
+		session.send_event_to(peer, "round", round_data_for_rejoin())
+		return
 	if _finishing:
 		return  # the death animations finish first (nothing to pause or continue yet)
 	match kind:
