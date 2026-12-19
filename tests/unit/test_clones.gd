@@ -251,14 +251,11 @@ func test_a_lost_bodys_powers_can_scatter() -> void:
 	other.has_pierce = true
 	var kicks := player.has_kick
 	arena.kill_player(body, Vector2.ZERO)
-	for i in 40:  # (till they've landed - not just before they're off)
-		await wait_seconds(0.1)
-		if arena._flying_powerups.is_empty() and not arena.powerups.is_empty():
-			break
-	var dropped: Array[Powerup.Type] = []
-	for powerup: Powerup in arena.powerups.values():
-		dropped.append(powerup.type)
-	assert_eq(dropped, [Powerup.Type.THROW] as Array[Powerup.Type], "only what no other copy has")
+	# (what's thrown, as it flies: it may come down anywhere - a copy could pick it up)
+	var thrown: Array[Powerup.Type] = []
+	for powerup: Powerup in arena._flying_powerups.values():
+		thrown.append(powerup.type)
+	assert_eq(thrown, [Powerup.Type.THROW] as Array[Powerup.Type], "only what no other copy has")
 	assert_eq(player.has_kick, kicks)
 	assert_false(player.has_throw, "not handed on")
 
