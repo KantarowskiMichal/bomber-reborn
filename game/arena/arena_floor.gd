@@ -4,6 +4,9 @@ extends Node2D
 ## dark frame with a faint orange rim - and the level's painted floor
 ## (LevelData.paints, see FloorPaint). Purely visual.
 ##
+## The bottom of everything (z_index in arena.tscn): just under the holes
+## (Hole.Z_INDEX), which cover the floor where they are.
+##
 ## Uses _draw(), which Godot calls once and caches until queue_redraw().
 
 const FLOOR_TEXTURE := preload("res://game/arena/floor.svg")

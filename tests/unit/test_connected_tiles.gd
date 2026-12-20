@@ -27,6 +27,17 @@ func test_holes_know_their_hole_neighbors() -> void:
 	assert_eq(single.neighbors, TileConnections.N | TileConnections.NE)
 
 
+func test_holes_change_to_the_void_look_picked() -> void:
+	_build(["o."])
+	var hole: Hole = _tile(Vector2i(0, 0))
+	var before := GameSettings.void_look
+	GameSettings.void_look = GameSettings.VoidLook.RECEDING_WALLS
+	assert_eq((hole.material as ShaderMaterial).get_shader_parameter("look"), GameSettings.VoidLook.RECEDING_WALLS,
+		"a hole already there changes too")
+	GameSettings.void_look = before
+	assert_eq((hole.material as ShaderMaterial).get_shader_parameter("look"), before)
+
+
 func test_ice_knows_its_ice_neighbors_but_not_holes() -> void:
 	_build(["io", "i."])
 	var ice: Ice = _tile(Vector2i(0, 0))
@@ -93,14 +104,19 @@ func test_arrows_stay_on_their_own_belt() -> void:
 	# A belt running into another's side: its arrows stop at its own edge.
 	_build([".v.", ">v.", ".v."])
 	var feeder: Conveyor = _tile(Vector2i(0, 1))
-	var area := feeder._arrow_area(Conveyor.path_length(feeder.direction, feeder.entry))
-	for point in area:
+	var span := feeder.arrow_span()
+	for lateral in [-23.0, 0.0, 23.0]:
+		var point := Conveyor.path_point(span.y, lateral, feeder.direction, feeder.entry)
 		assert_true(point.x <= Grid.TILE_SIZE + 0.01, "nothing over the other belt: %s" % point)
 	# A belt ending on its own: arrows stop at its roller.
 	var end: Conveyor = _tile(Vector2i(1, 2))
-	area = end._arrow_area(Conveyor.path_length(end.direction, end.entry))
-	for point in area:
+	span = end.arrow_span()
+	for lateral in [-23.0, 0.0, 23.0]:
+		var point := Conveyor.path_point(span.y, lateral, end.direction, end.entry)
 		assert_true(point.y <= Grid.TILE_SIZE - Conveyor.ROLLER_WIDTH * 0.5 + 0.01, "cut off under the roller: %s" % point)
+	# Running on into the next belt: arrows go a bit over into it.
+	var middle: Conveyor = _tile(Vector2i(1, 1))
+	assert_eq(middle.arrow_span().y, Grid.TILE_SIZE + Conveyor.JOIN_OVERLAP)
 
 
 func test_flow_goes_round_the_curve() -> void:

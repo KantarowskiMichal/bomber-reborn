@@ -1,6 +1,6 @@
 class_name Conveyor
 extends Node2D
-## Conveyor belt tile, drawn in code. Purely visual - the Arena moves bombs
+## Conveyor belt tile. Purely visual - the Arena moves bombs
 ## along conveyors; things lying on the belt (bodies, stains) and players in
 ## free movement follow its path (see path math below).
 ##
@@ -23,33 +23,24 @@ extends Node2D
 ##
 ## The surface (seams and arrows) moves at BELT_SPEED. Arrows and seams are
 ## spaced so a whole number fits in every tile, which keeps them lined up
-## across joins. The arrows are drawn by ConveyorArrows, one layer above all
-## the belts, so an arrow crossing into the next belt isn't covered by it.
+## across joins.
+##
+## Drawn on the GPU: the belt by conveyor.gdshader, its arrows and rollers
+## by conveyor_arrows.gdshader in `arrows`, which goes in ConveyorArrows -
+## one layer above all the belts, so an arrow crossing into the next belt
+## isn't covered by it. Each draws one rectangle, once (again when the
+## belt's joins change), and the shaders draw and animate the rest.
 
-## How fast the belt's surface moves, in pixels per second.
+## How fast the belt's surface moves, in pixels per second (the shaders
+## have it too).
 const BELT_SPEED := 32.0
-const BACKGROUND := Color("1b1f2e")
-const BELT_COLOR := Color("2b3042")
-const BELT_HALF_WIDTH := 23.0
-const SEAM_COLOR := Color(0, 0, 0, 0.18)
-const SEAM_SPACING := 16.0
-const RAIL_COLOR := Color("454e6e")
-const RAIL_OFFSET := 27.5
-const RAIL_WIDTH := 7.0
-const BOLT_COLOR := Color("6a76a0")
-const ARROW_COLOR := Color("ffb347")
-const ARROW_SPACING := 32.0
-const ARROW_HALF_WIDTH := 12.0
-const ARROW_HALF_LENGTH := 5.5
-const ARROW_WIDTH := 6.0
-const ROLLER_COLOR := Color("525d86")
-const ROLLER_SHADE := Color("2a3044")
-const ROLLER_SHINE := Color("8591bd")
 const ROLLER_WIDTH := 10.0
-## Arrows start flattening this far (pixels along the belt) from a roller.
-const WRAP_DISTANCE := 12.0
 ## How far past a joined end an arrow may run (into the next belt).
 const JOIN_OVERLAP := 12.0
+## Up, right, down, left: a side's number for the shaders.
+const SIDES: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+const BeltShader := preload("res://game/tiles/conveyor.gdshader")
+const ArrowsShader := preload("res://game/tiles/conveyor_arrows.gdshader")
 
 ## How the end of a belt joins what's after it.
 enum EndJoin {
@@ -68,6 +59,9 @@ var entry := Vector2i.UP
 var start_joined := false
 ## How this belt's end joins what's after it.
 var end_join := EndJoin.ROLLER
+## Draws its arrows and rollers - in ConveyorArrows (see add_belt), at the
+## belt's place. Goes when the belt does.
+var arrows := Node2D.new()
 
 
 ## Running (false: switched off - wired to a button, see
@@ -76,38 +70,34 @@ var powered := true:
 	set(value):
 		if value == powered:
 			return
-		var now := Time.get_ticks_msec() / 1000.0
-		if value:
-			_stopped_for += now - _stopped_at
-		else:
-			_stopped_at = now
 		powered = value
 		modulate = Color.WHITE if powered else Color(0.6, 0.6, 0.66)
-		queue_redraw()
+		arrows.modulate = modulate
+		_clock.set_running(powered)
+		for canvas: CanvasItem in [self, arrows]:
+			canvas.set_instance_shader_parameter("clock", _clock.uniform())
 
-## When it was switched off, and for how long in all it's stood still
-## (so it picks up where it stopped).
-var _stopped_at := 0.0
-var _stopped_for := 0.0
-
-
-func _ready() -> void:
-	GameClock.shown_only(self)
+var _clock := TileClock.new()
 
 
-func _process(_delta: float) -> void:
-	queue_redraw()  # the surface is always moving
+func _init() -> void:
+	material = TileShader.shared_material(BeltShader)
+	TileClock.drive(material)
+	arrows.material = TileShader.shared_material(ArrowsShader)
+	TileClock.drive(arrows.material)
+	arrows.draw.connect(func() -> void: TileShader.draw_rect(arrows, Vector2(shape_code(), 0), JOIN_OVERLAP))
+	_shape_changed()
 
 
-## How far it's run (seconds of running, for its moving surface and arrows).
-func belt_time(now: float) -> float:
-	return (_stopped_at if not powered else now) - _stopped_for
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(arrows):
+		arrows.queue_free()
 
 
 func set_direction(dir: Vector2i) -> void:
 	direction = dir
 	entry = -dir
-	queue_redraw()
+	_shape_changed()
 
 
 ## How this belt joins its neighbors (worked out by the Arena).
@@ -115,7 +105,7 @@ func connect_belt(entry_side: Vector2i, joined_at_start: bool, joined_at_end: En
 	entry = entry_side
 	start_joined = joined_at_start
 	end_join = joined_at_end
-	queue_redraw()
+	_shape_changed()
 
 
 func is_curve() -> bool:
@@ -195,131 +185,28 @@ static func path_point(s: float, lateral: float, dir: Vector2i, entry_side: Vect
 # DRAWING
 # =============================================================================
 
+## The belt's shape for the shaders (the UV of its rectangles): its
+## direction, entry side, whether it's joined at the start and how at the end.
+func shape_code() -> int:
+	return SIDES.find(direction) | SIDES.find(entry) << 2 | int(start_joined) << 4 | end_join << 5
+
+
+## The stretch of belt its arrows show on - from how far along it to how far
+## (see path_point): from the middle of the start roller (or a bit into the
+## belt before, if joined) to the middle of the end roller (or a bit into the
+## next belt). Ends of arrows cut off here are under the rollers.
+func arrow_span() -> Vector2:
+	var length := path_length(direction, entry)
+	return Vector2(-JOIN_OVERLAP if start_joined else ROLLER_WIDTH * 0.5,
+		length + JOIN_OVERLAP if end_join == EndJoin.CONTINUES else length - ROLLER_WIDTH * 0.5)
+
+
+func _shape_changed() -> void:
+	queue_redraw()
+	arrows.queue_redraw()
+	arrows.set_instance_shader_parameter("span", arrow_span())
+
+
+## One rectangle over the tile; its UV tells the shader the belt's shape.
 func _draw() -> void:
-	var size := float(Grid.TILE_SIZE)
-	var length := path_length(direction, entry)
-	var steps := 16 if is_curve() else 1
-	if is_curve():
-		# Just under the bend - the rest of the tile is floor.
-		var pivot := curve_pivot(direction, entry)
-		var base := PackedVector2Array([pivot])
-		var start := (path_point(0.0, 0.0, direction, entry) - pivot).angle()
-		var finish := (path_point(length, 0.0, direction, entry) - pivot).angle()
-		var sweep := wrapf(finish - start, -PI, PI)
-		for i in 17:
-			base.append(pivot + Vector2.from_angle(start + sweep * i / 16.0) * (size - 0.5))
-		draw_colored_polygon(base, BACKGROUND)
-	else:
-		draw_rect(Rect2(0, 0, size, size), BACKGROUND)
-
-	# The belt.
-	var left := PackedVector2Array()
-	var right := PackedVector2Array()
-	for i in steps + 1:
-		var s := length * i / steps
-		left.append(_point(s, BELT_HALF_WIDTH))
-		right.append(_point(s, -BELT_HALF_WIDTH))
-	right.reverse()
-	draw_colored_polygon(left + right, BELT_COLOR)
-
-	# Moving seams across the belt.
-	var time := belt_time(Time.get_ticks_msec() / 1000.0)
-	var seam_count := maxi(1, roundi(length / SEAM_SPACING))
-	var seam_phase := fposmod(time * BELT_SPEED / SEAM_SPACING, 1.0)
-	for k in seam_count:
-		var s := (k + seam_phase) * length / seam_count
-		draw_line(_point(s, BELT_HALF_WIDTH), _point(s, -BELT_HALF_WIDTH), SEAM_COLOR, 2.0)
-
-	# Rails along both sides, with bolts.
-	for side in [-1.0, 1.0]:
-		var rail := PackedVector2Array()
-		for i in steps + 1:
-			rail.append(_point(length * i / steps, side * RAIL_OFFSET))
-		draw_polyline(rail, RAIL_COLOR, RAIL_WIDTH)
-		for at in [0.125, 0.625]:
-			draw_circle(_point(length * at, side * RAIL_OFFSET), 1.6, BOLT_COLOR)
-
-
-
-## Draws this belt's moving arrows onto `canvas` (ConveyorArrows), at this
-## tile's position. Each arrow is drawn by the tile its middle is in, and cut
-## to the stretch of belt it may show on (see _arrow_area).
-func draw_arrows(canvas: CanvasItem, time: float) -> void:
-	var length := path_length(direction, entry)
-	var arrow_count := maxi(1, roundi(length / ARROW_SPACING))
-	var arrow_phase := fposmod(belt_time(time) * BELT_SPEED / ARROW_SPACING, 1.0)
-	var area := _arrow_area(length)
-	var start_roller := ROLLER_WIDTH * 0.5
-	var end_roller := length - ROLLER_WIDTH * 0.5
-	canvas.draw_set_transform(position)
-	for k in arrow_count:
-		var s := (k + arrow_phase) * length / arrow_count
-		# How far round a roller it has gone: 1 = flat on the belt, 0 = under it.
-		var on_top := 1.0
-		if not start_joined:
-			on_top = minf(on_top, (s - start_roller) / WRAP_DISTANCE)
-		if end_join != EndJoin.CONTINUES:
-			on_top = minf(on_top, (end_roller - s) / WRAP_DISTANCE)
-		if on_top <= 0.0:
-			continue
-		on_top = minf(on_top, 1.0)
-		# A straight chevron, turned to face along the belt (also on curves),
-		# flattened and darkened as it wraps round a roller.
-		var half_length := ARROW_HALF_LENGTH * lerpf(0.15, 1.0, on_top)
-		var color := ARROW_COLOR.lerp(BELT_COLOR, (1.0 - on_top) * 0.75) * modulate  # (switched off: dimmed too)
-		var middle := _point(s, 0.0)
-		var forward := Conveyor.flow_at(middle, direction, entry)
-		var side := forward.orthogonal()
-		var arrow := PackedVector2Array([
-			middle - forward * half_length + side * ARROW_HALF_WIDTH, middle + forward * half_length,
-			middle - forward * half_length - side * ARROW_HALF_WIDTH])
-		for piece in Geometry2D.intersect_polyline_with_polygon(arrow, area):
-			canvas.draw_polyline(piece, color, ARROW_WIDTH)
-		for point in arrow:
-			if Geometry2D.is_point_in_polygon(point, area):
-				canvas.draw_circle(point, ARROW_WIDTH * 0.5, color)  # rounded ends and tip
-
-	# Rollers, over the arrows going under them.
-	if not start_joined:
-		_draw_roller(canvas, entry)
-	if end_join != EndJoin.CONTINUES:
-		_draw_roller(canvas, direction)
-	canvas.draw_set_transform(Vector2.ZERO)
-
-
-## The stretch of belt arrows may show on: from the middle of the start
-## roller (or a bit into the belt before, if joined) to the middle of the end
-## roller (or a bit into the next belt). Ends of arrows cut off here are
-## under the rollers.
-func _arrow_area(length: float) -> PackedVector2Array:
-	var from := -JOIN_OVERLAP if start_joined else ROLLER_WIDTH * 0.5
-	var to := length + JOIN_OVERLAP if end_join == EndJoin.CONTINUES else length - ROLLER_WIDTH * 0.5
-	var steps := 16 if is_curve() else 1
-	var left := PackedVector2Array()
-	var right := PackedVector2Array()
-	for i in steps + 1:
-		var s := lerpf(from, to, float(i) / steps)
-		left.append(_point(s, BELT_HALF_WIDTH))
-		right.append(_point(s, -BELT_HALF_WIDTH))
-	right.reverse()
-	return left + right
-
-
-func _point(s: float, lateral: float) -> Vector2:
-	return Conveyor.path_point(s, lateral, direction, entry)
-
-
-## A roller across the belt at the tile's `side` edge (the entry side for
-## the start, the direction for the end) - square to the tile, also on curves.
-func _draw_roller(canvas: CanvasItem, side: Vector2i) -> void:
-	var half := Grid.TILE_SIZE * 0.5
-	var inward := -Vector2(side)
-	var middle := Vector2(half, half) + Vector2(side) * half + inward * ROLLER_WIDTH * 0.5
-	var across := inward.orthogonal() * (RAIL_OFFSET + RAIL_WIDTH * 0.5)
-	# A drum: dark edges, lit in the middle with a shine along it.
-	canvas.draw_line(middle - across, middle + across, ROLLER_SHADE, ROLLER_WIDTH)
-	canvas.draw_line(middle - across, middle + across, ROLLER_COLOR, ROLLER_WIDTH - 4.0)
-	canvas.draw_line(middle - across - inward * 1.0, middle + across - inward * 1.0, ROLLER_SHINE, 1.5)
-	for end in [middle - across, middle + across]:
-		canvas.draw_circle(end, 3.0, ROLLER_SHADE)  # axle
-		canvas.draw_circle(end, 1.6, BOLT_COLOR)
+	TileShader.draw_rect(self, Vector2(shape_code(), 0))

@@ -229,6 +229,9 @@ msgstr "Przepadają"
 msgid "Area that falls away"
 msgstr "Obszar, który się zapada"
 
+msgid "Arena"
+msgstr "Arena"
+
 msgid "Arm"
 msgstr "Uzbrój"
 
@@ -1423,6 +1426,9 @@ msgstr "Szczelina lodowca"
 msgid "Glass pane"
 msgstr "Szyba"
 
+msgid "Glowing edge"
+msgstr "Świecąca krawędź"
+
 msgid "Go to another copy"
 msgstr "Przechodzą na inną kopię"
 
@@ -1618,6 +1624,9 @@ msgstr "Ile trwa"
 msgid "How many sides"
 msgstr "Ile boków"
 
+msgid "How the void looks"
+msgstr "Wygląd otchłani"
+
 msgid "How unevenly it closes in (%)"
 msgstr "Jak nierówno się zbliża (%)"
 
@@ -1698,6 +1707,12 @@ msgstr "Spiżarnia"
 
 msgid "Pirate Cove"
 msgstr "Piracka zatoka"
+
+msgid "Plain dark pit"
+msgstr "Zwykła ciemna dziura"
+
+msgid "Receding walls"
+msgstr "Ściany w głąb"
 
 msgid "Room for only %d players - the party has %d."
 msgstr "Miejsce tylko dla %d graczy - w drużynie jest %d."
@@ -3246,6 +3261,9 @@ msgstr "Gwiazda"
 
 msgid "Star glasses"
 msgstr "Okulary-gwiazdy"
+
+msgid "Starfield"
+msgstr "Gwiaździste niebo"
 
 msgid "Starlit Lake"
 msgstr "Gwiaździste jezioro"

@@ -1,10 +1,12 @@
 class_name BridgeLooks
-## How the bridges (BridgeTile) look - each tile's config "style" (see
-## LevelData.BRIDGE_STYLES) - in the game's style: rounded slate-blue
-## steel and stone, lit top faces over darker fronts, soft rims and glows.
+## How the still bridges (BridgeTile) look - the stone slab and the glass
+## pane (their config "style", see LevelData.BRIDGE_STYLES) - in the game's
+## style: rounded slate-blue steel and stone, lit top faces over darker
+## fronts, soft rims and glows. (The hover pad, the shutter and hard light,
+## always on the move, are drawn by shaders: see BridgeTile.SHADER_LOOKS.)
 ##
 ## Each draws one tile's deck over its pit from a snapshot of the tile's
-## state (see BridgeTile._look_state):
+## state (see BridgeTile._look_state) - again only when it changes:
 ## - up, fall / rise / crack (0..1 through it, -1: not happening),
 ##   warn_go / warn_back (0..1: about to go / come back), share (of its
 ##   time up - or gone - left), running, clock
@@ -37,14 +39,7 @@ const STEEL_TOP_LIGHT := Color("7280ab")
 const STEEL_FRONT := Color("2a3150")
 const STEEL_RIM := Color(0.553, 0.604, 0.776, 0.55)
 const BOLT := Color("a3afd8")
-const HAZARD := Color("f2b632")
-const HAZARD_DARK := Color("2a2d3c")
-const DANGER := Color("ff5a5a")
-const SAFE := Color("7bd84a")
 const HOT := Color("ff9a4a")
-const CYAN := Color("4ae0f2")
-const VIOLET := Color("6b5cff")
-const VIOLET_LIGHT := Color("b3a8ff")
 const ICE_LIGHT := Color("c8f0ff")
 const GLASS_DARK := Color(0.33, 0.58, 0.74, 0.5)
 const GLASS_LIGHT := Color(0.72, 0.9, 1.0, 0.62)
@@ -65,12 +60,6 @@ static func draw(style: String, c: Node2D, s: Dictionary) -> void:
 			_slab_look(c, s)
 		"glass":
 			_glass_look(c, s)
-		"shutter":
-			_shutter_look(c, s)
-		"light":
-			_light_look(c, s)
-		_:
-			_hover_look(c, s)
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -224,15 +213,6 @@ static func _line_inside(c: Node2D, line: PackedVector2Array, shape: PackedVecto
 		c.draw_polyline(part, color, width, true)
 
 
-## Fills `shape` cut to `area` (Geometry2D.intersect_polygons) - leaving out
-## slivers too thin to fill.
-static func _fill_inside(c: Node2D, shape: PackedVector2Array, area: PackedVector2Array, color: Color) -> void:
-	for part in Geometry2D.intersect_polygons(shape, area):
-		var doubled := 0.0
-		for i in part.size():
-			doubled += part[i].cross(part[(i + 1) % part.size()])
-		if absf(doubled) > 1.0 and not Geometry2D.triangulate_polygon(part).is_empty():
-			c.draw_colored_polygon(part, color)
 
 
 static func _arc_points(center: Vector2, radius: float, segments: int) -> PackedVector2Array:
@@ -291,16 +271,6 @@ static func _jitter(s: Dictionary, amount: float, salt := 0.0) -> Vector2:
 	return Vector2(sin(t * 53.0 + salt), cos(t * 47.0 + salt * 1.7)) * amount
 
 
-## Part of the segment a-b with x between x0 and x1 (empty if none).
-static func _clip_x(a: Vector2, b: Vector2, x0: float, x1: float) -> PackedVector2Array:
-	if a.x > b.x:
-		var swap := a
-		a = b
-		b = swap
-	if b.x <= x0 or a.x >= x1:
-		return PackedVector2Array()
-	var span := maxf(b.x - a.x, 0.001)
-	return PackedVector2Array([a.lerp(b, clampf((x0 - a.x) / span, 0.0, 1.0)), a.lerp(b, clampf((x1 - a.x) / span, 0.0, 1.0))])
 
 
 ## Diagonal sheen lines (x + y the same all along them, in the arena - so
@@ -586,329 +556,3 @@ static func _glass_shards(c: Node2D, s: Dictionary, pane: PackedVector2Array, im
 		# Glints off the falling bits.
 		if sin(float(s["clock"]) * 30.0 + i * 2.0) > 0.6:
 			c.draw_circle(Vector2.ZERO, 1.5, Color(1, 1, 1, 1.0 - drop))
-
-
-# =============================================================================
-# BRITTLE: HOVER PAD - a pad on thrusters that sputters and drops (stands alone)
-# =============================================================================
-
-static func _hover_look(c: Node2D, s: Dictionary) -> void:
-	var pad := Rect2(7, 8, 50, 42)
-	var t: float = s["clock"]
-	var k := maxf(float(s["crack"]), 0.0)
-	var cracking: bool = float(s["crack"]) >= 0.0
-	var scale := 1.0
-	var sink := 0.0
-	var dark := 0.0
-	var alpha := 1.0
-	var lights := CYAN
-	if s["fall"] >= 0.0:
-		var f := clampf(float(s["fall"]), 0.0, 1.0)
-		scale = 1.0 - f * f * 0.65
-		sink = f * f * 6.0
-		dark = f
-		alpha = 1.0 - maxf(f - 0.7, 0.0) / 0.3
-		lights = DANGER
-	elif s["rise"] >= 0.0:
-		var r := _ease_out_back(clampf(float(s["rise"]), 0.0, 1.0))
-		scale = 0.35 + 0.65 * r
-		dark = 1.0 - clampf(float(s["rise"]), 0.0, 1.0)
-	elif not s["up"]:
-		# Gone: its thrusters' glow deep down, rising as it comes back.
-		var hint: float = s["warn_back"]
-		if hint > 0.0:
-			_at(c, s)
-			c.draw_circle(Vector2(32, 34), 6.0 + hint * 10.0, Color(CYAN, hint * 0.25))
-			c.draw_circle(Vector2(32, 34), 2.0 + hint * 3.0, Color(CYAN, hint * 0.6))
-		return
-	var bob := sin(t * 2.2) * 1.5 if not cracking else 0.0
-	var offset := Vector2(0, bob + sink + k * 3.0)
-	if cracking:
-		var blink := 0.5 + 0.5 * sin(t * (10.0 + k * 30.0))
-		lights = CYAN.lerp(DANGER, blink)
-	var center := pad.get_center()
-	# Thruster glow on the void under it (smaller the higher it bobs).
-	_at(c, s)
-	var glow := (1.0 - dark) * (0.55 if not cracking else 0.3 + 0.4 * absf(sin(t * 25.0)))
-	for x: float in [18.0, 46.0]:
-		c.draw_circle(Vector2(x, 54), 7.0 - bob, Color(lights, 0.18 * glow))
-		c.draw_circle(Vector2(x, 54), 3.0, Color(lights, 0.5 * glow))
-	_at(c, s, Transform2D(0.0, Vector2(scale, scale), 0.0, center + offset))
-	var outline := _rect_outline(Rect2(-pad.size * 0.5, pad.size), 0, 6.0)
-	c.draw_colored_polygon(_moved(outline, Vector2(0, 8)), Color(0, 0, 0, 0.35 * alpha))
-	c.draw_colored_polygon(_moved(outline, Vector2(0, 5)), Color(STEEL_FRONT.lerp(Color.BLACK, dark), alpha))
-	c.draw_colored_polygon(outline, Color(STEEL_TOP.lerp(Color.BLACK, dark), alpha))
-	c.draw_polyline(_closed(outline), Color(STEEL_RIM, STEEL_RIM.a * alpha), 1.5, true)
-	for corner: Vector2 in [Vector2(-19, -15), Vector2(19, -15), Vector2(-19, 15), Vector2(19, 15)]:
-		c.draw_circle(corner, 2.0, Color(BOLT.lerp(Color.BLACK, dark), alpha))
-	c.draw_arc(Vector2.ZERO, 9.0, 0.0, TAU, 24, Color(lights, alpha * (1.0 - dark * 0.7)), 2.5, true)
-	c.draw_circle(Vector2.ZERO, 3.5, Color(lights, alpha * 0.8 * (1.0 - dark)))
-	# Sparks off it as it sputters.
-	if cracking and k > 0.3:
-		for i in 3:
-			var phase := fmod(t * 4.0 + i * 0.33, 1.0)
-			var from := Vector2(-22.0 + i * 22.0, 22)
-			c.draw_line(from + Vector2(0, phase * 8), from + Vector2(phase * 4 - 2, phase * 8 + 3), Color(HOT, 1.0 - phase), 1.5, true)
-
-
-# =============================================================================
-# TIMED (drawn as if the way over were left-right: the void's at the top and
-# bottom - turned for up-down)
-# =============================================================================
-
-## The color of its time left: green while there's time, then amber to red
-## (cyan while it's gone).
-static func _time_color(s: Dictionary) -> Color:
-	if not s["up"]:
-		return CYAN
-	var warn: float = s["warn_go"]
-	return HAZARD.lerp(DANGER, warn) if warn > 0.0 else SAFE
-
-
-## Blinking off just now (faster and faster before it changes).
-static func _blinking(s: Dictionary) -> bool:
-	var warn: float = s["warn_go"] if s["up"] else s["warn_back"]
-	return warn > 0.0 and sin(float(s["clock"]) * (8.0 + warn * 30.0)) < 0.0
-
-
-## A bar along an open side (`side`: N or S), its ends rounded where the
-## bridge doesn't go on (`kin`).
-static func _rail(c: Node2D, side: int, kin: int, height: float) -> Rect2:
-	var rect := _surface_rect(kin, [2.0, 2.0, 2.0, 2.0])
-	var y := rect.position.y if side == N else rect.end.y - height
-	var rail := Rect2(rect.position.x, y, rect.size.x, height)
-	var outline := _rect_outline(rail, kin & (E | W), height * 0.5)
-	c.draw_colored_polygon(_moved(outline, Vector2(0, 2)), Color(0, 0, 0, 0.3))
-	c.draw_colored_polygon(outline, STEEL_FRONT)
-	_draw_runs(c, outline, STEEL_RIM, 1.0)
-	return rail
-
-
-## The time left, lit along the rails of the whole group (`group`) - this
-## tile's part of it, on `rail`, at `y`.
-static func _time_track(c: Node2D, s: Dictionary, rail: Rect2, group: Rect2, y: float, height: float,
-		groove := false) -> void:
-	var from := group.position.x + 4.0
-	var end := group.end.x - 4.0
-	var x0 := maxf(from, rail.position.x)
-	var x1 := minf(end, rail.end.x)
-	if groove and x1 > x0:
-		c.draw_rect(Rect2(x0, y - height * 0.5, x1 - x0, height), Color(0, 0, 0, 0.5))
-	if not s["running"] or _blinking(s):
-		return
-	x1 = minf(from + (end - from) * float(s["share"]), rail.end.x)
-	if x1 <= x0:
-		return
-	var lit := Rect2(x0, y - height * 0.5, x1 - x0, height)
-	var color := _time_color(s)
-	if groove:
-		c.draw_rect(lit.grow_individual(0.0, 1.5, 0.0, 1.5), Color(color, 0.25))
-		c.draw_rect(lit, color)
-	else:
-		c.draw_rect(lit, Color(color, 0.8))
-
-
-# --- Shutter: two steel halves that slide apart into rails along the void ---------
-# Joined up, the bridges' shutters are one shutter: two halves meeting
-# along the whole group's middle, pulled into the rails along its outside.
-
-static func _shutter_look(c: Node2D, s: Dictionary) -> void:
-	var kin: int = s["kin"]
-	var group: Rect2 = s["group"]
-	var open := 0.0  # 0: shut (up), 1: pulled into the rails
-	if s["fall"] >= 0.0:
-		var f := clampf(float(s["fall"]), 0.0, 1.0)
-		open = f * f * (3.0 - 2.0 * f)
-	elif s["rise"] >= 0.0:
-		open = 1.0 - _ease_out_back(clampf(float(s["rise"]), 0.0, 1.0))
-	elif not s["up"]:
-		open = 1.0
-	_at(c, s)
-	var own := _surface_rect(kin, [2.0, 2.0, 2.0, 2.0])
-	# The whole group's halves (this tile draws its part of them).
-	var whole := group.grow(-2.0)
-	var top := whole.position.y + 4.0
-	var bottom := whole.end.y - 4.0
-	var middle := (top + bottom) * 0.5
-	var shut := 1.0 - clampf(open, 0.0, 1.0) + maxf(-open, 0.0) * 0.15
-	var halves := [
-		[Rect2(whole.position.x, top, whole.size.x, (middle - top) * shut), true],
-		[Rect2(whole.position.x, bottom - (bottom - middle) * shut, whole.size.x, (bottom - middle) * shut), false],
-	]
-	for half: Array in halves:
-		var full: Rect2 = half[0]
-		var box := full.intersection(own)
-		if full.size.y < 0.5 or box.size.x < 0.5 or box.size.y < 0.5:
-			continue
-		var joined := _runs_on(box, kin)
-		var outline := _rect_outline(box, joined, 4.0)
-		var colors := PackedColorArray()
-		for p in outline:
-			colors.append(STEEL_TOP_LIGHT.lerp(STEEL_TOP, clampf((p.y - top) / (bottom - top), 0.0, 1.0)))
-		c.draw_polygon(outline, colors)
-		_draw_runs(c, outline, STEEL_RIM, 1.5)
-		var upper: bool = half[1]
-		var stripe := Rect2(full.position.x + 3.0, full.end.y - 5.0 if upper else full.position.y, full.size.x - 6.0, 5.0)
-		# Ribs (every 8 px, running on across joined tiles).
-		var rib_from := maxf(full.position.y + 3.0 if upper else stripe.end.y + 2.0, box.position.y)
-		var rib_to := minf(stripe.position.y - 2.0 if upper else full.end.y - 3.0, box.end.y)
-		if rib_to > rib_from + 1.0:
-			for x in range(0, int(SIZE), 8):
-				if x > full.position.x + 3.0 and x < full.end.x - 3.0 and x >= box.position.x and x < box.end.x:
-					c.draw_line(Vector2(x, rib_from), Vector2(x, rib_to), Color(STEEL_FRONT, 0.55), 1.5)
-					c.draw_line(Vector2(x + 1.5, rib_from), Vector2(x + 1.5, rib_to), Color(1, 1, 1, 0.08), 1.0)
-		# Hazard stripes along the edges that meet.
-		var hazard := stripe.intersection(own)
-		if full.size.y > 6.0 and hazard.size.x > 0.0 and hazard.size.y > 0.0:
-			c.draw_rect(hazard, HAZARD_DARK)
-			var area := PackedVector2Array([hazard.position, Vector2(hazard.end.x, hazard.position.y), hazard.end,
-				Vector2(hazard.position.x, hazard.end.y)])
-			for x in range(-8, int(SIZE) + 8, 8):
-				var strip := PackedVector2Array([Vector2(x - 1.3, stripe.end.y), Vector2(x + 3.7, stripe.position.y),
-					Vector2(x + 6.3, stripe.position.y), Vector2(x + 1.3, stripe.end.y)])
-				_fill_inside(c, strip, area, HAZARD)
-	# Light through the gap as it parts.
-	if open > 0.02 and open < 0.98 and middle >= own.position.y and middle <= own.end.y:
-		var left := own.position.x + (0.0 if kin & W else 2.0)
-		var right := own.end.x - (0.0 if kin & E else 2.0)
-		c.draw_line(Vector2(left, middle), Vector2(right, middle), Color(CYAN, 0.35 * sin(open * PI)), 2.0)
-	# The rails they slide into, the time left lit along them all.
-	for side: int in [N, S]:
-		if kin & side == 0:
-			var rail := _rail(c, side, kin, 7.0)
-			_time_track(c, s, rail, group, rail.get_center().y, 2.0, true)
-
-
-## The sides of `box` (part of a group's shape, in this tile) where it runs
-## on into the next tile of the group.
-static func _runs_on(box: Rect2, kin: int) -> int:
-	var joined := 0
-	if kin & N and box.position.y <= 0.01:
-		joined |= N
-	if kin & S and box.end.y >= SIZE - 0.01:
-		joined |= S
-	if kin & W and box.position.x <= 0.01:
-		joined |= W
-	if kin & E and box.end.x >= SIZE - 0.01:
-		joined |= E
-	return joined
-
-
-# --- Hard light: a glowing panel thrown between emitters along the void ------------
-# Joined up, the bridges' panels are one panel: it folds away into a line
-# along the whole group's middle, and opens out of it again. Its grid and
-# shimmer run on across the tiles (they're laid out in the arena's
-# coordinates: `frame`), and the time left lights the emitters along it all.
-
-## How far apart its grid lines are, and its shimmer bands (and how they lean).
-const LIGHT_GRID := 16.0
-const SHIMMER_SPACING := 48.0
-const SHIMMER_LEAN := 0.3
-const SHIMMER_SPEED := 26.0
-const SHIMMER_WIDTH := 5.0
-
-
-static func _light_look(c: Node2D, s: Dictionary) -> void:
-	var t: float = s["clock"]
-	var kin: int = s["kin"]
-	var frame: Vector2 = s["frame"]
-	var group: Rect2 = s["group"]
-	var height := 1.0  # of the panel (it folds into a line along its middle)
-	var alpha := 1.0
-	if s["fall"] >= 0.0:
-		var f := clampf(float(s["fall"]) * 1.4, 0.0, 1.0)
-		height = 1.0 - f * f
-		alpha = 1.0 - maxf(f - 0.6, 0.0) / 0.4
-	elif s["rise"] >= 0.0:
-		height = _ease_out_back(clampf(float(s["rise"]), 0.0, 1.0))
-	elif not s["up"]:
-		height = 0.0
-	var warn: float = s["warn_go"] if s["up"] else 0.0
-	if warn > 0.0:
-		alpha *= 0.6 + 0.4 * (0.5 + 0.5 * cos(t * (8.0 + warn * 34.0)))
-	_at(c, s)
-	# The whole group's panel, and this tile's part of it.
-	var panel := group.grow_individual(-4.0, -8.0, -4.0, -8.0)
-	var own := _surface_rect(kin, [4.0, 8.0, 4.0, 8.0])
-	var back: float = s["warn_back"] if not s["up"] else 0.0
-	if height <= 0.0:
-		if back > 0.0:
-			_light_crackle(c, t, back, own, frame)
-	else:
-		var middle := panel.get_center().y
-		var band := Rect2(panel.position.x, middle - panel.size.y * 0.5 * height, panel.size.x, panel.size.y * height)
-		var shown := band.intersection(own)
-		if shown.size.x > 0.1 and shown.size.y > 0.1:
-			_light_panel(c, s, shown, kin, frame, alpha)
-		if (s["fall"] >= 0.0 or s["rise"] >= 0.0) and middle >= own.position.y and middle <= own.end.y:
-			c.draw_line(Vector2(own.position.x, middle), Vector2(own.end.x, middle), Color(1, 1, 1, 0.8 * (1.0 - height)), 2.0, true)
-	# The emitters along the void, the time left lit along them all.
-	for side: int in [N, S]:
-		if kin & side:
-			continue
-		var rail := _rail(c, side, kin, 6.0)
-		var y := rail.get_center().y
-		for nx in range(8, int(SIZE), 16):
-			var lit := 0.55 + 0.45 * sin(t * 3.0 + (nx + frame.x) * 0.1) if s["up"] else 0.25 + back * 0.75
-			c.draw_circle(Vector2(nx, y), 4.0, Color(VIOLET, 0.25 * lit))
-			c.draw_circle(Vector2(nx, y), 1.8, Color(VIOLET_LIGHT, lit))
-		_time_track(c, s, rail, group, y + (2.0 if side == N else -2.0), 1.5)
-
-
-## This tile's part of the panel: `shown`, in it.
-static func _light_panel(c: Node2D, s: Dictionary, shown: Rect2, kin: int, frame: Vector2, alpha: float) -> void:
-	var t: float = s["clock"]
-	# Joined where it runs on into the next tile.
-	var joined := _runs_on(shown, kin)
-	var outline := _rect_outline(shown, joined, 4.0)
-	c.draw_colored_polygon(outline, Color(VIOLET, 0.42 * alpha))
-	var inner := shown.grow_individual(0.0 if joined & W else -3.0, 0.0 if joined & N else -3.0,
-		0.0 if joined & E else -3.0, 0.0 if joined & S else -3.0)
-	c.draw_colored_polygon(_rect_outline(inner, joined, 2.0), Color(VIOLET_LIGHT, 0.1 * alpha))
-	# Inside its glowing edge (right up to the tile's side where it runs on).
-	var left := shown.position.x + (0.0 if joined & W else 2.0)
-	var right := shown.end.x - (0.0 if joined & E else 2.0)
-	var top := shown.position.y + (0.0 if joined & N else 2.0)
-	var bottom := shown.end.y - (0.0 if joined & S else 2.0)
-	var grid_color := Color(VIOLET_LIGHT, 0.14 * alpha)
-	for k in 4:
-		var at := k * LIGHT_GRID  # (the tiles' sides are grid lines too: the tile past them draws those)
-		if at >= top and at <= bottom and (at > 0.0 or joined & N):
-			c.draw_line(Vector2(left, at), Vector2(right, at), grid_color, 1.0)
-		if at >= left and at <= right and (at > 0.0 or joined & W):
-			c.draw_line(Vector2(at, top), Vector2(at, bottom), grid_color, 1.0)
-	# Shimmer: bands leaning across it, drifting along - each a line
-	# x + lean * y = const in the arena's (turned) coordinates.
-	# (Strips cut along the tile's sides - so they meet the next tile's
-	# exactly - not lines, whose ends are cut square across them.)
-	var half_width := SHIMMER_WIDTH * 0.5 * sqrt(1.0 + SHIMMER_LEAN * SHIMMER_LEAN)
-	var area := PackedVector2Array([Vector2(left, top), Vector2(right, top), Vector2(right, bottom), Vector2(left, bottom)])
-	var phase := fposmod(t * SHIMMER_SPEED, SHIMMER_SPACING)
-	var low := left + SHIMMER_LEAN * (top + frame.y) + frame.x - half_width
-	var high := right + SHIMMER_LEAN * (bottom + frame.y) + frame.x + half_width
-	var line := floorf((low - phase) / SHIMMER_SPACING) * SHIMMER_SPACING + phase
-	while line <= high:
-		var x_top := line - SHIMMER_LEAN * (top + frame.y) - frame.x
-		var x_bottom := line - SHIMMER_LEAN * (bottom + frame.y) - frame.x
-		var strip := PackedVector2Array([Vector2(x_top - half_width, top), Vector2(x_top + half_width, top),
-			Vector2(x_bottom + half_width, bottom), Vector2(x_bottom - half_width, bottom)])
-		_fill_inside(c, strip, area, Color(1, 1, 1, 0.16 * alpha))
-		line += SHIMMER_SPACING
-	_draw_runs(c, outline, Color(VIOLET_LIGHT, 0.9 * alpha), 2.0)
-
-
-## Gone, about to be back: crackling between the emitters - each bolt runs
-## on across the tiles it crosses.
-static func _light_crackle(c: Node2D, t: float, back: float, own: Rect2, frame: Vector2) -> void:
-	for x: float in [12.0, 32.0, 52.0]:
-		var across := x + frame.x
-		if sin(t * 40.0 + across * 0.7) <= 0.3:
-			continue
-		var bolt := PackedVector2Array()
-		var y := own.position.y
-		while true:
-			bolt.append(Vector2(x + sin(t * 60.0 + (y + frame.y) * 0.35 + across) * 3.0 * back, y))
-			if y >= own.end.y:
-				break
-			y = minf(floorf(y / 8.0) * 8.0 + 8.0, own.end.y)
-		c.draw_polyline(bolt, Color(VIOLET_LIGHT, back * 0.8), 1.2, true)

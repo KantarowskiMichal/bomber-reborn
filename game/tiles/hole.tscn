@@ -3,5 +3,4 @@
 [ext_resource type="Script" path="res://game/tiles/hole.gd" id="1_hole"]
 
 [node name="Hole" type="Node2D"]
-z_index = -1
 script = ExtResource("1_hole")

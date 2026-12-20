@@ -101,9 +101,4 @@ static func shared_material() -> ShaderMaterial:
 ## One rectangle over the tile (and a little past it, for the puffs); its UV
 ## tells the shader the joined sides and the kind.
 func _draw() -> void:
-	var size := float(Grid.TILE_SIZE)
-	var area := Rect2(-Vector2.ONE * OVERHANG, Vector2.ONE * (size + OVERHANG * 2.0))
-	var data := Vector2(neighbors & 15, maxi(LOOKS.keys().find(kind), 0))
-	draw_primitive(PackedVector2Array([area.position, Vector2(area.end.x, area.position.y), area.end,
-		Vector2(area.position.x, area.end.y)]), PackedColorArray([Color.WHITE]),
-		PackedVector2Array([data, data, data, data]))
+	TileShader.draw_rect(self, Vector2(neighbors & 15, maxi(LOOKS.keys().find(kind), 0)), OVERHANG)

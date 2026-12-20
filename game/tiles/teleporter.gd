@@ -4,9 +4,11 @@ extends Node2D
 ## it) and you come out on another pad with the same id - a random one if
 ## there are more than two (see Arena.passage_exit). A glowing ring with a
 ## swirl turning inside, in the pad's own color (set in the level editor).
+##
+## Drawn on the GPU (teleporter.gdshader): a pad draws one rectangle, once,
+## and the shader every pad shares draws and animates it.
 
-const PLATE_COLOR := Color("1c2133")
-const ARMS := 3
+const TeleporterShader := preload("res://game/tiles/teleporter.gdshader")
 
 ## Pads with the same id lead to each other.
 var pad_id := 1
@@ -18,45 +20,29 @@ var powered := true:
 	set(value):
 		powered = value
 		modulate = Color.WHITE if powered else Color(0.5, 0.5, 0.56)
-		queue_redraw()
+		_clock.set_running(powered)
+		set_instance_shader_parameter("clock", _clock.uniform())
 
-var _time := 0.0
+var _clock := TileClock.new()
+
+
+func _init() -> void:
+	z_index = -1
+	material = TileShader.shared_material(_shader())
+	TileClock.drive(material)
+	set_instance_shader_parameter("pad_color", TileShader.color_uniform(color))
 
 
 func setup(id: int, pad_color: Color) -> void:
 	pad_id = id
 	color = pad_color
-	queue_redraw()
-
-
-func _ready() -> void:
-	z_index = -1
-
-
-func _process(delta: float) -> void:
-	if powered:
-		_time += delta
-	queue_redraw()
+	set_instance_shader_parameter("pad_color", TileShader.color_uniform(color))
 
 
 func _draw() -> void:
-	var size := float(Grid.TILE_SIZE)
-	var center := Vector2.ONE * size * 0.5
-	draw_rect(Rect2(0, 0, size, size), PLATE_COLOR)
-	var pulse := 0.5 + 0.5 * sin(_time * 4.0)
-	draw_circle(center, size * 0.42, Color(color, 0.12 + 0.1 * pulse))
-	draw_circle(center, size * 0.3, Color(color.darkened(0.6), 0.9))
-	# The swirl: arms curling in towards the middle, turning.
-	for arm in ARMS:
-		var points := PackedVector2Array()
-		for i in 10:
-			var t := i / 9.0
-			var angle := -_time * 3.0 + arm * TAU / ARMS + t * 2.6
-			points.append(center + Vector2.from_angle(angle) * size * 0.28 * (1.0 - t * 0.85))
-		draw_polyline(points, Color(color.lightened(0.3), 0.85), 2.5, true)
-	# Dashed outer ring turning the other way.
-	var dashes := 10
-	for i in dashes:
-		var start := _time * 1.2 + i * TAU / dashes
-		draw_arc(center, size * 0.4, start, start + TAU / dashes * 0.55, 6, color, 3.0, true)
-	draw_circle(center, 3.0 + pulse * 2.0, Color(1, 1, 1, 0.8))
+	TileShader.draw_rect(self)
+
+
+## What draws it (PortalPad draws a portal instead).
+func _shader() -> Shader:
+	return TeleporterShader

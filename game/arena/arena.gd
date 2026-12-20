@@ -219,8 +219,9 @@ var _early_bombs := EarlyRecords.new()
 var _all_bombs: Dictionary = {}  # Bomb -> true
 
 @onready var _floor: ArenaFloor = $Floor
-## Fall animations (FallEffect). Same z as the hole tiles, but moved after them
-## in the tree, so it draws on top of the holes and below everything else.
+## Fall animations (FallEffect). Over the holes (Hole.Z_INDEX); the same z as
+## the floor tiles, but moved after them in the tree, so it draws on top of
+## those too and below everything else.
 @onready var _effects: Node2D = $Effects
 @onready var _splatter: SplatterLayer = _create_splatter()
 
@@ -315,7 +316,7 @@ func build(level: LevelData) -> void:
 	arrows.name = "ConveyorArrows"
 	for tile: Node2D in _connected_tiles.values():
 		if tile is Conveyor:
-			arrows.conveyors.append(tile)
+			arrows.add_belt(tile)
 	add_child(arrows)
 	move_child(_splatter, -1)
 	move_child(_effects, -1)
@@ -983,11 +984,7 @@ func _remove_tile_nodes(pos: Vector2i, keep_crate := false) -> void:
 	if _connected_tiles.has(pos):
 		var tile: Node2D = _connected_tiles[pos]
 		_connected_tiles.erase(pos)
-		if tile is Conveyor:
-			var arrows := get_node_or_null("ConveyorArrows") as ConveyorArrows
-			if arrows:
-				arrows.conveyors.erase(tile)
-		tile.queue_free()
+		tile.queue_free()  # (a belt's arrows go with it)
 	_conveyor_directions.erase(pos)
 	_conveyor_entries.erase(pos)
 	_ice_positions.erase(pos)

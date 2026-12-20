@@ -63,6 +63,10 @@ const MENUS := {
 			{ "title": "Bombs", "items": [
 				{ "key": "bomb_fuse_animation", "label": "Animate bomb fuses (faster as they burn down)", "advanced": true },
 			]},
+			{ "title": "Arena", "items": [
+				{ "key": "void_look", "label": "How the void looks",
+					"options": ["Starfield", "Glowing edge", "Receding walls", "Plain dark pit"] },
+			]},
 			{ "title": "Content", "items": [
 				{ "key": "gore_family_friendly", "label": "Family-friendly gore (rainbows, glitter and candy)" },
 			]},

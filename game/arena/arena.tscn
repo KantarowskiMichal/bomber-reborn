@@ -7,7 +7,7 @@
 script = ExtResource("1_arena")
 
 [node name="Floor" type="Node2D" parent="."]
-z_index = -2
+z_index = -3
 script = ExtResource("2_floor")
 
 [node name="Effects" type="Node2D" parent="."]

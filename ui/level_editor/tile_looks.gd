@@ -133,7 +133,7 @@ static func _tile_nodes(tile: int, config: Dictionary) -> Array[Node]:
 		var conveyor: Conveyor = ConveyorScene.instantiate()
 		conveyor.set_direction(LevelData.CONVEYOR_DIRECTIONS[tile])
 		var arrows := ConveyorArrows.new()
-		arrows.conveyors.append(conveyor)
+		arrows.add_belt(conveyor)
 		return [conveyor, arrows]
 	if LevelData.is_arrow(tile):
 		var arrow := ArrowTile.new()

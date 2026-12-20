@@ -659,11 +659,46 @@ func test_later_falls_draw_on_top() -> void:
 		"the newer fall is drawn last, on top of the one further down")
 
 
-func test_effects_are_drawn_after_hole_tiles() -> void:
-	_build(["o.o"])
-	for child in arena.get_children():
-		if child.scene_file_path == "res://game/tiles/hole.tscn":
-			assert_true(child.get_index() < arena._effects.get_index())
+func test_holes_draw_under_everything_but_the_floor() -> void:
+	_build(["#######", "#o.b..#", "#######"])
+	arena.make_void(Vector2i(5, 1))  # mid-match: added after everything else
+	var holes: Array[CanvasItem] = []
+	var others: Array[CanvasItem] = []
+	_sort_canvas_items(arena, holes, others)
+	assert_eq(holes.size(), 3, "the level's hole, the new one and the bridge's pit")
+	for hole in holes:
+		assert_eq(_drawn_z(hole), Hole.Z_INDEX)
+	for item in others:
+		if item == arena._floor:
+			assert_true(_drawn_z(item) < Hole.Z_INDEX, "the floor is under the void")
+		else:
+			assert_true(_drawn_z(item) > Hole.Z_INDEX, "%s draws over the void" % item.get_path())
+
+
+## Every canvas item under `node` (drawn in the arena's canvas): holes into
+## `holes`, the rest into `others`.
+func _sort_canvas_items(node: Node, holes: Array[CanvasItem], others: Array[CanvasItem]) -> void:
+	for child in node.get_children():
+		if not child is CanvasItem:
+			continue
+		if child is Hole:
+			holes.append(child)
+		else:
+			others.append(child)
+		_sort_canvas_items(child, holes, others)
+
+
+## The z `item` draws at: its z_index added up its parents' up to the arena.
+func _drawn_z(item: CanvasItem) -> int:
+	var z := 0
+	var node: Node = item
+	while node != arena:
+		var canvas_item := node as CanvasItem
+		z += canvas_item.z_index
+		if not canvas_item.z_as_relative:
+			break
+		node = node.get_parent()
+	return z
 
 
 # --- Regressions -----------------------------------------------------------------------

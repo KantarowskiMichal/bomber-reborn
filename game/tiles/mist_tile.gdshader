@@ -5,7 +5,8 @@ shader_type canvas_item;
 // this one material; a tile says which of its sides join the cloud and its
 // kind through the UV of its rectangle (see MistTile._draw).
 
-const float SIZE = 64.0;
+#include "res://game/tiles/tile_shapes.gdshaderinc"
+
 const float INSET = 3.0;
 const float RADIUS = 14.0;
 const int SPEED = 0;
@@ -33,50 +34,6 @@ void vertex() {
 	sides = int(UV.x + 0.5);
 	kind = int(UV.y + 0.5);
 	origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
-}
-
-int cell_hash(ivec2 cell) {
-	uint h = uint(cell.x) * 73856093u ^ uint(cell.y) * 19349663u;
-	h ^= h >> 13u;
-	h *= 1540483477u;
-	h ^= h >> 15u;
-	return int(h & 2147483647u);
-}
-
-// Paints `rgb` at opacity `a` over `dst` (premultiplied).
-vec4 over(vec4 dst, vec3 rgb, float a) {
-	return vec4(rgb * a + dst.rgb * (1.0 - a), a + dst.a * (1.0 - a));
-}
-
-// How much of this pixel a shape covers, from its distance (outside > 0).
-float cover(float dist, float px) {
-	return clamp(0.5 - dist / px, 0.0, 1.0);
-}
-
-float segment_distance(vec2 p, vec2 a, vec2 b) {
-	vec2 ab = b - a;
-	float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
-	return length(p - a - ab * t);
-}
-
-// The haze's shape: inset on the sides that don't join the cloud, corners
-// rounded where both sides next to them don't (TileConnections.outline).
-float haze_distance(vec2 p) {
-	bool n = (sides & 1) != 0;
-	bool e = (sides & 2) != 0;
-	bool s = (sides & 4) != 0;
-	bool w = (sides & 8) != 0;
-	// (joined sides reach well past the tile: it's cut off at the tile's edge
-	// instead, so neighbours meet without a seam)
-	vec2 lo = vec2(w ? -SIZE : INSET, n ? -SIZE : INSET);
-	vec2 hi = vec2(e ? SIZE * 2.0 : SIZE - INSET, s ? SIZE * 2.0 : SIZE - INSET);
-	vec2 q = p - (lo + hi) * 0.5;
-	bool round_corner = q.x < 0.0
-		? (q.y < 0.0 ? !n && !w : !s && !w)
-		: (q.y < 0.0 ? !n && !e : !s && !e);
-	float r = round_corner ? RADIUS : 0.0;
-	vec2 d = abs(q) - (hi - lo) * 0.5 + r;
-	return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
 }
 
 float storm_flash(float time, int seed) {
@@ -199,7 +156,7 @@ void fragment() {
 	}
 	bool in_tile = p.x >= 0.0 && p.y >= 0.0 && p.x < SIZE && p.y < SIZE;
 	if (in_tile) {
-		col = over(col, color, haze * cover(haze_distance(p), px));
+		col = over(col, color, haze * cover(surface_distance(p, sides, INSET, RADIUS), px));
 	}
 
 	// Puffs rolling through: placed in arena space, so they carry on across

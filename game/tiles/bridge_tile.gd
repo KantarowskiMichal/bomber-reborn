@@ -6,8 +6,12 @@ extends Node2D
 ## which bridges next to it it joins up with (set_links).
 ##
 ## The void is always drawn under it (joined up with the holes and bridges
-## around it, like a hole), with the deck over it while it's up - drawn by
-## BridgeLooks in its `style` (config "style", see LevelData.BRIDGE_STYLES).
+## around it, like a hole), with the deck over it while it's up, in its
+## `style` (config "style", see LevelData.BRIDGE_STYLES): the hover pad, the
+## shutter and hard light, always on the move, drawn on the GPU (their
+## shaders, SHADER_LOOKS - handed its state as it changes); the slab and the
+## glass, still but for when they change, by BridgeLooks - drawn again only
+## then.
 
 ## Seconds a deck takes to fall away, and to come back.
 const FALL_TIME := 0.5
@@ -18,6 +22,13 @@ const STAGGER := 0.15
 const WARNING_TIME := 1.0
 ## ...and before a brittle one grows back that it shows.
 const REGROW_HINT_TIME := 1.5
+## The looks drawn by a shader, and how far past the tile they reach.
+const SHADER_LOOKS := {
+	"hover": preload("res://game/tiles/bridge_hover.gdshader"),
+	"shutter": preload("res://game/tiles/bridge_shutter.gdshader"),
+	"light": preload("res://game/tiles/bridge_light.gdshader"),
+}
+const SHADER_REACH := { "hover": 4.0 }
 
 ## LevelData.Tile.BRITTLE_BRIDGE or TIMED_BRIDGE.
 var kind := LevelData.Tile.BRITTLE_BRIDGE
@@ -60,6 +71,7 @@ var _group := Rect2i(0, 0, 1, 1)
 func _init() -> void:
 	z_index = -1
 	_pit = Hole.new()
+	_pit.z_index = Hole.Z_INDEX - z_index  # down with the other holes, under the deck and all else
 	add_child(_pit)
 	_deck = Node2D.new()
 	_deck.draw.connect(_draw_deck)
@@ -75,6 +87,10 @@ func setup(tile: int, cell: Vector2i, look_style := "") -> void:
 	_salt = absi(hash(cell)) % 100000
 	_cell = cell
 	_group = Rect2i(cell, Vector2i.ONE)
+	if SHADER_LOOKS.has(style):
+		_deck.material = TileShader.shared_material(SHADER_LOOKS[style])
+		TileClock.drive(_deck.material)
+	_changed()
 
 
 ## Which neighbours are void or bridges too (TileConnections bits, for the
@@ -82,7 +98,7 @@ func setup(tile: int, cell: Vector2i, look_style := "") -> void:
 func set_neighbors(mask: int, sideways: bool) -> void:
 	_pit.set_neighbors(mask)
 	crosses_sideways = sideways
-	_deck.queue_redraw()
+	_changed()
 
 
 ## The bridges next to it it joins up with (TileConnections bits): `kin`,
@@ -90,14 +106,14 @@ func set_neighbors(mask: int, sideways: bool) -> void:
 func set_links(links: int, kin: int) -> void:
 	_links = links
 	_kin = kin
-	_deck.queue_redraw()
+	_changed()
 
 
 ## The cells round the bridges it's joined up with, it too (a timed
 ## bridge's group - its look can go as one).
 func set_group(cells: Rect2i) -> void:
 	_group = cells
-	_deck.queue_redraw()
+	_changed()
 
 
 ## Up or down as it's built, changing in `left` seconds (-1: not by itself).
@@ -107,12 +123,13 @@ func set_state(up: bool, left := -1.0) -> void:
 	_rise_time = -1.0
 	_crack_time = -1.0
 	_set_left(left)
-	_deck.queue_redraw()
+	_changed()
 
 
 ## The round is on: the time left starts running down.
 func run() -> void:
 	_running = true
+	_changed()
 
 
 ## Someone stepped on it (brittle): it gives way in `time` seconds.
@@ -120,6 +137,7 @@ func crack(time: float) -> void:
 	_crack_time = 0.0
 	_crack_total = maxf(time, 0.01)
 	_set_left(time)
+	_changed()
 
 
 ## It falls away into the void - back in `back_in` seconds (-1: never).
@@ -129,6 +147,7 @@ func collapse(back_in := -1.0) -> void:
 	_rise_time = -1.0
 	_fall_time = 0.0
 	_set_left(back_in)
+	_changed()
 
 
 ## It's back - going again in `left` seconds (-1: not by itself).
@@ -137,6 +156,7 @@ func restore(left := -1.0) -> void:
 	_fall_time = -1.0
 	_rise_time = 0.0
 	_set_left(left)
+	_changed()
 
 
 func _set_left(left: float) -> void:
@@ -158,7 +178,36 @@ func _process(delta: float) -> void:
 		_rise_time += delta
 		if _rise_time > RISE_TIME + STAGGER:
 			_rise_time = -1.0
-	_deck.queue_redraw()
+	_moved(not _on_the_move())  # (done: drawn once more, as it's ended up)
+
+
+## Its state's changed: shows it, and goes on processing while it's on the
+## move.
+func _changed() -> void:
+	if _deck.material:
+		var s := _look_state()
+		var flags := int(is_up) | int(_running) << 1 | int(_is_turned()) << 2
+		_deck.set_instance_shader_parameter("shape", Vector2(flags, s["kin"]))
+		var group: Rect2 = s["group"]
+		_deck.set_instance_shader_parameter("group", Vector4(group.position.x, group.position.y, group.size.x, group.size.y))
+	_moved(true)
+
+
+## Shows how far it's got with what it's doing (falling, coming back, its
+## time running out...) - drawn again only if that shows (`always`: or not).
+func _moved(always := false) -> void:
+	var s := _look_state()
+	if _deck.material:
+		_deck.set_instance_shader_parameter("motion", Vector4(s["fall"], s["rise"], s["crack"], s["share"]))
+		_deck.set_instance_shader_parameter("warning", Vector2(s["warn_go"], s["warn_back"]))
+	elif always or s["fall"] >= 0.0 or s["rise"] >= 0.0 or s["crack"] >= 0.0 or s["warn_go"] > 0.0 or s["warn_back"] > 0.0:
+		_deck.queue_redraw()
+	set_process(_on_the_move())
+
+
+## Falling, coming back, cracking or its time running down.
+func _on_the_move() -> bool:
+	return _fall_time >= 0.0 or _rise_time >= 0.0 or _crack_time >= 0.0 or (_running and _left > 0.0)
 
 
 # =============================================================================
@@ -170,8 +219,7 @@ func _look_state() -> Dictionary:
 	var size := float(Grid.TILE_SIZE)
 	var brittle := kind == LevelData.Tile.BRITTLE_BRIDGE
 	var running := 1.0 if _running else 0.0
-	# Timed ones are drawn as if the way over were left-right: turned for up-down.
-	var turned := not brittle and not crosses_sideways
+	var turned := _is_turned()
 	return {
 		"up": is_up,
 		"fall": _fall_time / (FALL_TIME + STAGGER) if _fall_time >= 0.0 else -1.0,
@@ -192,6 +240,11 @@ func _look_state() -> Dictionary:
 		# drawing + frame = a place in them (for patterns running on across tiles).
 		"frame": Vector2(position.y, -position.x - size) if turned else position,
 	}
+
+
+## Timed ones are drawn as if the way over were left-right: turned for up-down.
+func _is_turned() -> bool:
+	return kind != LevelData.Tile.BRITTLE_BRIDGE and not crosses_sideways
 
 
 ## Its group's cells, in the drawing's coordinates.
@@ -229,4 +282,7 @@ func _warning(window: float) -> float:
 
 
 func _draw_deck() -> void:
-	BridgeLooks.draw(style, _deck, _look_state())
+	if _deck.material:
+		TileShader.draw_rect(_deck, Vector2.ZERO, SHADER_REACH.get(style, 0.0))
+	else:
+		BridgeLooks.draw(style, _deck, _look_state())

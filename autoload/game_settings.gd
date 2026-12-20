@@ -15,6 +15,8 @@ extends Node
 signal volume_changed
 ## Emitted when window_mode, window_resolution or aspect_ratio changes.
 signal graphics_changed
+## Emitted when void_look changes.
+signal void_look_changed
 
 const SETTINGS_PATH := "user://settings.cfg"
 ## False while the tests run: the player's own settings file is left alone.
@@ -119,6 +121,14 @@ const LANGUAGE_LOCALES := { Language.ENGLISH: "en", Language.POLISH: "pl" }
 enum HudPosition {
 	ABOVE_PLAYER,    ## Follows each player around the arena.
 	SCREEN_CORNERS,  ## A fixed panel per player beside the arena.
+}
+
+## How the void (holes) looks (void_look) - see Hole.
+enum VoidLook {
+	STARFIELD,       ## Deep space, stars drifting in it.
+	GLOWING_EDGE,    ## Dark, a purple glow pulsing round its edge.
+	RECEDING_WALLS,  ## A shaft, rings sliding down its walls.
+	PLAIN,           ## A plain dark pit.
 }
 
 ## Every persisted setting and its default value. Keys are property names.
@@ -352,6 +362,7 @@ const DEFAULTS := {
 	"show_round_clock": true,
 	"player_hud_position": HudPosition.ABOVE_PLAYER,
 	"bomb_fuse_animation": true,
+	"void_look": VoidLook.STARFIELD,
 	# Death animations (explosions): relative chance of each, see DeathEffect
 	"death_weight_dust": 20,
 	"death_weight_ghost": 20,
@@ -853,6 +864,11 @@ var show_round_clock: bool = DEFAULTS.show_round_clock
 ## exploding. Off = a steady gentle pulse.
 var bomb_fuse_animation: bool = DEFAULTS.bomb_fuse_animation
 var player_hud_position: HudPosition = DEFAULTS.player_hud_position
+## How the void looks (a VoidLook) - holes already there change too.
+var void_look: VoidLook = DEFAULTS.void_look:
+	set(value):
+		void_look = value
+		void_look_changed.emit()
 
 ## Seconds after the round is decided during which the remaining players can
 ## still die for a draw: if the last players all die within this window of
