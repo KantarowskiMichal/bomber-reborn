@@ -139,6 +139,18 @@ func test_client_bomb_goes_through_the_host() -> void:
 	assert_true(_client_arena().bombs.is_empty(), "the client didn't place one itself")
 
 
+func test_a_bomb_pressed_during_the_countdown_isnt_placed_after_it() -> void:
+	GameSettings.round_countdown = true
+	assert_true(await _start_round())
+	assert_false(host_game.round_started, "counting down")
+	await _tap(&"kb_wasd_bomb")
+	await wait_seconds(0.3)  # (the press reaches the host meanwhile)
+	assert_false(host_game.round_started, "still counting down")
+	assert_true(await _until(func() -> bool: return host_game.round_started, RoundCountdown.duration() + 2.0))
+	await wait_seconds(0.3)
+	assert_true(_host_arena().bombs.is_empty(), "the press before GO was dropped")
+
+
 func test_explosion_and_death_come_from_the_host() -> void:
 	assert_true(await _start_round())
 	await _tap(&"kb_wasd_bomb")  # the client's player stands on its own bomb

@@ -1419,8 +1419,12 @@ func read_device_input() -> PlayerInput:
 
 ## Online, on the host: controls from the player's own machine (GameSync).
 ## They're used as the player's own would be (see _take_controls); an emote
-## shows at once.
+## shows at once. Presses while they can't act (the countdown - see
+## controls_enabled) are dropped, as this machine's own keys would be, not
+## kept for when they can; the direction held still counts.
 func receive_input(frame: PlayerInput) -> void:
+	if not controls_enabled:
+		frame = PlayerInput.new(frame.held, false, false, frame.emote)
 	remote_input.add(frame)
 	if frame.emote >= 0:
 		emote(frame.emote)

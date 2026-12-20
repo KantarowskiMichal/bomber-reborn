@@ -37,3 +37,24 @@ func test_another_machines_player_walks_and_drops_bombs_with_what_it_sent() -> v
 	player._process(1.0 / 60.0)
 	assert_eq(placed.size(), 1, "one press, one bomb")
 	assert_true(player.position.x > start + 1.0, "still held")
+
+
+func test_presses_sent_while_a_player_cant_act_are_dropped() -> void:
+	var arena: Arena = add_temp(ArenaScene.instantiate())
+	arena.build(level_from_rows(["#######", "#1....#", "#######"]))
+	var player: Player = PlayerScene.instantiate()
+	player.arena = arena
+	player.peer = 7  # not this machine
+	add_temp(player)
+	player.spawn_at(Vector2i(1, 1))
+	arena.register_player(player)
+	var placed := []
+	player.bomb_placed.connect(func(cell: Vector2i) -> void: placed.append(cell))
+	player.controls_enabled = false  # (the countdown)
+	player.receive_input(PlayerInput.new(Vector2.RIGHT, true, true))
+	player._process(1.0 / 60.0)
+	player.controls_enabled = true  # GO!
+	var start := player.position.x
+	player._process(1.0 / 60.0)
+	assert_eq(placed, [], "no bomb from a press before GO")
+	assert_true(player.position.x > start, "but the direction they hold, they walk")
