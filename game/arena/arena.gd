@@ -100,6 +100,9 @@ var is_server := false
 ## bombs and decoys are shown on this clock, between one and the next (see
 ## ReplicaMotion) - null elsewhere.
 var replica_clock: ReplicaClock = null
+## Online, on a client: how far into the next tick of our own players'
+## commands this frame is (0 to 1 - see GameSync, Player.predict).
+var tick_fraction := 1.0
 
 ## The round is decided (see freeze_round): players and bombs are frozen,
 ## fire kills nobody and sets off nothing; belts, power-ups, fire fading
@@ -206,8 +209,10 @@ var _hard_blocks: Dictionary = {}  # Vector2i -> Node2D
 ## Every bomb gets an id, so machines can talk about the same one: 1 to
 ## 65535 (16 bits - see SnapshotCodec), then round again.
 var _next_bomb_id := 1
-## Client: the bombs the host told us about, by id.
+## Client: the bombs the host told us about, by id - and where snapshots
+## put bombs we hadn't been told about yet (see EarlyRecords).
 var _replica_bombs: Dictionary = {}  # int -> Bomb
+var _early_bombs := EarlyRecords.new()
 ## Every bomb in the arena - lying, sliding or flying - in the order they
 ## came (see all_bombs): kept as they come and go, so finding them doesn't
 ## mean looking through every tile's node.
@@ -2912,6 +2917,19 @@ func bombs_at(pos: Vector2i) -> Array[Bomb]:
 	return result
 
 
+## What players bump into: every bomb lying on the ground (ground_bombs) -
+## on a client, those the host's told us of (a client moves its own players
+## itself - see Player.predict).
+func bumpable_bombs() -> Array[Bomb]:
+	if authority:
+		return ground_bombs()
+	var result: Array[Bomb] = []
+	for item: Variant in _replica_bombs.values():
+		if is_instance_valid(item) and not item.is_queued_for_deletion() and not (item as Bomb).is_flying:
+			result.append(item)
+	return result
+
+
 ## Every bomb lying on the ground - stacked ones too (what players bump into).
 func ground_bombs() -> Array[Bomb]:
 	var result: Array[Bomb] = []
@@ -3154,6 +3172,9 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			bomb.replica_target = bomb.position
 			add_child(bomb)
 			_replica_bombs[bomb.net_id] = bomb
+			var early: Variant = _early_bombs.take(bomb.net_id)
+			if early != null:
+				apply_bomb_snapshot({ bomb.net_id: early })
 			if not data.get("quiet", false):
 				play_sound_everywhere(&"bomb_place")
 		"explosion":
@@ -3257,11 +3278,14 @@ func bomb_snapshot() -> Dictionary:
 	return result
 
 
-## Client: moves the bombs to where the host says.
+## Client: moves the bombs to where the host says (one we haven't been told
+## about yet: when we are).
 func apply_bomb_snapshot(data: Dictionary) -> void:
 	for id: int in data:
 		var bomb: Bomb = _replica_bombs.get(id)
-		if is_instance_valid(bomb):
+		if not _replica_bombs.has(id):
+			_early_bombs.keep(id, data[id])
+		elif is_instance_valid(bomb):
 			if bomb.position.distance_to(data[id][0]) > Grid.TILE_SIZE * 1.5:
 				bomb.position = data[id][0]  # teleported: don't glide across the arena
 			bomb.replica_target = data[id][0]

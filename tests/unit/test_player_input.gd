@@ -30,6 +30,7 @@ func test_another_machines_player_walks_and_drops_bombs_with_what_it_sent() -> v
 	var placed := []
 	player.bomb_placed.connect(func(cell: Vector2i) -> void: placed.append(cell))
 	player.receive_input(PlayerInput.new(Vector2.RIGHT, true))
+	player.receive_input(PlayerInput.new(Vector2.RIGHT))
 	var start := player.position.x
 	player._process(1.0 / 60.0)
 	assert_eq(placed, [Vector2i(1, 1)], "the bomb, where they stood")
@@ -37,6 +38,9 @@ func test_another_machines_player_walks_and_drops_bombs_with_what_it_sent() -> v
 	player._process(1.0 / 60.0)
 	assert_eq(placed.size(), 1, "one press, one bomb")
 	assert_true(player.position.x > start + 1.0, "still held")
+	var stopped := player.position.x
+	player._process(1.0 / 60.0)
+	assert_eq(player.position.x, stopped, "no command this tick (late): it waits, not made up")
 
 
 func test_presses_sent_while_a_player_cant_act_are_dropped() -> void:
@@ -54,6 +58,7 @@ func test_presses_sent_while_a_player_cant_act_are_dropped() -> void:
 	player.receive_input(PlayerInput.new(Vector2.RIGHT, true, true))
 	player._process(1.0 / 60.0)
 	player.controls_enabled = true  # GO!
+	player.receive_input(PlayerInput.new(Vector2.RIGHT))  # (the next tick's: still holding right)
 	var start := player.position.x
 	player._process(1.0 / 60.0)
 	assert_eq(placed, [], "no bomb from a press before GO")

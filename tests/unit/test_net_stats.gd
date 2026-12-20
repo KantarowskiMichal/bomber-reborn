@@ -106,7 +106,7 @@ func test_a_session_measures_both_ends_of_a_connection() -> void:
 	var started := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - started < int(NetStats.WINDOW * 1000) + 100:
 		host.send_snapshot(PackedByteArray([1, 2, 3, 4]))
-		client.send_input(InputCodec.pack(1, [[1, Vector2.RIGHT, 0, 0, 0, 0]]))
+		client.send_input(InputCodec.pack(1, 0, [[1, 0, 0, 1, [PlayerInput.new(Vector2.RIGHT)]]]))
 		var delta := get_process_delta_time()
 		host.update_stats(delta)
 		client.update_stats(delta)

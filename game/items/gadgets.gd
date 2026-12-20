@@ -11,6 +11,8 @@ var arena: Arena
 ## Land mines by cell.
 var _mines: Dictionary = {}  # Vector2i -> LandMine
 var _decoys: Array[Decoy] = []
+## Client: where snapshots put decoys we hadn't been told about yet.
+var _early_decoys := EarlyRecords.new()
 ## Decoys' ids (see SnapshotCodec): 1 to 65535, then round again.
 var _next_decoy_id := 1
 ## Portal pairs: the pads of each (an id -> cells), for taking them away.
@@ -355,6 +357,9 @@ func apply_event(kind: String, data: Dictionary) -> bool:
 			var owner := arena.get_player_by_id(data["player"])
 			if owner:
 				_spawn_decoy(data["id"], owner, data["at"])
+				var early: Variant = _early_decoys.take(data["id"])
+				if early != null:
+					apply_snapshot({ data["id"]: early })
 		"decoy_gone":
 			for decoy in decoys():
 				if decoy.decoy_id == data["id"]:
@@ -390,8 +395,15 @@ func snapshot() -> Dictionary:
 	return result
 
 
+## Client: moves the decoys to where the host says (one we haven't been told
+## about yet: when we are - see EarlyRecords).
 func apply_snapshot(data: Dictionary) -> void:
+	var known := {}
 	for decoy in decoys():
+		known[decoy.decoy_id] = true
 		if data.has(decoy.decoy_id):
 			decoy.target_position = data[decoy.decoy_id][0]
 			decoy.look(data[decoy.decoy_id][1])
+	for id: int in data:
+		if not known.has(id):
+			_early_decoys.keep(id, data[id])

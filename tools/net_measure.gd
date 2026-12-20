@@ -19,6 +19,8 @@ extends Node
 ##     --bombs=R       bombs set off a second (default 2)
 ##     --move=0        players stand still (default 1: they walk about)
 ##     --port=P        UDP port on this machine (default 25661)
+##     --compress=C    how ENet packs packets: none (default), range, fastlz,
+##                     zlib or zstd (see NetSession.compression)
 ##
 ## Under a bad network: run tools/netem.sh first (it slows down loopback).
 ## Nothing is saved: the settings file is left as it is. The host here is
@@ -36,7 +38,13 @@ const WASD: Array[StringName] = [&"kb_wasd_left", &"kb_wasd_right", &"kb_wasd_up
 
 var _options := {
 	"level": "res://levels/grand_arena.json", "players": 8, "clients": 1, "seconds": 5.0, "bombs": 2.0,
-	"port": 25661, "move": 1,
+	"port": 25661, "move": 1, "compress": "none",
+}
+## --compress: ENet's ways of packing packets.
+const COMPRESSIONS := {
+	"none": ENetConnection.COMPRESS_NONE, "range": ENetConnection.COMPRESS_RANGE_CODER,
+	"fastlz": ENetConnection.COMPRESS_FASTLZ, "zlib": ENetConnection.COMPRESS_ZLIB,
+	"zstd": ENetConnection.COMPRESS_ZSTD,
 }
 var _host: NetSession
 var _host_game: Game
@@ -46,6 +54,7 @@ var _rng := RandomNumberGenerator.new()
 ## The host's players, steered from here: player -> the way they walk.
 var _walkers: Dictionary = {}
 var _wander_wait := 0.0
+var _steer_time := 0.0
 var _held_key := StringName()
 
 
@@ -58,6 +67,10 @@ func _ready() -> void:
 	GameSettings.round_countdown = false
 	GameSettings.sudden_death_time = 0.0
 	GameSettings.debug_invincible = true
+	if not COMPRESSIONS.has(_options["compress"]):
+		_finish("--compress: one of %s" % ", ".join(COMPRESSIONS.keys()))
+		return
+	NetSession.compression = COMPRESSIONS[_options["compress"]]
 	_run.call_deferred()
 
 
@@ -166,7 +179,8 @@ func _play(seconds: float) -> void:
 
 
 ## Every WANDER_TURN seconds each player turns a random way: the host's are
-## told (as a client's inputs would tell them), the clients' keys change.
+## told (as a client's commands would tell them: one a tick), the clients'
+## keys change.
 func _wander(delta: float) -> void:
 	_wander_wait -= delta
 	if _wander_wait <= 0.0:
@@ -177,9 +191,13 @@ func _wander(delta: float) -> void:
 			Input.action_release(_held_key)
 		_held_key = WASD[_rng.randi() % WASD.size()]
 		Input.action_press(_held_key)
-	for player: Player in _walkers:
-		if is_instance_valid(player):
-			player.receive_input(PlayerInput.new(_walkers[player]))
+	var tick := 1.0 / Engine.physics_ticks_per_second
+	_steer_time += delta
+	while _steer_time >= tick:
+		_steer_time -= tick
+		for player: Player in _walkers:
+			if is_instance_valid(player):
+				player.receive_input(PlayerInput.new(_walkers[player]))
 
 
 ## Host: a bomb at a random free tile.
@@ -193,9 +211,9 @@ func _set_off_a_bomb() -> void:
 
 
 func _print_reports() -> void:
-	print("\n== %s, %d players (%s), %d client machine(s), %.0f s, %.1f bombs/s ==" % [_options["level"],
-		_host_game.players.size(), "walking" if _options["move"] else "standing", _clients.size(),
-		_options["seconds"], _options["bombs"]])
+	print("\n== %s, %d players (%s), %d client machine(s), %.0f s, %.1f bombs/s, compression %s ==" % [
+		_options["level"], _host_game.players.size(), "walking" if _options["move"] else "standing",
+		_clients.size(), _options["seconds"], _options["bombs"], _options["compress"]])
 	print(_host.stats.report("host"))
 	print(_average_sizes(_host.stats.last["sent"], "host sends"))
 	print("")

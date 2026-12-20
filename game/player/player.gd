@@ -118,11 +118,12 @@ var peer := Net.HOST_PEER
 ## The network session the game runs in (Net, or a test's own).
 var session: NetSession = null
 ## Online, on a client: the host runs this player - we only show where it
-## says they are (see GameSync), gliding there smoothly.
+## says they are (see GameSync), gliding there smoothly. Our own players we
+## move ourselves meanwhile (predicted - see predict).
 var replicated := false
-## Online, on the host: the controls the player's own machine sent
-## (receive_input), waiting to be used.
-var remote_input := PlayerInput.new()
+## Online, on the host: the controls the player's own machine sent, a
+## command a tick (receive_commands), waiting to be used.
+var remote_input := InputQueue.new()
 ## Seconds nothing can hurt them (after a panic button, a swap).
 var invulnerable_time := 0.0
 ## Emotes (see Emotes): the last one sent, and how many so far - a client
@@ -135,6 +136,36 @@ var emote_serial := 0
 var target_position := Vector2.ZERO
 var _motion := ReplicaMotion.new()
 const JUMP_DISTANCE := 96.0
+
+## Online, on a client: one of our own players we move as our controls say,
+## as soon as they say it - not when the host's answer comes back (see
+## predict, GameSync). Set each tick while they can be (can_be_predicted).
+var predicted := false:
+	set(value):
+		if value != predicted:
+			predicted = value
+			_start_predicting() if value else _history.clear()
+## Predicted: where our commands so far have moved them (their tile too), and
+## where they were a command before - they're shown between the two, as far
+## as the tick has got (Arena.tick_fraction) - plus what's left of a
+## correction (_offset, fading at CORRECTION_RATE).
+var _sim := Vector2.ZERO
+var _sim_cell := Vector2i.ZERO
+var _sim_before := Vector2.ZERO
+var _offset := Vector2.ZERO
+## Predicted: each command not yet known used by the host - [its number,
+## held direction, where it left them, their velocity then] - oldest first.
+var _history: Array[Array] = []
+## How quickly a correction fades (per second): over a few frames.
+const CORRECTION_RATE := 15.0
+## How far off (px) what we showed may be from the host's and still count
+## as right (points come to an eighth of a pixel).
+const PREDICTION_SLACK := 0.25
+const MAX_HISTORY := 128
+## Predicted: the newest command the host's said it used (-1: none yet), and
+## its tile for the player as it last said (target_position's).
+var _reconciled := -1
+var _host_cell := Vector2i.ZERO
 
 ## Input device id, e.g. "kb_wasd" or "joy0" (see Controls).
 var device := "kb_arrows":
@@ -347,11 +378,15 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not is_alive:
 		_emote_wheel.close()
+		remote_input.drop_all()  # (out: what comes meanwhile isn't kept for later)
 		return
 	_ripple_goo()
 	_tick_emote_wheel()
 	if replicated:
-		_follow_host(delta)
+		if predicted:
+			_show_predicted(delta)
+		else:
+			_follow_host(delta)
 		return
 
 	_tick_void_escape(delta)
@@ -369,37 +404,50 @@ func _process(delta: float) -> void:
 			return  # the poison got us
 
 	if controls_enabled:
-		# Our own controls, or (online, on the host) another machine's inputs.
-		# Aiming an item, or steering its laser, they stand still: the
-		# controls are the item's (see ItemUser). So do their other bodies
-		# (see clones) - on the same controls, they'd wander about meanwhile -
-		# and their buttons wait too (the aiming one's fire or put it away).
-		var controls := _take_controls()
+		# Our own controls, or (online, on the host) another machine's inputs:
+		# this tick's commands (none if late, two to catch up - see
+		# InputQueue).
 		if items.holds_still():
 			_held_still_frame = GameClock.step_number(self)
 		var waiting := _body_holds_still()
-		if items.holds_still() or waiting:
-			if items.holds_still():
-				items.steer(apply_curse_to_direction(controls.held), delta)
-			walk(Vector2.ZERO, delta)
-		else:
-			_walk_with_controls(controls.held, delta)
-
-		if controls.bomb and not waiting:
-			if items.is_aiming():
-				items.cancel_aim()
-			else:
-				use_bomb_action()
-		if controls.interact and not waiting:
-			use_interact()
+		# (another machine's command is a tick's worth, whatever this frame's
+		# length: its machine showed it so - see predict)
+		var command_delta := delta if is_local() else 1.0 / Engine.physics_ticks_per_second
+		for controls in _take_controls():
+			_use_controls(controls, waiting, command_delta)
+			if not is_alive:
+				return
 		items.update(delta)
 
 		_handle_curse_effects(delta)
 		_tick_teleporter_wait(delta)
 		_blessing_sounds(delta)
+	else:
+		remote_input.drop_all()  # (can't act - the countdown: what comes meanwhile isn't kept for later)
 
 	_tick_idle(delta)
 	_show_state()
+
+
+## A tick's controls: they walk and press buttons. Aiming an item, or
+## steering its laser, they stand still: the controls are the item's (see
+## ItemUser). So do their other bodies (`waiting` - see clones) - on the
+## same controls, they'd wander about meanwhile - and their buttons wait
+## too (the aiming one's fire or put it away).
+func _use_controls(controls: PlayerInput, waiting: bool, delta: float) -> void:
+	if items.holds_still() or waiting:
+		if items.holds_still():
+			items.steer(apply_curse_to_direction(controls.held), delta)
+		walk(Vector2.ZERO, delta)
+	else:
+		_walk_with_controls(controls.held, delta)
+	if controls.bomb and not waiting:
+		if items.is_aiming():
+			items.cancel_aim()
+		else:
+			use_bomb_action()
+	if controls.interact and not waiting:
+		use_interact()
 
 
 ## Keeps the sprite showing how the player is: facing, curse, blessing,
@@ -522,6 +570,106 @@ func _follow_host(delta: float) -> void:
 		_motion.jump(target_position, arena.replica_clock if arena else null)
 	else:
 		position = _motion.step(arena, position, target_position, delta)
+	_count_down_replica(delta)
+	_tick_idle(delta)
+	_show_state()
+
+
+# --- Predicted: our own players, online on a client ------------------------------
+
+## Whether we can move them ourselves (see predict) - in the round, on their
+## feet, one body (clones: the host's, each shown where it says), not in the
+## air.
+func can_be_predicted() -> bool:
+	return is_alive and not is_respawning and not has_left and not is_airborne \
+		and clones.is_empty() and clone_of == null
+
+
+## Predicted: our command `number` - the direction held - moves them now:
+## what it does on the host, where each command is used once, a tick's worth
+## (see InputQueue) - only what a client can't decide is left to the host:
+## where a warp or a hole takes them, kicking a bomb, smashing a crate (see
+## Arena.authority). The host says later where it left them (reconcile).
+func predict(number: int, held: Vector2) -> void:
+	_sim_before = _sim
+	_predict_step(held)
+	_history.append([number, held, _sim, velocity])
+	if _history.size() > MAX_HISTORY:
+		_history.pop_front()
+
+
+## One command's worth of moving (as _use_controls does it), from _sim.
+func _predict_step(held: Vector2) -> void:
+	position = _sim
+	grid_pos = _sim_cell
+	var tick := 1.0 / Engine.physics_ticks_per_second
+	if controls_enabled:
+		if items.holds_still():
+			walk(Vector2.ZERO, tick)
+		else:
+			_walk_with_controls(held, tick)
+	_sim = position
+	_sim_cell = grid_pos
+
+
+## Predicted: the host has used our commands up to `used`, which left them
+## where it says they are now (target_position, _host_cell), going at
+## `host_velocity` (INF: it doesn't count - see SnapshotCodec.pack_inputs).
+## Where that command left them here too, all's well. If not, they start
+## again from there and the commands since go again - what's shown moves
+## over smoothly (CORRECTION_RATE), or jumps if it's far (a teleport).
+func reconcile(used: int, host_velocity: Vector2) -> void:
+	if _reconciled >= 0 and not InputQueue.is_after(used, _reconciled):
+		return  # (heard already)
+	_reconciled = used
+	while not _history.is_empty() and InputQueue.is_after(used, _history[0][0]):
+		_history.pop_front()
+	var mine: Array = _history.pop_front() if not _history.is_empty() and _history[0][0] == used else []
+	if not mine.is_empty() and (mine[2] as Vector2).distance_to(target_position) <= PREDICTION_SLACK:
+		return
+	var shown := _shown_position()
+	var was := _sim
+	_sim = target_position
+	_sim_cell = _host_cell
+	_sim_before = _sim
+	if host_velocity.is_finite():
+		velocity = host_velocity
+	elif not mine.is_empty():
+		velocity = mine[3]
+	for later: Array in _history:
+		_sim_before = _sim
+		_predict_step(later[1])
+		later[2] = _sim
+		later[3] = velocity
+	_offset = Vector2.ZERO
+	if was.distance_to(_sim) <= JUMP_DISTANCE:
+		_offset = shown - _shown_position()
+	position = _shown_position()
+
+
+## Predicted: where they're shown - between where the last two commands left
+## them, as far as the tick has got - plus what's left of a correction.
+func _shown_position() -> Vector2:
+	return _sim_before.lerp(_sim, arena.tick_fraction if arena else 1.0) + _offset
+
+
+## Starts moving them ourselves, from where the host last said.
+func _start_predicting() -> void:
+	_history.clear()
+	_reconciled = -1
+	_sim = target_position
+	_sim_cell = grid_pos
+	_sim_before = _sim
+	_offset = position - _sim if position.distance_to(_sim) <= JUMP_DISTANCE else Vector2.ZERO
+
+
+## Predicted: shown as they move (see predict), and the visuals kept current.
+func _show_predicted(delta: float) -> void:
+	_offset *= exp(-CORRECTION_RATE * delta)
+	if _offset.length_squared() < 0.0001:
+		_offset = Vector2.ZERO
+	position = _shown_position()
+	grid_pos = _sim_cell
 	_count_down_replica(delta)
 	_tick_idle(delta)
 	_show_state()
@@ -1397,10 +1545,14 @@ func _device_pressed(action_name: String) -> bool:
 	return Input.is_action_just_pressed(_action(action_name))
 
 
-## This frame's controls (no curse applied): this machine's own devices' -
-## or, online on the host, what the player's machine sent.
-func _take_controls() -> PlayerInput:
-	return read_device_input() if is_local() else remote_input.take()
+## This tick's controls (no curse applied): this machine's own devices' -
+## or, online on the host, the commands the player's machine sent that are
+## due (see InputQueue).
+func _take_controls() -> Array[PlayerInput]:
+	if not is_local():
+		return remote_input.take()
+	var own: Array[PlayerInput] = [read_device_input()]
+	return own
 
 
 ## This machine's keyboard or controller for the player, now: the held
@@ -1417,15 +1569,22 @@ func read_device_input() -> PlayerInput:
 	return PlayerInput.new(held, _device_pressed("bomb"), _device_pressed("interact"), picked)
 
 
-## Online, on the host: controls from the player's own machine (GameSync).
-## They're used as the player's own would be (see _take_controls); an emote
-## shows at once. Presses while they can't act (the countdown - see
-## controls_enabled) are dropped, as this machine's own keys would be, not
-## kept for when they can; the direction held still counts.
+## Online, on the host: commands from the player's own machine (GameSync -
+## [number, PlayerInput] each). They're used as the player's own controls
+## would be, one a tick (see InputQueue, _take_controls) - those that come
+## while they can't act (the countdown, say) are dropped, not kept for when
+## they can. An emote picked shows at once.
+func receive_commands(commands: Array, emote_picked := -1) -> void:
+	for command: Array in commands:
+		remote_input.add(command[0], command[1])
+	if emote_picked >= 0:
+		emote(emote_picked)
+
+
+## The next command, for controls fed in one at a time (a test, a tool) -
+## see receive_commands.
 func receive_input(frame: PlayerInput) -> void:
-	if not controls_enabled:
-		frame = PlayerInput.new(frame.held, false, false, frame.emote)
-	remote_input.add(frame)
+	remote_input.push(frame)
 	if frame.emote >= 0:
 		emote(frame.emote)
 
@@ -1536,7 +1695,7 @@ func _move_axis(motion: Vector2) -> void:
 		return
 	var wanted := position + motion
 	var allowed := _collide_with_bombs(_clamp_to_walls(wanted), motion)
-	if not allowed.is_equal_approx(wanted) and has_blessing(BlessingType.JUGGERNAUT):
+	if not allowed.is_equal_approx(wanted) and has_blessing(BlessingType.JUGGERNAUT) and arena.authority:
 		# Ran into a crate: smash it (we stop here this time).
 		var ahead := grid_pos + to_cardinal(motion)
 		if arena.get_cell_type(ahead) == Arena.CellType.SOFT_BLOCK:
@@ -1550,7 +1709,9 @@ func _move_axis(motion: Vector2) -> void:
 	_update_free_cell()
 
 
-## Keeps grid_pos in sync with the pixel position.
+## Keeps grid_pos in sync with the pixel position. (A client moving its own
+## player - see predict - leaves where a warp, pad or hole takes them to the
+## host.)
 func _update_free_cell() -> void:
 	var cell := Grid.world_to_grid(position)
 	if is_ghost():
@@ -1560,6 +1721,8 @@ func _update_free_cell() -> void:
 	if cell != grid_pos and (arena.is_tile_walkable(cell) or _has_passable_bomb_at(cell)):
 		var came_from := grid_pos
 		grid_pos = cell
+		if not arena.authority:
+			return
 		if arena.is_warp(cell) and not arena.is_warp(came_from):
 			_warp_freely(came_from)
 		elif _check_passage(came_from, cell - came_from):
@@ -1706,7 +1869,7 @@ func _update_passable_bombs() -> void:
 				and _overlaps_rect(position, (item as Bomb).get_hitbox_rect()):
 			still_passable.append(item)
 	_passable_bombs = still_passable
-	var on_ground := arena.ground_bombs()
+	var on_ground := arena.bumpable_bombs()
 	var seen := {}
 	for bomb in on_ground:
 		seen[bomb] = bomb.teleports
@@ -1748,13 +1911,13 @@ func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 	var r := _hitbox_radius()
 	var result := new_pos
 	var sapper := has_blessing(BlessingType.SAPPER)
-	for bomb: Bomb in arena.ground_bombs():
+	for bomb: Bomb in arena.bumpable_bombs():
 		if bomb in _passable_bombs or (sapper and not is_own_id(bomb.owner_id)) or eats_bombs():
 			continue  # (a sapper walks over others' bombs, a chomper eats them - see Arena)
 		if bomb in _overlapping_bombs:
 			var toward := to_cardinal(bomb.position - position)
 			if Vector2(toward).dot(motion) > 0.0:
-				if _can_kick(bomb, toward):
+				if _can_kick(bomb, toward) and arena.authority:
 					arena.kick_bomb(bomb.grid_pos, toward, GameSettings.kick_distance)
 				result = position  # this step along this axis is off
 			continue
@@ -1764,7 +1927,8 @@ func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 
 		var hit_direction := to_cardinal(bomb.position - result)
 		if _can_kick(bomb, hit_direction):
-			arena.kick_bomb(bomb.grid_pos, hit_direction, GameSettings.kick_distance)
+			if arena.authority:  # (a client moving its own player stops at it: the host kicks)
+				arena.kick_bomb(bomb.grid_pos, hit_direction, GameSettings.kick_distance)
 			result = _stop_along_axis(result, rect, motion, r)
 		elif bomb.is_moving:
 			# Following a sliding bomb: just stay behind it.

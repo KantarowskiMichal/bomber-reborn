@@ -129,7 +129,48 @@ func test_players_move_where_the_host_says() -> void:
 		"glided there: %s vs %s" % [shown.position, hosted.position])
 
 
+func test_once_the_client_has_it_all_nothing_more_goes() -> void:
+	assert_true(await _start_round())
+	var writer: SnapshotWriter = host_game.get_node("GameSync")._writer
+	var peer: int = host.connected_machines()[0]
+	assert_true(await _until(func() -> bool:
+		return writer._machines.has(peer) and writer._machines[peer].unconfirmed.is_empty()),
+		"it said it got what there is")
+	host_game.players[0].position += Vector2(40, 0)
+	var shown := client_game.players[0]
+	assert_true(await _until(func() -> bool: return shown.position.distance_to(host_game.players[0].position) < 2.0),
+		"a change goes")
+	assert_true(await _until(func() -> bool: return writer._machines[peer].unconfirmed.is_empty()), "and is got")
+
+
 # --- Inputs and what happens ----------------------------------------------------------------
+
+func test_the_client_moves_its_own_player_at_once_and_the_host_agrees() -> void:
+	assert_true(await _start_round())
+	var mine := client_game.players[1]
+	var hosted := host_game.players[1]
+	var keys := { Vector2i.RIGHT: &"kb_wasd_right", Vector2i.LEFT: &"kb_wasd_left", Vector2i.DOWN: &"kb_wasd_down",
+		Vector2i.UP: &"kb_wasd_up" }
+	var way := Vector2i.ZERO
+	for step: Vector2i in keys:  # (they start anywhere: a way out, a crate in it broken)
+		var cell := hosted.grid_pos + step
+		if _host_arena().get_cell_type(cell) == Arena.CellType.SOFT_BLOCK:
+			_host_arena()._soft_blocks[cell].destroy()
+			assert_true(await _until(func() -> bool: return not _client_arena()._soft_blocks.has(cell)))
+		if _host_arena().is_tile_walkable(cell):
+			way = step
+			break
+	var start := mine.position
+	_key(keys[way], true)
+	assert_true(await _until(func() -> bool: return mine.position.distance_to(start) > 2.0), "it moves")
+	assert_true(mine.predicted, "moved here, not shown as the host has it")
+	await wait_seconds(0.4)
+	_key(keys[way], false)
+	await wait_seconds(0.4)
+	assert_true(mine.position.distance_to(start) > 32.0, "walked a fair way: %s to %s" % [start, mine.position])
+	assert_almost_eq(mine.position.distance_to(hosted.position), 0.0, 0.25, "where the host has them")
+	assert_eq(mine._offset, Vector2.ZERO, "nothing left to fix")
+
 
 func test_client_bomb_goes_through_the_host() -> void:
 	assert_true(await _start_round())

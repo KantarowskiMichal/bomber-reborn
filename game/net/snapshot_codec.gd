@@ -2,10 +2,13 @@ class_name SnapshotCodec
 extends RefCounted
 ## Packs an online snapshot into bytes and reads it back (see GameSync,
 ## SnapshotWriter): the round it's from (its seed - a late one from the round
-## before is told apart by it), then its parts - players, bombs, decoys,
-## sudden death - each with its length first. Snapshots go unreliably, so
-## they're kept small: one should fit in one network packet (~1400 bytes) -
-## one split in several is lost whenever any piece of it is.
+## before is told apart by it), its number (each machine's count - the
+## machine says which it got, see SnapshotWriter.confirm), which parts are
+## there, then those - players, bombs, decoys, sudden death, and the
+## commands of the machine's own players the host has used (see pack_inputs)
+## - each with its length first. Snapshots go unreliably, so they're kept small: one should
+## fit in one network packet (~1400 bytes) - one split in several is lost
+## whenever any piece of it is.
 ##
 ## A player, bomb or decoy goes as a record: its id, then what it is now.
 ## A player's record has two halves, each there or not (SnapshotWriter
@@ -18,8 +21,12 @@ extends RefCounted
 ##   count; a client counts them down itself meanwhile (see Player).
 ## Points go to an eighth of a pixel (ByteWriter.point), ids in 16 bits.
 
-## The parts of a snapshot, in order.
-const PARTS := 4
+## The parts of a snapshot, in order: a bit each in its parts byte, set if
+## it's there.
+enum Part { PLAYERS, BOMBS, DECOYS, SUDDEN_DEATH, INPUTS }
+const PARTS := 5
+## An entry of the inputs part: its velocity follows (see pack_inputs).
+const HAS_VELOCITY := 1
 ## Which halves of a player's record are there (its third byte).
 const FAST := 1
 const SLOW := 2
@@ -61,33 +68,78 @@ static func unstamped(data: PackedByteArray) -> PackedByteArray:
 	return data.slice(4)
 
 
-## A whole snapshot: the round, then each part (see SnapshotWriter).
-static func join(round_seed: int, parts: Array[PackedByteArray]) -> PackedByteArray:
+## A whole snapshot: the round, its number (1 to 0xFFFF), then the parts
+## (one for each Part, in order - null where it isn't there; see
+## SnapshotWriter).
+static func join(round_seed: int, number: int, parts: Array) -> PackedByteArray:
 	var out := ByteWriter.new()
 	out.u32(round_seed & 0xFFFFFFFF)
-	for part in parts:
-		out.u16(part.size())
-		out.bytes(part)
+	out.u16(number)
+	var there := 0
+	for i in PARTS:
+		if parts[i] != null:
+			there |= 1 << i
+	out.u8(there)
+	for part: Variant in parts:
+		if part != null:
+			out.u16((part as PackedByteArray).size())
+			out.bytes(part)
 	return out.data()
 
 
-## A snapshot read back: { round, players: [[id, fast ({} if it's not
-## there), slow (same)], ...], bombs: {id: [position, height, flying]},
-## decoys: {id: [position, facing]}, sudden_death (see pack_sudden_death) }
-## - {} if it's cut short.
+## A snapshot read back: { round, number, players: [[id, fast ({} if it's
+## not there), slow (same)], ...], bombs: {id: [position, height, flying]},
+## decoys: {id: [position, facing]}, sudden_death (see pack_sudden_death;
+## {} if it isn't there either), inputs (see pack_inputs) } - {} if it's cut
+## short.
 static func unpack(data: PackedByteArray) -> Dictionary:
 	var input := ByteReader.new(data)
 	var round_seed := input.u32()
+	var number := input.u16()
+	var there := input.u8()
 	var parts: Array[PackedByteArray] = []
 	for i in PARTS:
-		parts.append(input.bytes(input.u16()))
-	if input.short:
+		parts.append(input.bytes(input.u16()) if there & (1 << i) else PackedByteArray())
+	if input.short or input.left() > 0:
 		return {}
-	var read: Array = [_read_players(parts[0]), _read_bombs(parts[1]), _read_decoys(parts[2]),
-		_read_sudden_death(parts[3])]
+	var read: Array = [_read_players(parts[Part.PLAYERS]), _read_bombs(parts[Part.BOMBS]),
+		_read_decoys(parts[Part.DECOYS]), _read_sudden_death(parts[Part.SUDDEN_DEATH]),
+		_read_inputs(parts[Part.INPUTS])]
 	if read.has(null):
 		return {}  # (a part didn't add up)
-	return { "round": round_seed, "players": read[0], "bombs": read[1], "decoys": read[2], "sudden_death": read[3] }
+	return { "round": round_seed, "number": number, "players": read[0], "bombs": read[1], "decoys": read[2],
+		"sudden_death": read[3], "inputs": read[4] }
+
+
+## The commands of a machine's own players the host has used (see
+## InputQueue): {id: [the newest used (its number), their velocity -
+## Vector2.INF if it doesn't count]} - for the machine to check what it
+## showed (see Player.predict). Their velocity only counts on ice (it eases
+## from one tick to the next): only then does it go (half precision).
+static func pack_inputs(inputs: Dictionary) -> PackedByteArray:
+	var out := ByteWriter.new()
+	for id: int in inputs:
+		var velocity: Vector2 = inputs[id][1]
+		out.u8(id)
+		out.u16(inputs[id][0] & 0xFFFF)
+		out.u8(HAS_VELOCITY if velocity.is_finite() else 0)
+		if velocity.is_finite():
+			out.half(velocity.x)
+			out.half(velocity.y)
+	return out.data()
+
+
+static func _read_inputs(data: PackedByteArray) -> Variant:
+	var inputs := {}
+	var input := ByteReader.new(data)
+	while input.left() > 0:
+		var id := input.u8()
+		var used := input.u16()
+		var velocity := Vector2.INF
+		if input.u8() & HAS_VELOCITY:
+			velocity = Vector2(input.half(), input.half())
+		inputs[id] = [used, velocity]
+	return null if input.short else inputs
 
 
 # =============================================================================
@@ -139,6 +191,7 @@ static func pack_slow(player: Player, now: float) -> PackedByteArray:
 	out.u8(clampi(player.max_bombs, 0, 255))
 	out.u8(clampi(player.bomb_range, 0, 255))
 	out.s16(clampi(player.lives, -32768, 32767))
+	out.f32(player.speed_bonus)  # (exact: a client moves its own players by it - see Player.predict)
 	var flags := HAS_INVULNERABLE if player.invulnerable_time > 0.0 else 0
 	for i in FLAGS.size():
 		if player.get(FLAGS[i]):
@@ -208,6 +261,7 @@ static func _read_slow(input: ByteReader) -> Dictionary:
 	slow["max_bombs"] = input.u8()
 	slow["bomb_range"] = input.u8()
 	slow["lives"] = input.s16()
+	slow["speed_bonus"] = input.f32()
 	slow["flags"] = input.u8()
 	slow["invulnerable_until"] = input.time() if slow["flags"] & HAS_INVULNERABLE else 0.0
 	var reloads: Array[float] = []
@@ -245,13 +299,17 @@ static func apply_record(player: Player, record: Array, now: float) -> void:
 
 
 ## Client: where a player is (they glide there - see Player.target_position)
-## and the rest of the fast half - nothing while they're out.
+## and the rest of the fast half - nothing while they're out. One of ours we
+## move ourselves (Player.predicted) keeps its own tile and way it faces:
+## where the host has them is only checked against ours (Player.reconcile).
 static func apply_fast(player: Player, fast: Dictionary) -> void:
 	if not player.is_alive:
 		return
 	player.target_position = fast["at"]
-	player.grid_pos = fast["cell"]
-	player.facing_direction = fast["facing"]
+	player._host_cell = fast["cell"]
+	if not player.predicted:
+		player.grid_pos = fast["cell"]
+		player.facing_direction = fast["facing"]
 	player.poison = fast["mists"][0]
 	player.speed_boost_time = fast["mists"][1]
 	player.daze_build = fast["mists"][2]
@@ -269,6 +327,7 @@ static func apply_slow(player: Player, slow: Dictionary, now: float) -> void:
 	player.max_bombs = slow["max_bombs"]
 	player.bomb_range = slow["bomb_range"]
 	player.lives = slow["lives"]
+	player.speed_bonus = slow["speed_bonus"]
 	for i in FLAGS.size():
 		player.set(FLAGS[i], slow["flags"] & (1 << i) != 0)
 	player.invulnerable_time = _left(slow["invulnerable_until"], now)

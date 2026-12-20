@@ -59,3 +59,10 @@ func test_the_next_snapshots_keep_it_upright() -> void:
 	await wait_seconds(0.2)
 	assert_almost_eq(angle_difference(bomb._visual.rotation, 0.0), 0.0, 0.01, "upright")
 	assert_almost_eq(bomb.get_height(), 0.0, 0.01)
+
+
+func test_where_a_snapshot_put_it_before_we_were_told_of_it_counts() -> void:
+	var kicked_to := Grid.grid_to_world(CELL + Vector2i(2, 0))
+	arena.apply_bomb_snapshot({ 1: [kicked_to, 0.0, false] })  # (snapshots don't wait for events)
+	var bomb := _host_bomb()
+	assert_eq(bomb.replica_target, kicked_to, "the host won't send it again: it's been got")

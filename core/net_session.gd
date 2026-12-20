@@ -34,13 +34,15 @@ extends Node
 ##   moment (EventCodec.SHOW_ONLY), and sounds - a gameplay sound's number
 ##   (see send_sound), only those clients don't come to by themselves (see
 ##   Arena.play_sound_everywhere).
-## - snapshots, host -> everyone, unreliable: where everything is now, many
-##   times a second; a lost one is simply replaced by the next. Raw bytes
-##   (see Raw), packed once and sent as they are to every machine.
+## - snapshots, host -> each machine, unreliable: where everything is now,
+##   many times a second - only what the machine may not have yet (see
+##   SnapshotWriter): what's lost goes again in the next. Raw bytes (see
+##   Raw).
 ## - requests, client -> host, reliable: pause, continue, ...
-## - inputs, client -> host, unreliable: its players' controls as they
-##   change. Raw bytes too; each says how many presses so far (see
-##   InputCodec), so none is lost with a lost message.
+## - inputs, client -> host, unreliable: its players' controls, a command a
+##   tick, each again till the host says it used it (see InputCodec) - so
+##   none is lost with a lost message - and the newest snapshot it's got.
+##   Raw bytes too.
 ##
 ## Dropped connections, mid-game (in_game, set by the host's GameSync): the
 ## host keeps the machine's players (machine_lost) and the game waits; the
@@ -52,7 +54,7 @@ extends Node
 ## DROP_TIMEOUT_MS without an answer; shorter hiccups don't disconnect.
 
 ## Bumped whenever what machines send each other changes.
-const PROTOCOL_VERSION := 7
+const PROTOCOL_VERSION := 8
 const DEFAULT_PORT := 25565
 ## The host's machine id (and every player's in an offline game).
 const HOST_PEER := 1
@@ -78,6 +80,14 @@ const MAX_MACHINES := 8
 const KICK_DELAY := 0.3
 ## A connection counts as dropped after this long without an answer (ms).
 const DROP_TIMEOUT_MS := 4000
+## How ENet packs every packet (both ends must agree - a packet packed in
+## a way this end doesn't know is dropped, so a machine that differs can't
+## even be told so). None: measured (tools/net_measure.gd --compress), with
+## snapshots as small as they are now, range coding - ENet's own, made for
+## small packets, the best of them - saved about 4% of what goes on the
+## wire (most of a packet then is its UDP/IP header). Settable for
+## measuring.
+static var compression := ENetConnection.COMPRESS_NONE
 ## How long a client keeps trying to reconnect (s), and how often.
 const RECONNECT_TIME := 60.0
 ## ENet's packet throttle (see _configure_connection): how often it's
@@ -358,7 +368,7 @@ func host(port: int = DEFAULT_PORT) -> Error:
 	var err := peer.create_server(port, MAX_MACHINES)
 	if err != OK:
 		return err
-	_api.multiplayer_peer = peer
+	_use_peer(peer)
 	hosted_port = port
 	_set_state(State.HOSTING)
 	party.clear()
@@ -379,7 +389,7 @@ func join(address: String) -> Error:
 	var err := peer.create_client(target["host"], target["port"])
 	if err != OK:
 		return err
-	_api.multiplayer_peer = peer
+	_use_peer(peer)
 	joined_address = address.strip_edges()
 	_set_state(State.CONNECTING)
 	return OK
@@ -822,6 +832,12 @@ func _on_peer_connected(peer: int) -> void:
 		_configure_connection(peer)
 
 
+## Connects through `peer` (just made): packets packed as `compression` says.
+func _use_peer(peer: ENetMultiplayerPeer) -> void:
+	peer.host.compress(compression)
+	_api.multiplayer_peer = peer
+
+
 ## Sets up a new connection: a dead one is noticed within DROP_TIMEOUT_MS
 ## (ENet waits up to 30 s), and ENet's packet throttle never drops anything.
 ## The throttle is meant for congested links: each time the round trip time
@@ -872,7 +888,7 @@ func _reconnect() -> void:
 	if target.is_empty() or peer.create_client(target["host"], target["port"]) != OK:
 		_retry_reconnect()
 		return
-	_api.multiplayer_peer = peer
+	_use_peer(peer)
 
 
 func _retry_reconnect() -> void:
