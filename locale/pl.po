@@ -124,6 +124,9 @@ msgstr "Wypalona chmura wraca po (s, 0 = nigdy)"
 msgid "A cloud gets one strike per (tiles of cloud)"
 msgstr "Chmura dostaje jedno uderzenie na (pól chmury)"
 
+msgid "A controller plays with the controller profile picked next to it in the lobby. Emote on a stick: tilt it to open the wheel and point. On a button: hold it and point with the movement inputs."
+msgstr "Kontroler działa według profilu kontrolera wybranego obok niego w lobby. Emotka na gałce: wychyl ją, aby otworzyć koło, i wskaż. Na przycisku: przytrzymaj go i wskaż przyciskami ruchu."
+
 msgid "A faint outline"
 msgstr "Słaby zarys"
 
@@ -2218,6 +2221,9 @@ msgstr "Przesuń w górę"
 msgid "Movement"
 msgstr "Ruch"
 
+msgid "Movement stick"
+msgstr "Gałka ruchu"
+
 msgid "Movers · R turns them"
 msgstr "Przesuwacze · R je obraca"
 
@@ -2391,6 +2397,12 @@ msgstr "Na komputerze znajomego %d"
 
 msgid "On the host's machine"
 msgstr "Na komputerze hosta"
+
+msgid "On the left"
+msgstr "Po lewej"
+
+msgid "On the right"
+msgstr "Po prawej"
 
 msgid "On this machine"
 msgstr "Na tym komputerze"
@@ -3442,6 +3454,12 @@ msgstr "Trwa"
 msgid "Takes the whole cell - nothing can stand on it or hang over it"
 msgstr "Zajmuje całą komórkę - nic nie może na niej stać ani nad nią wisieć"
 
+msgid "Tap to continue%s"
+msgstr "Dotknij, aby kontynuować%s"
+
+msgid "Tap to play again"
+msgstr "Dotknij, aby zagrać ponownie"
+
 msgid "Tar Pit"
 msgstr "Smolisko"
 
@@ -3670,8 +3688,14 @@ msgstr "Razem %d%%"
 msgid "Total %d%% - must be 100%%"
 msgstr "Razem %d%% - musi być 100%%"
 
+msgid "Touch controls"
+msgstr "Sterowanie dotykowe"
+
 msgid "Touchpad"
 msgstr "Touchpad"
+
+msgid "Touchscreen"
+msgstr "Ekran dotykowy"
 
 msgid "Tower"
 msgstr "Wieża"
@@ -3762,6 +3786,9 @@ msgstr "Czekamy na niegotowych: %d"
 
 msgid "Waiting for a player"
 msgstr "Czekamy na gracza"
+
+msgid "Waiting for the host to go back to the lobby"
+msgstr "Czekamy, aż host wróci do lobby"
 
 msgid "Waiting for the host to go back to the lobby   ·   Esc / Start: menu"
 msgstr "Czekamy, aż host wróci do lobby   ·   Esc / Start: menu"

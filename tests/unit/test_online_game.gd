@@ -392,6 +392,53 @@ func test_a_match_round_reaches_the_client_with_its_score() -> void:
 	assert_eq(client_game.round_winners, [client_game.players[0]] as Array[Player])
 
 
+## A match round over on both: the client's player blew themselves up. The
+## host's result moves on into `continued` instead of the next round.
+## `owner`: the room's owner (0: the client - it joined first).
+func _end_match_round(continued: Array, owner := 0) -> RoundResult:
+	MatchState.start(["res://levels/classic.json", "res://levels/open_arena.json"] as Array[String], 3, false)
+	assert_true(await _start_round())
+	if owner != 0:
+		host.owner_peer = owner
+		client.owner_peer = owner
+	var host_result: RoundResult = host_game.get_node("RoundResult")
+	for connection in host_result.continue_requested.get_connections():
+		host_result.continue_requested.disconnect(connection["callable"])  # (no next round here)
+	host_result.continue_requested.connect(func() -> void: continued.append(true))
+	await _tap(&"kb_wasd_bomb")
+	var result: RoundResult = client_game.get_node("RoundResult")
+	assert_true(await _until(func() -> bool: return result.visible and result.is_accepting_continue()))
+	await get_tree().process_frame
+	return result
+
+
+static func _any_key() -> InputEventKey:
+	var key := InputEventKey.new()
+	key.keycode = KEY_SPACE
+	key.pressed = true
+	return key
+
+
+func test_the_rooms_owner_moves_the_match_on() -> void:
+	var continued := []
+	var result := await _end_match_round(continued)  # (the client joined first: it owns the room)
+	assert_true(result.get_node("%Hint").visible, "the owner is asked to press a button")
+	result._input(_any_key())
+	assert_true(await _until(func() -> bool: return not continued.is_empty()), "the host moved on")
+
+
+func test_the_others_wait_for_the_owner() -> void:
+	var continued := []
+	var result := await _end_match_round(continued, 99)  # someone else owns the room
+	assert_false(result.get_node("%Hint").visible, "no prompt")
+	result._input(_any_key())
+	client.send_request("continue")  # (as an older client would)
+	for i in 10:
+		await get_tree().process_frame
+	assert_eq(continued, [], "the host didn't move on")
+	assert_true(result.visible, "still on the result")
+
+
 # --- Sudden death ------------------------------------------------------------------
 
 func _holes(arena: Arena) -> Array[Vector2i]:

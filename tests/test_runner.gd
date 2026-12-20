@@ -84,6 +84,7 @@ func _reset_global_state() -> void:
 	GameSettings.language = GameSettings.Language.ENGLISH  # (the tests check the English text)
 	MatchState.end()
 	Controls.simulate_joypads([])  # no controllers, whatever is plugged in
+	Platform.simulated = false  # a computer (Platform.has_touchscreen: none, headless)
 	Controls.reset_profiles()  # the built-in controls, not the player's own
 	Characters.characters.clear()
 	Lobby.reset_to_default()

@@ -54,15 +54,18 @@ func _go_back() -> void:
 # =============================================================================
 
 func _build() -> void:
+	# (on a phone everything's drawn bigger - see Platform.ui_scale - so
+	# there's less room)
+	var phone := Platform.is_phone()
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 40)
+		margin.add_theme_constant_override("margin_" + side, 20 if phone else 40)
 	for side in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 28)
+		margin.add_theme_constant_override("margin_" + side, 12 if phone else 28)
 	add_child(margin)
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 18)
+	layout.add_theme_constant_override("separation", 10 if phone else 18)
 	margin.add_child(layout)
 
 	var title := Label.new()
@@ -122,8 +125,14 @@ func _build_editor_column() -> Control:
 	var card := PanelContainer.new()
 	card.theme_type_variation = &"Card"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# (scrolls where the screen's short - a phone's)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card.add_child(scroll)
 	var stack := VBoxContainer.new()
-	card.add_child(stack)
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(stack)
 	_empty_hint = Label.new()
 	_empty_hint.text = "No characters yet - press New Character to make one."
 	_empty_hint.theme_type_variation = &"MutedLabel"
@@ -132,8 +141,9 @@ func _build_editor_column() -> Control:
 	_empty_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	stack.add_child(_empty_hint)
 
+	var phone := Platform.is_phone()  # (tighter - see _build)
 	_editor = VBoxContainer.new()
-	_editor.add_theme_constant_override("separation", 10)
+	_editor.add_theme_constant_override("separation", 6 if phone else 10)
 	stack.add_child(_editor)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 24)
@@ -156,7 +166,7 @@ func _build_editor_column() -> Control:
 
 	var fields := VBoxContainer.new()
 	fields.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fields.add_theme_constant_override("separation", 10)
+	fields.add_theme_constant_override("separation", 5 if phone else 10)
 	top.add_child(fields)
 	var name_label := Label.new()
 	name_label.text = "Name"

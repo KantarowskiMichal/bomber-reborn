@@ -399,7 +399,25 @@ func _summary() -> String:
 	for link in _network.links:
 		lines.append(_link_line(link))
 	lines.append(_corrections_line())
+	lines.append(_late_line())
 	return "\n".join(lines)
+
+
+## How often the host ran out of the players' commands (see InputQueue):
+## ticks it carried them on by a guess, and ticks they stood still - for all
+## of them, a minute.
+func _late_line() -> String:
+	if not _server or not is_instance_valid(_server.game):
+		return "Late commands: (no game)"
+	var minutes := maxf((Time.get_ticks_msec() - _started_at) / 60000.0, 1.0 / 60.0) if _started_at > 0 else 1.0
+	var guessed := 0
+	var stalled := 0
+	for player in _server.game.players:
+		if is_instance_valid(player):
+			guessed += player.remote_input.guessed_ticks
+			stalled += player.remote_input.stalled_ticks
+	return "Late commands, all players: guessed %d ticks (%.0f a minute), stood still %d (%.0f a minute)" % [
+		guessed, guessed / minutes, stalled, stalled / minutes]
 
 
 ## Done - or, `problem`, it can't go on. In a window, the problem stays up

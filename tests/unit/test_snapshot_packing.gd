@@ -191,7 +191,7 @@ func test_a_player_out_of_the_round_only_gets_their_lives() -> void:
 
 
 func test_bombs_come_out_as_they_went_in() -> void:
-	var bombs := { 7: [Vector2(32.5, 64.0), 12.0, true], 65535: [Vector2(1, 2), 0.0, false] }
+	var bombs := { 7: [Vector2(32.5, 64.0), 12.0, true, false], 65535: [Vector2(1, 2), 0.0, false, true] }
 	assert_eq(_full([], bombs)["bombs"], bombs)
 
 
@@ -211,7 +211,7 @@ func test_eight_busy_players_and_forty_bombs_fit_in_one_packet() -> void:
 func test_a_whole_snapshot_comes_out_as_it_went_in() -> void:
 	var player := _busy_player()
 	player.player_id = 3
-	var bombs := { 7: [Vector2(32.5, 64.0), 12.0, true] }
+	var bombs := { 7: [Vector2(32.5, 64.0), 12.0, true, false] }
 	var decoys := { 2: [Vector2(10, 20), Vector2i.LEFT] }
 	var sudden := { "snail": Vector2(5, 6), "lasers": [Vector2(1, 2), Vector2(3, 4)], "tag": [3, 4.5, 1.25] }
 	var snapshot := SnapshotCodec.unpack(_first(0x1_2345_6789, [player], bombs, decoys, sudden))
@@ -367,11 +367,11 @@ func test_something_gone_and_back_goes_again() -> void:
 # =============================================================================
 
 func test_the_commands_used_come_out_as_they_went_in() -> void:
-	var inputs := { 2: [65535, Vector2.INF], 5: [7, Vector2(120.5, -64.0)] }
+	var inputs := { 2: [65535, Vector2.INF, false], 5: [7, Vector2(120.5, -64.0), true] }
 	var writer := SnapshotWriter.new()
 	writer.take_stock(1, NOW, [], {}, {}, {})
 	var snapshot := SnapshotCodec.unpack(writer.snapshot_for(PEER, inputs))
-	assert_eq(snapshot["inputs"], inputs, "a velocity only on ice")
+	assert_eq(snapshot["inputs"], inputs, "a velocity only on ice, and whether the host guesses")
 
 
 func test_the_commands_used_go_with_any_snapshot_but_alone_only_now_and_then() -> void:

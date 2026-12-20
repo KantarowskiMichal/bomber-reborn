@@ -126,15 +126,25 @@ func test_during_the_countdown_they_stand_still() -> void:
 	assert_eq(mine._sim, start)
 
 
-func test_a_bomb_stops_them_but_isnt_kicked_here() -> void:
+func test_a_bomb_they_kick_is_shown_kicked_at_once() -> void:
 	mine.has_kick = true
 	client_arena.apply_event("bomb", { "id": 1, "cell": Vector2i(3, 1), "range": 2, "color": Color.BLACK,
 		"fuse": 30.0, "quiet": true })
 	var bomb: Bomb = client_arena._replica_bombs[1]
 	for i in 60:
 		_tick(Vector2.RIGHT, false)
+	assert_true(bomb.is_led(), "kicked here, ahead of the host (see Bomb.lead_slide)")
+	assert_true(bomb.is_moving)
+
+
+func test_a_bomb_stops_them_without_kick() -> void:
+	client_arena.apply_event("bomb", { "id": 1, "cell": Vector2i(3, 1), "range": 2, "color": Color.BLACK,
+		"fuse": 30.0, "quiet": true })
+	var bomb: Bomb = client_arena._replica_bombs[1]
+	for i in 60:
+		_tick(Vector2.RIGHT, false)
 	assert_true(mine._sim.x < bomb.position.x - 30.0, "stopped against it")
-	assert_eq(bomb.position, Grid.grid_to_world(Vector2i(3, 1)), "the host kicks it, not us")
+	assert_false(bomb.is_led())
 	assert_false(bomb.is_moving)
 
 

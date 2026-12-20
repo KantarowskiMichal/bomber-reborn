@@ -16,6 +16,10 @@ extends Node
 ##   narrower ratios get extra height, wider ones extra width.
 ##
 ## The screen is the one the game window is on (see screen_size).
+##
+## On a phone or tablet (Platform.is_mobile) the game fills the screen, none
+## of these settings apply - and on a phone everything's drawn bigger
+## (Platform.ui_scale).
 
 enum WindowMode { WINDOWED, FULLSCREEN }
 
@@ -165,13 +169,15 @@ static func picture_size(ratio: float) -> Vector2i:
 ## Applies the current settings to the game window.
 func apply() -> void:
 	var window := get_window()
-	var ratio := aspect_value(GameSettings.aspect_ratio)
+	var ratio := aspect_value(GameSettings.aspect_ratio) if not Platform.is_mobile() else 0.0
 	window.content_scale_size = picture_size(ratio)
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND if ratio <= 0.0 \
 		else Window.CONTENT_SCALE_ASPECT_KEEP
+	window.content_scale_factor = Platform.ui_scale()
 
-	# The window itself (not possible without a display, e.g. in the tests).
-	if DisplayServer.get_name() == "headless":
+	# The window itself (not possible without a display, e.g. in the tests -
+	# nor on a phone or tablet: it's the screen).
+	if DisplayServer.get_name() == "headless" or Platform.is_mobile():
 		return
 	if GameSettings.window_mode == WindowMode.FULLSCREEN:
 		if window.mode != Window.MODE_FULLSCREEN:

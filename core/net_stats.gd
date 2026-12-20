@@ -33,6 +33,9 @@ const TOP_EVENTS := 4
 
 ## The session's multiplayer, for what ENet counts (none: nothing from ENet).
 var api: MultiplayerAPI
+## Lines more for the report, from what's using the session (a game - see
+## GameSync.health_lines): returns an Array[String]. None: none.
+var more_lines := Callable()
 ## Seconds a measurement lasts here (a tool measuring a whole run sets it
 ## longer - see tools/net_measure.gd).
 var window := WINDOW
@@ -198,6 +201,8 @@ func report(title: String) -> String:
 		var busiest := _busiest(last["events_" + direction])
 		if not busiest.is_empty():
 			lines.append("events %s: %s" % [direction, ", ".join(busiest)])
+	if more_lines.is_valid():
+		lines.append_array(more_lines.call())
 	return "\n".join(lines)
 
 

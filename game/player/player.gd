@@ -124,6 +124,12 @@ var replicated := false
 ## Online, on the host: the controls the player's own machine sent, a
 ## command a tick (receive_commands), waiting to be used.
 var remote_input := InputQueue.new()
+## Online, on the host: moving them by a guess (see _guess_step) - only
+## moving: no kick, no crate smashed, no warp, pad or hole. Where the
+## guessing began (see _movement_state), and where it's left them.
+var _guessing := false
+var _before_guess: Array = []
+var _guessed_to := Vector2.INF
 ## Seconds nothing can hurt them (after a panic button, a swap).
 var invulnerable_time := 0.0
 ## Emotes (see Emotes): the last one sent, and how many so far - a client
@@ -144,7 +150,7 @@ var predicted := false:
 	set(value):
 		if value != predicted:
 			predicted = value
-			_start_predicting() if value else _history.clear()
+			_start_predicting() if value else _stop_predicting()
 ## Predicted: where our commands so far have moved them (their tile too), and
 ## where they were a command before - they're shown between the two, as far
 ## as the tick has got (Arena.tick_fraction) - plus what's left of a
@@ -154,7 +160,8 @@ var _sim_cell := Vector2i.ZERO
 var _sim_before := Vector2.ZERO
 var _offset := Vector2.ZERO
 ## Predicted: each command not yet known used by the host - [its number,
-## held direction, where it left them, their velocity then] - oldest first.
+## held direction, where it left them, their velocity then, the teleporter
+## pad they'd last come out on (see _arrived_at)] - oldest first.
 var _history: Array[Array] = []
 ## How quickly a correction fades (per second): over a few frames.
 const CORRECTION_RATE := 15.0
@@ -166,6 +173,37 @@ const MAX_HISTORY := 128
 ## its tile for the player as it last said (target_position's).
 var _reconciled := -1
 var _host_cell := Vector2i.ZERO
+## Predicted: how often what we showed wasn't where the host had them (see
+## reconcile) - and by how far, all told (px) - for the network overlay
+## (see GameSync.health_lines).
+var corrections := 0
+var corrected_by := 0.0
+## Predicted: going over our commands again, from where the host said
+## (reconcile) - what they did besides moving was done the first time.
+var _replaying := false
+## Predicted: what our commands did besides moving them, done here at once
+## (see _act_ahead), that the host's numbers may not have yet - [the
+## command's number, what (AHEAD_BOMB, or a pickup's Powerup.Type), the
+## host's number it adds to as it was then (see _host_stat)]. They count
+## till then - a bomb as one out, a pickup's speed, kick and so on from
+## the command after it - see note_host_used.
+var _ahead: Array[Array] = []
+const AHEAD_BOMB := -1
+## Commands after a pickup's by which the host has surely taken it, if it
+## was going to (it takes pickups a tick after the step onto them, and may
+## use a few commands a tick - see InputQueue).
+const AHEAD_PICKUP_COMMANDS := InputQueue.GUESS_TICKS + 2
+## Predicted: when (s - see Time) we were shown going through a warp field
+## or teleporter ahead of the host (see _pass_ahead), each - its showing of
+## it, when that comes, isn't shown again.
+var _teleports_ahead: Array[float] = []
+## Predicted: the crosshair where the host has it (INF: not aiming) - ours
+## is moved on from it by our commands since (see replay_aim).
+var _host_aim := Vector2.INF
+## Predicted: the newest of our commands the host's used, as it last said;
+## the command being gone through now.
+var _host_used := -1
+var _sim_number := 0
 
 ## Where the player's controls come from instead of this machine's keyboard
 ## or controller, if set: returns a PlayerInput each frame (a bot's - see
@@ -418,10 +456,13 @@ func _process(delta: float) -> void:
 		# (another machine's command is a tick's worth, whatever this frame's
 		# length: its machine showed it so - see predict)
 		var command_delta := delta if is_local() else 1.0 / Engine.physics_ticks_per_second
-		for controls in _take_controls():
+		var taken := _take_controls()
+		for controls in taken:
 			_use_controls(controls, waiting, command_delta)
 			if not is_alive:
 				return
+		if taken.is_empty() and not is_local():
+			_guess_step(waiting, command_delta)
 		items.update(delta)
 
 		_handle_curse_effects(delta)
@@ -568,9 +609,12 @@ func _tick_idle(delta: float) -> void:
 		_sprite.set_dance(randi() % Emotes.DANCES)
 
 
-## Replicated: glide to where the host says, and keep the visuals current.
+## Replicated: follow where the host says (see ReplicaMotion), and keep the
+## visuals current. A step further than JUMP_DISTANCE from where it last
+## said (a teleport, a respawn) is shown at once.
 func _follow_host(delta: float) -> void:
-	if position.distance_to(target_position) > JUMP_DISTANCE:
+	var said := _motion.latest_place()
+	if (said if said.is_finite() else position).distance_to(target_position) > JUMP_DISTANCE:
 		position = target_position
 		_motion.jump(target_position, arena.replica_clock if arena else null)
 	else:
@@ -595,12 +639,135 @@ func can_be_predicted() -> bool:
 ## (see InputQueue) - only what a client can't decide is left to the host:
 ## where a warp or a hole takes them, kicking a bomb, smashing a crate (see
 ## Arena.authority). The host says later where it left them (reconcile).
-func predict(number: int, held: Vector2) -> void:
+func predict(number: int, held: Vector2, bomb_pressed := false) -> void:
 	_sim_before = _sim
+	_sim_number = number
 	_predict_step(held)
-	_history.append([number, held, _sim, velocity])
+	if _sim_before.distance_to(_sim) > JUMP_DISTANCE:
+		_sim_before = _sim  # (through a warp field or teleporter: there, not on the way)
+	_history.append([number, held, _sim, velocity, _arrived_at])
 	if _history.size() > MAX_HISTORY:
 		_history.pop_front()
+	if controls_enabled and items.is_aiming():
+		items.steer_aim(apply_curse_to_direction(held), 1.0 / Engine.physics_ticks_per_second)
+	_act_ahead(number, bomb_pressed)
+
+
+## Predicted: what command `number` does besides moving them, done now - as
+## the host will once it has it, where that's sure enough: a pickup they
+## walk onto is taken (see Arena.take_powerup_ahead), the bomb button
+## throws the bomb they're on (Arena.predict_throw) or places one
+## (Arena.predict_bomb). (Kicks: as they walk - see _collide_with_bombs.)
+## What's unsure is left to the host: a flying bomb hit back, an aim
+## cancelled, a pickup with rules of its own.
+func _act_ahead(number: int, bomb_pressed: bool) -> void:
+	if not arena or not is_alive or not controls_enabled:
+		return
+	var powerup := arena.shown_powerup_at(grid_pos)
+	if powerup and _takes_at_once(powerup.type) and not arena.is_burning(grid_pos):  # (fire: the host kills them)
+		arena.take_powerup_ahead(powerup)
+		_ahead.append([number, powerup.type, _host_stat(powerup.type)])
+	if not bomb_pressed or is_ghost() or items.is_aiming() or items.holds_still():
+		return
+	if can_throw() and arena.has_replica_bomb_over(grid_pos):
+		return  # (hit back: the host does it)
+	var here := arena.replica_bomb_at(grid_pos)
+	if here:
+		if can_throw():
+			arena.predict_throw(here, facing_direction)
+		return
+	if has_curse(CurseType.BOMBS) or _chomps_instead() or not arena.can_place_bomb(grid_pos):
+		return
+	var limit := get_max_bombs()
+	if has_blessing(BlessingType.FRENZY):
+		if GameSettings.blessing_frenzy_bombs <= 0:
+			limit = current_bombs + _bombs_ahead() + 1  # (no limit)
+		else:
+			limit += GameSettings.blessing_frenzy_bombs
+	if current_bombs + _bombs_ahead() >= limit:
+		return
+	arena.predict_bomb(self)
+	if not has_blessing(BlessingType.FRENZY):
+		_ahead.append([number, AHEAD_BOMB, null])
+
+
+## Whether the host surely takes a pickup of `type` they walk onto (see
+## Arena._offer_powerup, Powerup.try_collect): one that only adds to what
+## they have - or an item with room for it, a curse or blessing with none
+## on them now (not a clone: that's more than a number).
+func _takes_at_once(type: Powerup.Type) -> bool:
+	if is_ghost() or type == Powerup.Type.CLONE:
+		return false
+	if Powerup.is_item(type):
+		return not items.is_full()
+	if Powerup.is_curse(type):
+		return can_take_curse() and not has_active_curse()
+	if Powerup.is_blessing(type):
+		return can_take_blessing() and not has_active_blessing()
+	return true
+
+
+## Predicted: where the host has our crosshair, and its laser (see
+## SnapshotCodec.apply_fast) - the laser's shown as it says; the crosshair,
+## while we aim, is ours (see replay_aim).
+func take_host_aim(aim_at: Vector2, beam_at: Vector2) -> void:
+	_host_aim = aim_at
+	var keep := aim_at != Vector2.INF and items.is_aiming()
+	items.apply_aim(items.aim if keep else aim_at, beam_at)
+
+
+## Predicted: our crosshair, from where the host has it (its answer to our
+## commands up to `used`) moved on by our commands since - as the host will
+## (see _use_controls) - so it moves as we steer it, not a round trip later.
+func replay_aim(used: int) -> void:
+	if _host_aim == Vector2.INF or not items.is_aiming():
+		return
+	items.aim = _host_aim
+	var tick := 1.0 / Engine.physics_ticks_per_second
+	for entry in _history:
+		if InputQueue.is_after(entry[0], used):
+			items.steer_aim(apply_curse_to_direction(entry[1]), tick)
+	items.queue_redraw()
+
+
+## Predicted: the host's used our commands up to `used` (as a snapshot says
+## - before its players' numbers are put in: those have what they did).
+func note_host_used(used: int) -> void:
+	_host_used = used
+	_ahead = _ahead.filter(func(entry: Array) -> bool:
+		var settled: int = entry[0] if entry[1] == AHEAD_BOMB else (entry[0] + AHEAD_PICKUP_COMMANDS) & 0xFFFF
+		return InputQueue.is_after(settled, used))
+
+
+## Predicted: bombs placed ahead of the host that its numbers don't have.
+func _bombs_ahead() -> int:
+	return _ahead.reduce(func(count: int, entry: Array) -> int: return count + int(entry[1] == AHEAD_BOMB), 0)
+
+
+## Predicted: pickups of `type` taken ahead of the host that its numbers
+## don't have (what they add to is as it was when they were taken) - as of
+## the command being gone through (_sim_number: from the one after theirs).
+func _taken_ahead(type: Powerup.Type) -> int:
+	var count := 0
+	for entry in _ahead:
+		if entry[1] == type and InputQueue.is_after(_sim_number, entry[0]) and _host_stat(type) == entry[2]:
+			count += 1
+	return count
+
+
+## The host's number a pickup of `type` adds to (see Powerup.apply_effect) -
+## null if none we count ahead.
+func _host_stat(type: int) -> Variant:
+	match type:
+		Powerup.Type.SPEED:
+			return speed_bonus
+		Powerup.Type.EXTRA_BOMB:
+			return max_bombs
+		Powerup.Type.KICK:
+			return has_kick
+		Powerup.Type.THROW:
+			return has_throw
+	return null
 
 
 ## One command's worth of moving (as _use_controls does it), from _sim.
@@ -634,6 +801,9 @@ func reconcile(used: int, host_velocity: Vector2) -> void:
 		return
 	var shown := _shown_position()
 	var was := _sim
+	if not mine.is_empty():
+		corrections += 1
+		corrected_by += (mine[2] as Vector2).distance_to(target_position)
 	_sim = target_position
 	_sim_cell = _host_cell
 	_sim_before = _sim
@@ -641,11 +811,19 @@ func reconcile(used: int, host_velocity: Vector2) -> void:
 		velocity = host_velocity
 	elif not mine.is_empty():
 		velocity = mine[3]
+	if not mine.is_empty():
+		_arrived_at = mine[4]  # (the pad they came out on, then)
+	_replaying = true
+	var newest := _sim_number
 	for later: Array in _history:
 		_sim_before = _sim
+		_sim_number = later[0]
 		_predict_step(later[1])
 		later[2] = _sim
 		later[3] = velocity
+		later[4] = _arrived_at
+	_replaying = false
+	_sim_number = newest
 	_offset = Vector2.ZERO
 	if was.distance_to(_sim) <= JUMP_DISTANCE:
 		_offset = shown - _shown_position()
@@ -666,6 +844,13 @@ func _start_predicting() -> void:
 	_sim_cell = grid_pos
 	_sim_before = _sim
 	_offset = position - _sim if position.distance_to(_sim) <= JUMP_DISTANCE else Vector2.ZERO
+
+
+func _stop_predicting() -> void:
+	_history.clear()
+	_host_aim = Vector2.INF
+	_ahead.clear()
+	_teleports_ahead.clear()
 
 
 ## Predicted: shown as they move (see predict), and the visuals kept current.
@@ -1319,7 +1504,8 @@ func blink_to(target: Vector2i) -> void:
 ## Kick, or a juggernaut (who kicks without it). An EMP switches off kick
 ## picked up this round.
 func can_kick() -> bool:
-	return (has_kick and (GameSettings.starting_has_kick or not has_curse(CurseType.EMP))) \
+	var kick := has_kick or (not _ahead.is_empty() and _taken_ahead(Powerup.Type.KICK) > 0)
+	return (kick and (GameSettings.starting_has_kick or not has_curse(CurseType.EMP))) \
 		or has_blessing(BlessingType.JUGGERNAUT)
 
 
@@ -1352,13 +1538,19 @@ func has_max_fire_power() -> bool:
 
 ## Throw - unless an EMP switched off throw picked up this round.
 func can_throw() -> bool:
-	return has_throw and (GameSettings.starting_has_throw or not has_curse(CurseType.EMP))
+	var throw := has_throw or (not _ahead.is_empty() and _taken_ahead(Powerup.Type.THROW) > 0)
+	return throw and (GameSettings.starting_has_throw or not has_curse(CurseType.EMP))
 
 
 ## Bombs they can have out at once: max_bombs - or, with an EMP, no more
 ## than they started the round with.
 func get_max_bombs() -> int:
-	return mini(max_bombs, GameSettings.starting_max_bombs) if has_curse(CurseType.EMP) else max_bombs
+	var most := max_bombs
+	if not _ahead.is_empty():  # (taken ahead of the host - see _act_ahead)
+		for i in _taken_ahead(Powerup.Type.EXTRA_BOMB):
+			if GameSettings.max_bombs_cap <= 0 or most < GameSettings.max_bombs_cap:
+				most += 1
+	return mini(most, GameSettings.starting_max_bombs) if has_curse(CurseType.EMP) else most
 
 
 ## Their fire's reach: bomb_range - or, with an EMP, no more than they
@@ -1437,7 +1629,7 @@ func _try_place_bomb() -> bool:
 ## with an EMP), or the fixed speed of the speed or sluggish curse (the
 ## newer one, with both). Someone else's time stop slows us down.
 func get_speed() -> float:
-	var speed := GameSettings.player_speed + (0.0 if has_curse(CurseType.EMP) else speed_bonus)
+	var speed := GameSettings.player_speed + (0.0 if has_curse(CurseType.EMP) else _speed_bonus())
 	for curse_type: CurseType in curses:
 		if curse_type == CurseType.SPEED:
 			speed = GameSettings.curse_speed
@@ -1450,6 +1642,18 @@ func get_speed() -> float:
 	if arena and arena.is_time_stopped_for(self):
 		speed *= 1.0 - GameSettings.blessing_time_stop_slowdown / 100.0
 	return maxf(speed, 0.1)
+
+
+## Their SPEED power-ups' bonus - with those taken ahead of the host (see
+## _act_ahead), as Powerup.apply_effect adds them.
+func _speed_bonus() -> float:
+	var bonus := speed_bonus
+	if not _ahead.is_empty():
+		for i in _taken_ahead(Powerup.Type.SPEED):
+			if GameSettings.speed_powerups_cap <= 0 \
+					or bonus < (GameSettings.speed_powerups_cap - 0.5) * GameSettings.speed_powerup_bonus:
+				bonus += GameSettings.speed_powerup_bonus
+	return bonus
 
 
 ## True while speed mist speeds us up: in it, or not long out of it.
@@ -1552,9 +1756,15 @@ func _device_pressed(action_name: String) -> bool:
 
 ## This tick's controls (no curse applied): this machine's own devices' -
 ## or, online on the host, the commands the player's machine sent that are
-## due (see InputQueue).
+## due (see InputQueue) - after a guess, from where it began: they go in its
+## place (unless something else has moved them since - then the guess stands).
 func _take_controls() -> Array[PlayerInput]:
 	if not is_local():
+		if remote_input.guessed > 0 and remote_input.waiting() > 0:
+			if is_alive and position == _guessed_to:
+				_restore_movement_state(_before_guess)
+			else:
+				remote_input.guessed = 0
 		return remote_input.take()
 	var own: Array[PlayerInput] = [read_device_input()]
 	return own
@@ -1574,6 +1784,50 @@ func read_device_input() -> PlayerInput:
 	var picked := _outgoing_emote
 	_outgoing_emote = -1
 	return PlayerInput.new(held, _device_pressed("bomb"), _device_pressed("interact"), picked)
+
+
+## Online, on the host: none of the player's commands is due this tick
+## (late - see InputQueue). If they were moving, their last direction
+## carries them on - a guess, so they don't stop dead on every screen each
+## time a command is late. Only where it does nothing but move them
+## (_guessing: no kick, crate smashed, warp, pad or hole - and onto quiet
+## floor only, see Arena.is_quiet_floor); a step that would do more isn't
+## taken, and they stand still till the real commands come. Those then go
+## in the guess's place (see _take_controls), so they end up where their
+## machine showed them.
+func _guess_step(waiting: bool, delta: float) -> void:
+	if waiting or items.holds_still() or velocity == Vector2.ZERO or not remote_input.may_guess():
+		remote_input.note_stall()
+		return
+	var before := _movement_state()
+	if remote_input.guessed == 0:
+		_before_guess = before
+	_guessing = true
+	_walk_with_controls(remote_input.held, delta)
+	_guessing = false
+	if is_alive and (grid_pos == before[2] or arena.is_quiet_floor(grid_pos)):
+		remote_input.note_guess()
+		_guessed_to = position
+	else:
+		_restore_movement_state(before)
+		remote_input.note_stall(true)
+
+
+## How they're moving, to come back to (see _guess_step): where, how fast,
+## their tile, the way they face, and the bombs they're in or overlapping.
+func _movement_state() -> Array:
+	return [position, velocity, grid_pos, facing_direction, _passable_bombs.duplicate(),
+		_overlapping_bombs.duplicate(), _seen_bombs.duplicate()]
+
+
+func _restore_movement_state(state: Array) -> void:
+	position = state[0]
+	velocity = state[1]
+	grid_pos = state[2]
+	facing_direction = state[3]
+	_passable_bombs = state[4].duplicate()
+	_overlapping_bombs = state[5].duplicate()
+	_seen_bombs = state[6].duplicate()
 
 
 ## Online, on the host: commands from the player's own machine (GameSync -
@@ -1702,7 +1956,8 @@ func _move_axis(motion: Vector2) -> void:
 		return
 	var wanted := position + motion
 	var allowed := _collide_with_bombs(_clamp_to_walls(wanted), motion)
-	if not allowed.is_equal_approx(wanted) and has_blessing(BlessingType.JUGGERNAUT) and arena.authority:
+	if not allowed.is_equal_approx(wanted) and has_blessing(BlessingType.JUGGERNAUT) and arena.authority \
+			and not _guessing:
 		# Ran into a crate: smash it (we stop here this time).
 		var ahead := grid_pos + to_cardinal(motion)
 		if arena.get_cell_type(ahead) == Arena.CellType.SOFT_BLOCK:
@@ -1718,7 +1973,7 @@ func _move_axis(motion: Vector2) -> void:
 
 ## Keeps grid_pos in sync with the pixel position. (A client moving its own
 ## player - see predict - leaves where a warp, pad or hole takes them to the
-## host.)
+## host; a guess - see _guess_step - goes nowhere such.)
 func _update_free_cell() -> void:
 	var cell := Grid.world_to_grid(position)
 	if is_ghost():
@@ -1728,13 +1983,65 @@ func _update_free_cell() -> void:
 	if cell != grid_pos and (arena.is_tile_walkable(cell) or _has_passable_bomb_at(cell)):
 		var came_from := grid_pos
 		grid_pos = cell
+		if _guessing:
+			return
 		if not arena.authority:
+			if predicted:
+				_pass_ahead(came_from)
 			return
 		if arena.is_warp(cell) and not arena.is_warp(came_from):
 			_warp_freely(came_from)
 		elif _check_passage(came_from, cell - came_from):
 			position = Grid.grid_to_world(grid_pos)
 		_check_hole()
+
+
+## Predicted: just stepped into grid_pos from `came_from` - through a warp
+## field (it goes the same way everywhere: see Arena.warp_path), or off a
+## teleporter pad with just the one pad to come out on, as the host will
+## (see Arena.sure_passage_exit). Anywhere else it may send them - a pick of
+## pads - the host does, and we're shown there when it says.
+func _pass_ahead(came_from: Vector2i) -> void:
+	if arena.is_warp(grid_pos) and not arena.is_warp(came_from):
+		_warp_freely(came_from)
+		return
+	if grid_pos == _arrived_at:
+		return
+	_arrived_at = Vector2i(-1, -1)
+	var step := (grid_pos - came_from).clampi(-1, 1)
+	var exit := arena.sure_passage_exit(grid_pos, came_from, step)
+	if exit == Arena.NO_EXIT:
+		return
+	var half := Vector2(step) * Grid.TILE_SIZE * 0.5 if arena.is_warp(grid_pos) else Vector2.ZERO
+	var from := position
+	grid_pos = exit
+	_show_teleport_ahead(from, Grid.grid_to_world(exit) - half)
+	if arena.get_teleporter_id(exit) >= 0:
+		_arrived_at = exit
+	position = Grid.grid_to_world(grid_pos)
+
+
+## Predicted: we're seen going through, now - once (not again as our
+## commands are gone over: see reconcile; nor when the host's showing of it
+## comes - see took_teleport_ahead).
+func _show_teleport_ahead(from: Vector2, to: Vector2, bounces := PackedVector2Array()) -> void:
+	if _replaying:
+		return
+	arena.show_teleport(from, to, self, bounces)
+	_teleports_ahead.append(Time.get_ticks_msec() / 1000.0)
+
+
+## Predicted: the host's showing of us going through a warp field or
+## teleporter - true if we were shown it ahead (not long ago: see
+## Arena.AHEAD_TIME), so it isn't shown again.
+func took_teleport_ahead() -> bool:
+	var now := Time.get_ticks_msec() / 1000.0
+	while not _teleports_ahead.is_empty() and _teleports_ahead[0] < now - Arena.AHEAD_TIME:
+		_teleports_ahead.pop_front()
+	if _teleports_ahead.is_empty():
+		return false
+	_teleports_ahead.pop_front()
+	return true
 
 
 ## Into a warp field: straight through along the way we're
@@ -1754,7 +2061,10 @@ func _warp_freely(came_from: Vector2i) -> void:
 	grid_pos = Grid.world_to_grid(exit)
 	position = _clamp_to_walls(position)
 	_push_out_of_corners()
-	arena.show_teleport(entry, exit, self, path.slice(1, path.size() - 1))
+	if arena.authority:
+		arena.show_teleport(entry, exit, self, path.slice(1, path.size() - 1))
+	else:
+		_show_teleport_ahead(entry, exit, path.slice(1, path.size() - 1))
 
 
 ## Just stepped into grid_pos from `came_from`: a warp field or teleporter
@@ -1924,8 +2234,10 @@ func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 		if bomb in _overlapping_bombs:
 			var toward := to_cardinal(bomb.position - position)
 			if Vector2(toward).dot(motion) > 0.0:
-				if _can_kick(bomb, toward) and arena.authority:
+				if _can_kick(bomb, toward) and arena.authority and not _guessing:
 					arena.kick_bomb(bomb.grid_pos, toward, GameSettings.kick_distance)
+				elif _can_kick(bomb, toward) and _kicks_ahead():
+					arena.predict_kick(bomb, toward)
 				result = position  # this step along this axis is off
 			continue
 		var rect := bomb.get_hitbox_rect()
@@ -1934,8 +2246,10 @@ func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 
 		var hit_direction := to_cardinal(bomb.position - result)
 		if _can_kick(bomb, hit_direction):
-			if arena.authority:  # (a client moving its own player stops at it: the host kicks)
+			if arena.authority and not _guessing:
 				arena.kick_bomb(bomb.grid_pos, hit_direction, GameSettings.kick_distance)
+			elif _kicks_ahead():  # (our own, on a client: shown now - the host kicks it too)
+				arena.predict_kick(bomb, hit_direction)
 			result = _stop_along_axis(result, rect, motion, r)
 		elif bomb.is_moving:
 			# Following a sliding bomb: just stay behind it.
@@ -1948,6 +2262,12 @@ func _collide_with_bombs(new_pos: Vector2, motion: Vector2) -> Vector2:
 			else:
 				result = closest + offset.normalized() * r
 	return result
+
+
+## Predicted, a new command (not one gone over again): a kick is shown at
+## once (see Arena.predict_kick).
+func _kicks_ahead() -> bool:
+	return predicted and not arena.authority and not _replaying
 
 
 func _can_kick(bomb: Bomb, direction: Vector2i) -> bool:

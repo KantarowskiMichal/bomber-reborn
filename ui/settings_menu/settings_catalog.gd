@@ -31,6 +31,11 @@ class_name SettingsCatalog
 ##                              a 0-1 chance as 0-100%); min/max/step in
 ##                              those units
 ##
+## A section with "touch": true is only shown where there's a touchscreen
+## (Platform.has_touchscreen); one with "desktop": true not on a phone or
+## tablet (Platform.is_mobile - the window's settings: the game is the
+## screen there).
+##
 ## A section's items can also hold headings - { "heading": "Blind" } - that
 ## start a subsection: the settings after it, up to the next heading, are
 ## about that. Use settings_in() to go through only the settings.
@@ -47,9 +52,14 @@ const MENUS := {
 				{ "key": "sfx_volume", "label": "Sound effects volume (%)", "min": 0, "max": 100, "step": 5 },
 			]},
 		]},
-		{ "tab": "Controls", "custom": "controls", "sections": []},
+		{ "tab": "Controls", "custom": "controls", "sections": [
+			# (only where there's a touchscreen - see visible_sections)
+			{ "title": "Touch controls", "touch": true, "items": [
+				{ "key": "touch_stick_side", "label": "Movement stick", "options": ["On the right", "On the left"] },
+			]},
+		]},
 		{ "tab": "Display", "sections": [
-			{ "title": "Graphics", "items": [
+			{ "title": "Graphics", "desktop": true, "items": [
 				{ "key": "window_mode", "label": "Display mode", "options": ["Windowed", "Fullscreen"] },
 				{ "key": "window_resolution", "label": "Window resolution (windowed mode)", "options_from": "resolutions" },
 				{ "key": "aspect_ratio", "label": "Aspect ratio", "options_from": "aspect_ratios" },
@@ -691,10 +701,15 @@ static func keys(menu: String) -> Array[String]:
 
 ## The sections of a tab with only the items to show (advanced ones only if
 ## `advanced`, or `shown_anyway` says so); headings with nothing left under
-## them and sections left empty are dropped.
+## them and sections left empty are dropped - and touch sections where
+## there's no touchscreen, desktop ones on a phone or tablet.
 static func visible_sections(tab: Dictionary, advanced: bool, shown_anyway := Callable()) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for section: Dictionary in tab["sections"]:
+		if section.get("touch", false) and not Platform.has_touchscreen():
+			continue
+		if section.get("desktop", false) and Platform.is_mobile():
+			continue
 		var items: Array = []
 		var heading: Variant = null
 		for item: Dictionary in section["items"]:

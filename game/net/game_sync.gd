@@ -27,22 +27,18 @@ extends Node
 ## - events are shown (Arena.apply_event, or the Game for round flow) -
 ##   with their sounds (see Arena.play_sound_everywhere); the host's other
 ##   sounds are played as they come (Arena.play_from_host),
-## - snapshots move players, bombs and decoys (see ReplicaMotion: they glide
-##   there - or, the host on this machine, follow its clock, ReplicaClock);
-##   what isn't in one stays as it was,
+## - snapshots move players, bombs and decoys (see ReplicaMotion: shown
+##   where the host had them a moment ago, on a clock of their own - see
+##   ReplicaClock); what isn't in one stays as it was,
 ## - our own players' controls make a command each tick (the server's rate:
 ##   presses between ticks are kept for the next), which moves them here at
 ##   once (Player.predict: we don't wait for the host's answer, we check it
-##   when it comes - Player.reconcile) and goes to the host: INPUT_RATE
-##   times a second, each again till the host says it used it (see
-##   InputCodec) - the host on this machine: every tick, right away - and
-##   with them the newest snapshot we've got (paused or out of the round
-##   too: that's all then).
+##   when it comes - Player.reconcile) and goes to the host: every tick
+##   (each frame that makes one), each again till the host says it used it
+##   (see InputCodec) - and with them the newest snapshot we've got (paused
+##   or out of the round too: that's all then).
 
 const SNAPSHOT_RATE := 30.0
-## A client sends its players' commands INPUT_RATE times a second (see
-## InputCodec).
-const INPUT_RATE := 30.0
 ## Ticks of commands made in one frame at most: a longer frame's extra time
 ## is let go (a stall isn't caught up in a rush).
 const MAX_TICKS_A_FRAME := 4
@@ -70,11 +66,10 @@ var _host_near := false
 var _stamp_time := 0.0
 ## Client: this game's number (see _games_started).
 var _game_number := 0
-## Client: time into the next tick of commands, the newest command's number,
-## and seconds since our inputs last went.
+## Client: time into the next tick of commands, and the newest command's
+## number.
 var _tick_time := 0.0
 var _command := 0
-var _since_sent := 0.0
 ## Client: our players' controls since the last tick (presses kept till the
 ## next): player id -> PlayerInput.
 var _controls: Dictionary = {}
@@ -101,6 +96,10 @@ func setup(owner_game: Game, arena: Arena, owner_session: NetSession, client: bo
 		_game_number = _games_started & 0xFF
 
 
+func _enter_tree() -> void:
+	Platform.keep_wifi_awake(true)  # (on a phone: no naps between packets - see _exit_tree)
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # requests (resume) come in while paused
 	if is_client:
@@ -108,7 +107,7 @@ func _ready() -> void:
 		session.game_listener = self
 		session.sound_received.connect(_arena.play_from_host)
 		_host_near = session.is_host_on_this_machine()
-		_arena.replica_clock = ReplicaClock.new() if _host_near else null
+		_arena.replica_clock = ReplicaClock.new() if _host_near else ReplicaClock.far(1.0 / SNAPSHOT_RATE)
 	else:
 		_arena.happened.connect(_on_arena_happened)
 		_arena.sound_played.connect(_on_sound_played)
@@ -123,6 +122,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	Platform.keep_wifi_awake(false)
+	if session and session.stats.more_lines == health_lines:
+		session.stats.more_lines = Callable()
 	if session and session.game_listener == self:
 		session.game_listener = null
 	if session and session.sound_received.is_connected(_arena.play_from_host):
@@ -132,10 +134,88 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	_measure_health(delta)
 	if is_client:
 		_tick_commands(delta)
 		return
 	_send_snapshots(delta)
+
+
+# --- How smoothly it's going (the network overlay - see NetStats.more_lines) ----
+
+## Seconds a measurement of it lasts.
+const HEALTH_WINDOW := 1.0
+var _health_time := 0.0
+## The counts as they were when this measurement started, and the last
+## measurement's lines.
+var _health_start := {}
+var _health_lines: Array[String] = []
+## Client: snapshots this measurement, and those the host was guessing our
+## moves in (see InputQueue).
+var _snapshots_seen := 0
+var _snapshots_guessed := 0
+
+
+## For the network overlay: on the host, how often each other machine's
+## player's commands were late (each a tick the host carried them on by a
+## guess, or they stood still), and how many wait; on a client, how often
+## what we showed of ours was put right (and by how far), how often the
+## host was guessing our moves, and how far behind the host the rest is
+## shown.
+func health_lines() -> Array[String]:
+	return _health_lines
+
+
+func _measure_health(delta: float) -> void:
+	if session and not session.stats.more_lines.is_valid():
+		session.stats.more_lines = health_lines
+	_health_time += delta
+	if _health_time < HEALTH_WINDOW:
+		return
+	var seconds := _health_time
+	_health_time = 0.0
+	var counts := _health_counts()
+	var lines: Array[String] = []
+	for key: String in counts:
+		var now: Array = counts[key]
+		var was: Array = _health_start.get(key, now)
+		if is_client:
+			var fixes: int = now[0] - was[0]
+			lines.append("%s fixes %.1f/s %s" % [key, fixes / seconds,
+				"(%.1f px)" % ((now[1] - was[1]) / fixes) if fixes > 0 else ""])
+		else:
+			lines.append("%s late: guessed %.1f/s stood %.1f/s waiting %d" % [key,
+				(now[0] - was[0]) / seconds, (now[1] - was[1]) / seconds, now[2]])
+	if is_client:
+		if _snapshots_seen > 0:
+			lines.append("host guessing us in %d%% of snapshots" % roundi(100.0 * _snapshots_guessed / _snapshots_seen))
+		var clock := _arena.replica_clock
+		if clock:
+			lines.append("others shown %d ms behind the host" % roundi(
+				(clock.delay if clock.delay > 0.0 else clock.tick * ReplicaClock.DELAY) * 1000.0))
+		_snapshots_seen = 0
+		_snapshots_guessed = 0
+	_health_start = counts
+	_health_lines = lines
+
+
+## The counts measured: on the host {"P<id>": [ticks guessed, ticks stood
+## still, commands waiting]} for each other machine's player; on a client
+## {"P<id>": [corrections, px corrected]} for each of ours we move.
+func _health_counts() -> Dictionary:
+	var counts := {}
+	if not game:
+		return counts
+	for player in game.players:
+		if not is_instance_valid(player):
+			continue
+		var key := "P%d" % player.get_player_id()
+		if is_client and player.predicted:
+			counts[key] = [player.corrections, player.corrected_by]
+		elif not is_client and player.remote_input.used >= 0:
+			counts[key] = [player.remote_input.guessed_ticks, player.remote_input.stalled_ticks,
+				player.remote_input.waiting()]
+	return counts
 
 
 ## Host: a snapshot SNAPSHOT_RATE times a second - every step (a server's
@@ -207,13 +287,13 @@ func snapshot_for(peer: int) -> PackedByteArray:
 
 
 ## `peer`'s players' newest commands used (see SnapshotCodec.pack_inputs):
-## {id: [number, velocity on ice - INF elsewhere]}.
+## {id: [number, velocity on ice - INF elsewhere, guessing their moves]}.
 func _used_commands_of(peer: int) -> Dictionary:
 	var used := {}
 	for player in game.players:
 		if player.peer == peer and player.remote_input.used >= 0:
 			used[player.get_player_id()] = [player.remote_input.used,
-				player.velocity if player.is_on_ice() else Vector2.INF]
+				player.velocity if player.is_on_ice() else Vector2.INF, player.remote_input.guessed > 0]
 	return used
 
 
@@ -302,8 +382,11 @@ func on_snapshot(data: PackedByteArray) -> void:
 	_snapshot_got = snapshot["number"]
 	_snapshot_told = false
 	var time := SnapshotCodec.time_of(data)
-	if _arena.replica_clock:
-		_arena.replica_clock.received(time)
+	_arena.replica_clock.received(time)
+	for id: int in snapshot["inputs"]:
+		var ours := _arena.get_player_by_id(id)
+		if ours and ours.predicted:
+			ours.note_host_used(snapshot["inputs"][id][0])  # (before their numbers: those have what it did)
 	for record: Array in snapshot["players"]:
 		var player := _arena.get_player_by_id(record[0])
 		if player:
@@ -318,16 +401,21 @@ func on_snapshot(data: PackedByteArray) -> void:
 			unused.pop_front()  # (no need to send them again)
 		var player := _arena.get_player_by_id(id)
 		if player and player.predicted:
-			player.reconcile(used, snapshot["inputs"][id][1])
+			_snapshots_seen += 1
+			_snapshots_guessed += int(snapshot["inputs"][id][2])
+			if not snapshot["inputs"][id][2]:
+				player.reconcile(used, snapshot["inputs"][id][1])  # (not while the host guesses: see Player._guess_step)
+			player.replay_aim(used)
 
 
 ## Our players' controls, read every frame (no press is missed) and made
 ## into a command each tick (the server's rate): it moves them here at once
 ## (see Player.predict) and goes to the host with those it hasn't said it
-## used (INPUT_RATE times a second - the host on this machine: every tick,
-## right away) - and with them the newest snapshot we've got, which goes as
-## soon as it can too. Paused, or with none of our players in the round,
-## that's all that goes.
+## used, right away (a frame that makes none sends none: the host uses one a
+## tick - sent every other tick, two at a time, they'd come too unevenly to
+## use as they come) - and with them the newest snapshot we've got, which
+## goes as soon as it can too. Paused, or with none of our players in the
+## round, that's all that goes.
 func _tick_commands(delta: float) -> void:
 	var players: Array[Player] = []
 	for player in game.players:
@@ -362,10 +450,9 @@ func _tick_commands(delta: float) -> void:
 				unused.pop_front()
 			player.predicted = player.can_be_predicted()
 			if player.predicted:
-				player.predict(_command, command.held)
+				player.predict(_command, command.held, command.bomb)
 	_arena.tick_fraction = _tick_time / tick
-	_since_sent += delta
-	var due := ticks > 0 and (_host_near or _since_sent >= 1.0 / INPUT_RATE - 0.001)
+	var due := ticks > 0
 	if not due and (not players.is_empty() or _snapshot_told):
 		return
 	var entries: Array = []
@@ -376,11 +463,9 @@ func _tick_commands(delta: float) -> void:
 		for entry: Array in _unused.get(id, []):
 			commands.append(entry[1])
 		entries.append([id, emotes[0], emotes[1], _command, commands])
-	_since_sent = 0.0
 	_snapshot_told = true
 	session.send_input(InputCodec.pack(_game_number, _snapshot_got, entries))
-	if _host_near:
-		session.flush()  # (in time for the server's next tick)
+	session.flush()  # (now, not at the next poll: in time for the server's next tick)
 
 
 ## Client: `player`'s controls this frame, kept for the next tick (presses

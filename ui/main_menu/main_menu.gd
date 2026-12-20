@@ -4,6 +4,8 @@ extends Control
 ##
 ## Local Play and Online Play both start on the Players screen: local with
 ## the remembered players, online with this machine's players for the party.
+## On a phone or tablet there's only online play, and no level editor (the
+## Levels screen is for making levels) - see Platform.
 
 @onready var _local_play_button: Button = %LocalPlayButton
 @onready var _online_play_button: Button = %OnlinePlayButton
@@ -34,6 +36,8 @@ func _ready() -> void:
 	_large_test_arena_button.visible = OS.is_debug_build()
 	# Quitting is the window manager's job on the web.
 	_quit_button.visible = OS.get_name() != "Web"
+	_local_play_button.visible = not Platform.is_mobile()
+	_levels_button.visible = not Platform.is_mobile()
 
-	_local_play_button.grab_focus()
+	(_local_play_button if _local_play_button.visible else _online_play_button).grab_focus()
 	Audio.play_music(&"menu")  # the game starts here, without SceneRouter

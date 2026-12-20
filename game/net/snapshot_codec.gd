@@ -25,8 +25,10 @@ extends RefCounted
 ## it's there.
 enum Part { PLAYERS, BOMBS, DECOYS, SUDDEN_DEATH, INPUTS }
 const PARTS := 5
-## An entry of the inputs part: its velocity follows (see pack_inputs).
+## An entry of the inputs part: its velocity follows, and the host is
+## guessing the player's moves (see pack_inputs).
 const HAS_VELOCITY := 1
+const GUESSING := 2
 ## Which halves of a player's record are there (its third byte).
 const FAST := 1
 const SLOW := 2
@@ -44,6 +46,10 @@ const MIST_TIME_UNITS := 20.0
 ## bit after them says an invulnerability timer follows.
 const FLAGS: Array[String] = ["has_kick", "has_throw", "has_radar", "has_pierce", "has_superbomb", "has_max_fire"]
 const HAS_INVULNERABLE := 1 << 6
+## A bomb's record: its height's bits, and whether it's flying or sliding.
+const HEIGHT_BITS := 0x3FFF
+const BOMB_FLYING := 0x8000
+const BOMB_SLIDING := 0x4000
 
 
 ## A snapshot as it's sent: the host's time (`time` seconds, see
@@ -88,7 +94,8 @@ static func join(round_seed: int, number: int, parts: Array) -> PackedByteArray:
 
 
 ## A snapshot read back: { round, number, players: [[id, fast ({} if it's
-## not there), slow (same)], ...], bombs: {id: [position, height, flying]},
+## not there), slow (same)], ...], bombs: {id: [position, height, flying,
+## sliding]},
 ## decoys: {id: [position, facing]}, sudden_death (see pack_sudden_death;
 ## {} if it isn't there either), inputs (see pack_inputs) } - {} if it's cut
 ## short.
@@ -113,16 +120,20 @@ static func unpack(data: PackedByteArray) -> Dictionary:
 
 ## The commands of a machine's own players the host has used (see
 ## InputQueue): {id: [the newest used (its number), their velocity -
-## Vector2.INF if it doesn't count]} - for the machine to check what it
-## showed (see Player.predict). Their velocity only counts on ice (it eases
-## from one tick to the next): only then does it go (half precision).
+## Vector2.INF if it doesn't count, whether the host is guessing their moves
+## meanwhile]} - for the machine to check what it showed (see
+## Player.predict) - not while the host guesses (see Player._guess_step):
+## where it has them then is no answer to their commands. Their velocity
+## only counts on ice (it eases from one tick to the next): only then does
+## it go (half precision).
 static func pack_inputs(inputs: Dictionary) -> PackedByteArray:
 	var out := ByteWriter.new()
 	for id: int in inputs:
 		var velocity: Vector2 = inputs[id][1]
+		var guessing: bool = inputs[id].size() > 2 and inputs[id][2]
 		out.u8(id)
 		out.u16(inputs[id][0] & 0xFFFF)
-		out.u8(HAS_VELOCITY if velocity.is_finite() else 0)
+		out.u8((HAS_VELOCITY if velocity.is_finite() else 0) | (GUESSING if guessing else 0))
 		if velocity.is_finite():
 			out.half(velocity.x)
 			out.half(velocity.y)
@@ -136,9 +147,10 @@ static func _read_inputs(data: PackedByteArray) -> Variant:
 		var id := input.u8()
 		var used := input.u16()
 		var velocity := Vector2.INF
-		if input.u8() & HAS_VELOCITY:
+		var flags := input.u8()
+		if flags & HAS_VELOCITY:
 			velocity = Vector2(input.half(), input.half())
-		inputs[id] = [used, velocity]
+		inputs[id] = [used, velocity, flags & GUESSING != 0]
 	return null if input.short else inputs
 
 
@@ -314,7 +326,10 @@ static func apply_fast(player: Player, fast: Dictionary) -> void:
 	player.speed_boost_time = fast["mists"][1]
 	player.daze_build = fast["mists"][2]
 	player.daze_time = fast["mists"][3]
-	player.items.apply_aim(fast["aim"], fast["laser_at"])
+	if player.predicted:
+		player.take_host_aim(fast["aim"], fast["laser_at"])  # (our crosshair moves at once: see Player.replay_aim)
+	else:
+		player.items.apply_aim(fast["aim"], fast["laser_at"])
 
 
 ## Client: the slow half, its timers counted from `now`. Only their lives
@@ -369,13 +384,15 @@ static func _facing(index: int) -> Vector2i:
 # BOMBS, DECOYS, SUDDEN DEATH
 # =============================================================================
 
-## A bomb (`bomb`: [position, height above ground, flying] - see
-## Arena.bomb_snapshot): 8 bytes.
+## A bomb (`bomb`: [position, height above ground, flying, sliding] - see
+## Arena.bomb_snapshot): 8 bytes - its height (whole px, up to HEIGHT_BITS)
+## and the two yes/nos share 16 bits.
 static func bomb_record(id: int, bomb: Array) -> PackedByteArray:
 	var out := ByteWriter.new()
 	out.u16(id)
 	out.point(bomb[0])
-	out.u16(clampi(roundi(bomb[1]), 0, 0x7FFF) | (0x8000 if bomb[2] else 0))
+	var sliding: bool = bomb.size() > 3 and bomb[3]
+	out.u16(clampi(roundi(bomb[1]), 0, HEIGHT_BITS) | (BOMB_FLYING if bomb[2] else 0) | (BOMB_SLIDING if sliding else 0))
 	return out.data()
 
 
@@ -386,7 +403,7 @@ static func _read_bombs(data: PackedByteArray) -> Variant:
 		var id := input.u16()
 		var at := input.point()
 		var height := input.u16()
-		bombs[id] = [at, float(height & 0x7FFF), height & 0x8000 != 0]
+		bombs[id] = [at, float(height & HEIGHT_BITS), height & BOMB_FLYING != 0, height & BOMB_SLIDING != 0]
 	return null if input.short else bombs
 
 

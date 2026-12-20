@@ -29,7 +29,7 @@ extends Node2D
 ## round ends, pausing and moving on all come from the host. Pausing,
 ## continuing etc. are requests to the host, which does them for everyone.
 ## The room's owner (NetSession.owner_peer) also takes everyone back to the
-## lobby. Hosting runs a GameServer, whose Game nobody watches (is_server):
+## lobby, and moves a match on to its next round. Hosting runs a GameServer, whose Game nobody watches (is_server):
 ## it decides the round and tells every machine - the host's own too, which
 ## plays as a client like everyone else.
 ##
@@ -76,7 +76,11 @@ var round_data: Dictionary = {}
 var round_seed := 0
 ## False during the countdown: players are waiting for GO.
 var round_started := false
-var game_over := false
+var game_over := false:
+	set(value):
+		game_over = value
+		if _touch_controls:
+			_touch_controls.playing = not game_over  # (the results go on with a tap)
 ## Who won the round: one player, several (a draw), or empty while running.
 var round_winners: Array[Player] = []
 
@@ -97,6 +101,8 @@ var _decision_scheduled := false
 @onready var _disconnect_overlay: DisconnectOverlay = _create_disconnect_overlay()
 
 var _sync: GameSync = null
+## The on-screen controls, if a player here plays on the touchscreen.
+var _touch_controls: TouchControls = null
 ## Sudden death (null if off this round), and its clock on screen.
 var _sudden_death: SuddenDeath = null
 var _sudden_death_hud: SuddenDeathHud = null
@@ -161,6 +167,13 @@ func _ready() -> void:
 		radar.players = players.duplicate()  # (and the clones, as they come - see _on_clone_added)
 		radar.top_of_room = _hud_top
 		add_child(radar)
+		if players.any(func(player: Player) -> bool: return player.is_local() and Controls.is_touch(player.device)):
+			_touch_controls = TouchControls.new()
+			_touch_controls.name = "TouchControls"
+			_touch_controls.top_of_room = func() -> float:
+				var bar: Control = _score_hud.get_node_or_null("Bar")
+				return bar.get_global_rect().end.y if _score_hud.visible and bar else 0.0
+			add_child(_touch_controls)
 
 	_player_panels.setup(players, Vector2i(_arena.width, _arena.height), MatchState.active)
 	_score_hud.visible = MatchState.active
@@ -187,6 +200,8 @@ func _ready() -> void:
 	_round_result.pause_requested.connect(func() -> void: _request_pause(""))
 	_round_result.keys_allowed = func() -> bool:
 		return not _pause_menu.visible and not _disconnect_overlay.visible
+	_round_result.continue_allowed = func() -> bool:
+		return not is_client() or session.is_owner()  # (asked live: the owner can change)
 
 	if session.is_online() and not test_mode:
 		_sync = GameSync.new()
@@ -691,7 +706,7 @@ func handle_request(peer: int, kind: String, data: Variant) -> void:
 				_pause_menu.close()
 				_sync.send("resume")
 		"continue":
-			if game_over and MatchState.active:
+			if game_over and MatchState.active and peer == session.owner_peer:
 				_round_result.continue_now()
 		"restart":
 			if game_over and not MatchState.active:
@@ -769,15 +784,18 @@ func _show_host_round_over(data: Dictionary) -> void:
 		_round_result.show_match_result(round_winners, by_ids.call(data["scorers"]),
 			by_ids.call(data["match_winners"]), players, AUTO_ADVANCE_DELAY)
 		if not data["match_winners"].is_empty() and not session.is_owner():
-			_round_result.show_waiting_for_host("Waiting for the host to go back to the lobby   ·   Esc / Start: menu")
+			_round_result.show_waiting_for_host("Waiting for the host to go back to the lobby" if Platform.is_mobile()
+				else "Waiting for the host to go back to the lobby   ·   Esc / Start: menu")
 	else:
 		_round_result.show_quick_result(round_winners)
 
 
-## Moving on after a match round: the host does it, a client asks.
+## Moving on after a match round: the host does it, a client asks - only
+## the room's owner's counts (the others' countdowns run out here too).
 func _on_continue_requested() -> void:
 	if is_client():
-		session.send_request("continue")
+		if session.is_owner():
+			session.send_request("continue")
 	elif session.is_online() and session.party.size() < Lobby.MIN_PLAYERS:
 		back_to_party()  # everyone else has left - not enough players for a round
 	elif is_server:

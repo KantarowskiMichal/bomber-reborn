@@ -30,10 +30,17 @@ extends Node
 ## The actions are made here (not in the Input Map editor): each controller's
 ## must listen to that one controller only, and the keys are the players'.
 ##
+## The touchscreen is a device too ("touch", where there is one - see
+## Platform.has_touchscreen): it has no profile; the on-screen controls
+## (TouchControls) work its actions, as keys would. Its emote is held while
+## the stick points.
+##
 ## Menus work with any controller too (set up in _add_menu_controls):
 ##   ui_accept  A          ui_cancel   B          (plus the keyboard keys)
 ##   pause      Start / Escape - pauses the game
 ##   ui_tab_previous / ui_tab_next   LB / RB, or Q / E - switch menu tabs
+## A phone's back button (or gesture) is Escape: back in the menus, the
+## pause menu in a round - not quitting the game.
 
 ## Emitted when a controller is plugged in or unplugged.
 signal devices_changed
@@ -50,6 +57,8 @@ const ACTION_NAMES := {
 ## Profile kinds.
 const KEYBOARD := "keyboard"
 const CONTROLLER := "controller"
+## The touchscreen, as a device.
+const TOUCH := "touch"
 ## The built-in controller profile (every controller's, until one is picked).
 const DEFAULT_PAD_PROFILE := "pad_default"
 ## The most inputs one action can have.
@@ -90,8 +99,24 @@ func _ready() -> void:
 	reset_profiles()
 	load_profiles()
 	_add_menu_controls()
+	_build_touch_actions()
+	if Platform.is_mobile():
+		get_tree().quit_on_go_back = false  # (see _notification)
+		if not OS.has_feature("mobile"):
+			Input.emulate_touch_from_mouse = true  # trying it on a computer
 	Input.joy_connection_changed.connect(func(_device: int, _connected: bool) -> void:
 		devices_changed.emit())
+
+
+func _notification(what: int) -> void:
+	# A phone's back button: Escape.
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and Platform.is_mobile():
+		for pressed: bool in [true, false]:
+			var key := InputEventKey.new()
+			key.keycode = KEY_ESCAPE
+			key.physical_keycode = KEY_ESCAPE
+			key.pressed = pressed
+			Input.parse_input_event(key)
 
 
 # =============================================================================
@@ -115,6 +140,10 @@ static func joypad_index(device: String) -> int:
 	return device.trim_prefix("joy").to_int()
 
 
+static func is_touch(device: String) -> bool:
+	return device == TOUCH
+
+
 ## The keyboard devices: one per keyboard profile, in order.
 func keyboard_devices() -> Array[String]:
 	var devices: Array[String] = []
@@ -128,10 +157,15 @@ func is_keyboard(device: String) -> bool:
 	return not find(device).is_empty() and find(device)["kind"] == KEYBOARD
 
 
-## Every device that can be used right now: keyboard profiles, then the
+## Every device that can be used right now: the touchscreen (if there's
+## one), keyboard profiles (not on a phone or tablet: no keyboard), then the
 ## connected controllers.
 func available_devices() -> Array[String]:
-	var devices := keyboard_devices()
+	var devices: Array[String] = []
+	if Platform.has_touchscreen():
+		devices.append(TOUCH)
+	if not Platform.is_mobile():
+		devices.append_array(keyboard_devices())
 	for index in connected_joypads():
 		devices.append(joypad_device(index))
 	return devices
@@ -162,6 +196,8 @@ func is_available(device: String) -> bool:
 
 ## Human-readable device name for menus.
 func device_name(device: String) -> String:
+	if is_touch(device):
+		return tr("Touchscreen")
 	if is_keyboard(device):
 		return tr("Keyboard  %s") % tr(find(device)["name"])
 	if is_joypad(device):
@@ -600,6 +636,14 @@ func _build_device_actions(device: String) -> void:
 		for event: InputEvent in events:
 			event.device = joypad
 			InputMap.action_add_event(full_name, event)
+
+
+## The touchscreen's actions: no events - TouchControls presses them (the
+## stick by how far it's pushed, so no deadzone here: it has its own).
+func _build_touch_actions() -> void:
+	for action_name: String in ACTIONS:
+		if not InputMap.has_action(action(TOUCH, action_name)):
+			InputMap.add_action(action(TOUCH, action_name), 0.0)
 
 
 func _erase_device_actions(device: String) -> void:

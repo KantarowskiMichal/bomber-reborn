@@ -17,6 +17,8 @@ signal volume_changed
 signal graphics_changed
 ## Emitted when void_look changes.
 signal void_look_changed
+## Emitted when touch_stick_side changes.
+signal touch_stick_side_changed
 
 const SETTINGS_PATH := "user://settings.cfg"
 ## False while the tests run: the player's own settings file is left alone.
@@ -130,6 +132,10 @@ enum VoidLook {
 	RECEDING_WALLS,  ## A shaft, rings sliding down its walls.
 	PLAIN,           ## A plain dark pit.
 }
+
+## Which side of the screen the touch controls' movement stick is on
+## (touch_stick_side) - the buttons are on the other - see TouchControls.
+enum TouchStickSide { RIGHT, LEFT }
 
 ## Every persisted setting and its default value. Keys are property names.
 const DEFAULTS := {
@@ -363,6 +369,8 @@ const DEFAULTS := {
 	"player_hud_position": HudPosition.ABOVE_PLAYER,
 	"bomb_fuse_animation": true,
 	"void_look": VoidLook.STARFIELD,
+	# Touch controls
+	"touch_stick_side": TouchStickSide.RIGHT,
 	# Death animations (explosions): relative chance of each, see DeathEffect
 	"death_weight_dust": 20,
 	"death_weight_ghost": 20,
@@ -869,6 +877,12 @@ var void_look: VoidLook = DEFAULTS.void_look:
 	set(value):
 		void_look = value
 		void_look_changed.emit()
+## Which side of the screen the touch controls' movement stick is on (a
+## TouchStickSide) - controls already on screen move over too.
+var touch_stick_side: TouchStickSide = DEFAULTS.touch_stick_side:
+	set(value):
+		touch_stick_side = value
+		touch_stick_side_changed.emit()
 
 ## Seconds after the round is decided during which the remaining players can
 ## still die for a draw: if the last players all die within this window of

@@ -6,10 +6,14 @@ extends CanvasLayer
 ##   continue" - any key, mouse button or controller button - with an
 ##   auto-advance countdown. Input is ignored for CONTINUE_DELAY first, so
 ##   players still mashing buttons as the round ends don't skip the results.
+##   Online only the room's owner moves the match on (continue_allowed): the
+##   others don't get the prompt, and wait for it (or the countdown).
 ## - Match over: match winner(s), final scores, "Back to Menu".
 ## - Quick game over: winner or draw; Space / A plays again
 ##   (restart_requested), Esc / Start opens the menu (pause_requested). The
 ##   game stays frozen behind it, so these are handled here, not by the Game.
+## On a phone or tablet the hints say to tap (a tap continues, or plays
+## again); the touch controls' pause button is Esc there.
 
 signal continue_requested
 signal menu_requested
@@ -42,6 +46,9 @@ var _quick := false
 ## Whether keys count now (not while the pause menu or another overlay is
 ## over it - the auto-continue countdown waits too). Set by the Game.
 var keys_allowed := func() -> bool: return true
+## Whether this machine can move the match on (online: only the room's
+## owner can). Set by the Game.
+var continue_allowed := func() -> bool: return true
 
 
 func _ready() -> void:
@@ -54,11 +61,12 @@ func _process(_delta: float) -> void:
 	_countdown.paused = not keys_allowed.call()
 	if not _waiting_to_continue:
 		return
-	var ready := is_accepting_continue()
+	var ready: bool = is_accepting_continue() and continue_allowed.call()
 	_hint.visible = ready
 	if ready:
 		var seconds := "  (%d)" % ceili(_countdown.time_left) if not _countdown.is_stopped() else ""
-		_hint.text = tr("Press any button to continue%s   ·   Esc / Start: menu") % seconds
+		_hint.text = (tr("Tap to continue%s") if Platform.is_mobile() \
+			else tr("Press any button to continue%s   ·   Esc / Start: menu")) % seconds
 		var t := Time.get_ticks_msec() / 1000.0
 		_hint.modulate.a = 0.65 + 0.35 * sin(t * TAU * PROMPT_PULSE_RATE)
 
@@ -71,9 +79,12 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		pause_requested.emit()
-	elif is_accepting_continue() and _is_button_press(event):
+	elif is_accepting_continue() and continue_allowed.call() and _is_button_press(event):
 		get_viewport().set_input_as_handled()
 		_on_continue_pressed()
+	elif _quick and Platform.is_mobile() and event is InputEventMouseButton and event.pressed:
+		get_viewport().set_input_as_handled()  # a tap plays again
+		restart_requested.emit()
 
 
 # Unhandled: a pause menu button pressed with Space / A isn't a restart.
@@ -158,8 +169,11 @@ func show_quick_result(winners: Array[Player]) -> void:
 		_set_winner_text(tr("Draw: %s!") % _names(winners), Color.WHITE)
 	_scores_section.hide()
 	_menu_button.hide()
-	_hint.text = "Press Space or A to play again   ·   Esc or Start for menu (back to the editor)" if show_editor_hint \
-		else "Press Space or A to play again   ·   Esc or Start for menu"
+	if Platform.is_mobile():
+		_hint.text = "Tap to play again"
+	else:
+		_hint.text = "Press Space or A to play again   ·   Esc or Start for menu (back to the editor)" if show_editor_hint \
+			else "Press Space or A to play again   ·   Esc or Start for menu"
 	_hint.modulate.a = 1.0
 	_hint.show()
 	show()

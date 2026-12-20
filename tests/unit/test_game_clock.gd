@@ -153,3 +153,74 @@ func test_a_jump_is_shown_at_once() -> void:
 	await get_tree().process_frame
 	assert_eq(motion.step(arena, Vector2(300, 0), Vector2(300, 0), 0.01), Vector2(300, 0))
 	arena.free()
+
+
+func test_far_from_the_host_it_plays_back_smoothly_however_late_snapshots_come() -> void:
+	# 30 snapshots a second, each 20-50 ms on the way (Wi-Fi: some later than
+	# others, some bunched up); the host's player walks 3 px a server tick.
+	var arena := Arena.new()
+	var interval := 1.0 / 30.0
+	var clock := ReplicaClock.far(interval)
+	arena.replica_clock = clock
+	var wall := [0.0]
+	clock.wall_clock = func() -> float: return wall[0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var arrivals: Array[Vector2] = []  # [when it comes, the host's time]
+	for i in 200:
+		arrivals.append(Vector2(i * interval + rng.randf_range(0.02, 0.05), i * interval))
+	arrivals.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	var motion := ReplicaMotion.new()
+	var frame := 1.0 / 60.0
+	var shown := Vector2.ZERO
+	var target := Vector2.ZERO
+	var moves: Array[float] = []
+	for i in 300:
+		wall[0] += frame
+		while not arrivals.is_empty() and arrivals[0].x <= wall[0]:
+			var host_time := arrivals.pop_front().y as float
+			if host_time >= clock.latest:  # (an older one is dropped - see NetSession)
+				clock.received(host_time)
+				target = Vector2(host_time * 180.0, 0)
+		await get_tree().process_frame
+		var was := shown
+		shown = motion.step(arena, shown, target, frame)
+		if i >= 240:  # (settled: 4 s in)
+			moves.append(shown.x - was.x)
+	for move in moves:
+		assert_almost_eq(move, 3.0, 0.75, "even steps: %s" % [moves])
+	assert_true(clock.delay < 0.08, "not far behind: %.3f s" % clock.delay)
+	arena.free()
+
+
+func test_far_away_a_pause_starts_the_clock_afresh() -> void:
+	var clock := ReplicaClock.far(1.0 / 30.0)
+	var wall := [10.0]
+	clock.wall_clock = func() -> float: return wall[0]
+	clock.received(1.0)
+	await get_tree().process_frame
+	var before := clock.now(0.0)
+	wall[0] += 5.0  # (paused: the host's time stood still)
+	clock.received(1.0 + 1.0 / 30.0)
+	await get_tree().process_frame
+	assert_almost_eq(clock.now(0.0), before + 1.0 / 30.0, 0.01, "on from where it was")
+
+
+func test_a_leap_is_shown_when_it_happened_not_slid_across() -> void:
+	var arena := Arena.new()
+	arena.replica_clock = ReplicaClock.new()
+	var tick := arena.replica_clock.tick
+	var motion := ReplicaMotion.new()
+	motion.leap = 64.0
+	arena.replica_clock.received(0.0)
+	motion.step(arena, Vector2.ZERO, Vector2.ZERO, 0.0)
+	var seen: Array[float] = []
+	for i in range(1, 12):
+		arena.replica_clock.received(i * tick)
+		await get_tree().process_frame
+		var target := Vector2(500 if i >= 4 else i, 0)
+		seen.append(motion.step(arena, Vector2.ZERO, target, tick).x)
+	for x in seen:
+		assert_true(x <= 4.0 or x == 500.0, "there or here, never between: %s" % [seen])
+	assert_eq(seen[-1], 500.0)
+	arena.free()

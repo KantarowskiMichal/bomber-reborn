@@ -10,6 +10,9 @@ extends VBoxContainer
 ## stick: the wheel opens by tilting it). Escape - or waiting CAPTURE_SECONDS
 ## - leaves it as it was. An input another action had is swapped (see
 ## Controls.bind). The x next to a slot clears it.
+##
+## On a phone or tablet only the controller profiles are shown (for
+## Bluetooth controllers): there are no keyboards to play with.
 
 ## Seconds a slot waits for an input before giving up.
 const CAPTURE_SECONDS := 6.0
@@ -32,12 +35,14 @@ var _status: Label
 var _capture: Array = []
 var _capture_started := 0
 var _refresh_queued := false
+## Keyboard profiles are shown (not on a phone or tablet).
+var _keyboards := not Platform.is_mobile()
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 12)
-	if Controls.find(shown_profile).is_empty():
-		shown_profile = "kb_wasd"
+	if not _can_show(shown_profile):
+		shown_profile = _first_profile()
 	_build()
 	Controls.profiles_changed.connect(_queue_refresh)
 	_refresh()
@@ -72,8 +77,9 @@ func _build() -> void:
 	var button_row := HBoxContainer.new()
 	button_row.add_theme_constant_override("separation", 10)
 	rows.add_child(button_row)
-	button_row.add_child(_button("New keyboard profile", func() -> void:
-		_show(Controls.create_profile(Controls.KEYBOARD))))
+	if _keyboards:
+		button_row.add_child(_button("New keyboard profile", func() -> void:
+			_show(Controls.create_profile(Controls.KEYBOARD))))
 	button_row.add_child(_button("New controller profile", func() -> void:
 		_show(Controls.create_profile(Controls.CONTROLLER))))
 	button_row.add_child(_button("Duplicate", func() -> void:
@@ -85,7 +91,8 @@ func _build() -> void:
 	var hint := Label.new()
 	hint.theme_type_variation = &"MutedLabel"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.text = "Keyboard profiles are picked as a player's device in the lobby. A controller plays with the controller profile picked next to it there. Emote on a stick: tilt it to open the wheel and point. On a key or button: hold it and point with the movement inputs."
+	hint.text = "Keyboard profiles are picked as a player's device in the lobby. A controller plays with the controller profile picked next to it there. Emote on a stick: tilt it to open the wheel and point. On a key or button: hold it and point with the movement inputs." if _keyboards \
+		else "A controller plays with the controller profile picked next to it in the lobby. Emote on a stick: tilt it to open the wheel and point. On a button: hold it and point with the movement inputs."
 	rows.add_child(hint)
 
 	# --- Bindings ---
@@ -152,16 +159,29 @@ func _on_delete_pressed() -> void:
 	_show("kb_wasd" if profile["kind"] == Controls.KEYBOARD else Controls.DEFAULT_PAD_PROFILE)
 
 
+## Whether profile `id` is there to show (see _keyboards).
+func _can_show(id: String) -> bool:
+	var profile := Controls.find(id)
+	return not profile.is_empty() and (_keyboards or profile["kind"] != Controls.KEYBOARD)
+
+
+## The profile shown when the one picked isn't there.
+func _first_profile() -> String:
+	return "kb_wasd" if _keyboards else Controls.DEFAULT_PAD_PROFILE
+
+
 ## Shows the profiles, and the bindings of the one picked.
 func _refresh() -> void:
 	_refresh_queued = false
 	if not is_inside_tree():
 		return
-	if Controls.find(shown_profile).is_empty():
-		shown_profile = "kb_wasd"
+	if not _can_show(shown_profile):
+		shown_profile = _first_profile()
 	var profile := Controls.find(shown_profile)
 	_profile_option.clear()
 	for each in Controls.profiles:
+		if not _can_show(each["id"]):
+			continue
 		var kind_name := tr("Keyboard") if each["kind"] == Controls.KEYBOARD else tr("Controller")
 		_profile_option.add_item("%s:  %s" % [kind_name, tr(each["name"])])
 		_profile_option.set_item_metadata(_profile_option.item_count - 1, each["id"])

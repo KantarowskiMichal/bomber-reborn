@@ -165,7 +165,8 @@ func _drop_deleted_keyboards() -> void:
 	var any := false
 	for i in players.size():
 		var device: String = players[i]["device"]
-		if _is_own(i) and device != NO_DEVICE and not Controls.is_joypad(device) and not Controls.is_keyboard(device):
+		if _is_own(i) and device != NO_DEVICE and not Controls.is_joypad(device) and not Controls.is_keyboard(device) \
+				and not Controls.is_touch(device):
 			players[i]["device"] = NO_DEVICE
 			any = true
 	if any:
@@ -312,7 +313,8 @@ func load_lobby(path: String = SAVE_PATH) -> void:
 			continue
 		var device: String = entry.get("device", "")
 		var model: int = entry.get("model", -1)
-		var valid_device := device == NO_DEVICE or Controls.is_keyboard(device) or Controls.is_joypad(device)
+		var valid_device := device == NO_DEVICE or Controls.is_keyboard(device) or Controls.is_joypad(device) \
+			or Controls.is_touch(device)
 		var duplicate := loaded.any(func(p: Dictionary) -> bool:
 			return (device != NO_DEVICE and p["device"] == device) or (model != NO_MODEL and p["model"] == model))
 		var character: Variant = entry.get("character", Characters.GUEST)
@@ -340,11 +342,16 @@ func _first_free_character() -> String:
 	return Characters.GUEST
 
 
+## The first device no player here has: controllers, then keyboards - on a
+## phone or tablet the touchscreen, then controllers.
 func _first_free_device() -> String:
 	var candidates: Array[String] = []
+	if Platform.is_mobile():
+		candidates.append(Controls.TOUCH)
 	for index in Controls.connected_joypads():
 		candidates.append(Controls.joypad_device(index))
-	candidates.append_array(Controls.keyboard_devices())
+	if not Platform.is_mobile():
+		candidates.append_array(Controls.keyboard_devices())
 	for device in candidates:
 		if not is_device_taken(device):
 			return device

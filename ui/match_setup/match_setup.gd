@@ -71,6 +71,7 @@ var _capacities: Array[int] = []
 
 
 func _ready() -> void:
+	_fit_phone()
 	_wins_spin.value = GameSettings.match_wins
 	_shuffle_check.button_pressed = GameSettings.match_shuffle
 	_level_rules_check.button_pressed = GameSettings.match_level_rules
@@ -107,6 +108,38 @@ func _ready() -> void:
 		_start_button.grab_focus()
 	else:
 		_all_check.grab_focus()
+
+
+## On a phone everything's drawn bigger (Platform.ui_scale), so there's less
+## room: tighter margins, the list's order picked beside the search, a
+## narrower options card - which scrolls, if it's still too tall.
+func _fit_phone() -> void:
+	if not Platform.is_phone():
+		return
+	var margin: MarginContainer = $Margin
+	for side: String in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 20)
+	for side: String in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 12)
+	($Margin/Layout as BoxContainer).add_theme_constant_override("separation", 10)
+	($Margin/Layout/Columns as BoxContainer).add_theme_constant_override("separation", 12)
+	($Margin/Layout/Columns/LevelsCard as Control).custom_minimum_size.x = 0
+	_sort_option.reparent(_search_edit.get_parent())
+	_sort_option.get_parent().move_child(_sort_option, _search_edit.get_index() + 1)
+	var card: PanelContainer = $Margin/Layout/Columns/OptionsCard
+	var wins_label: Label = card.get_node("Content/WinsRow/Label")
+	wins_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	wins_label.custom_minimum_size.x = 140
+	card.custom_minimum_size.x = 300
+	card.size_flags_vertical = Control.SIZE_FILL
+	_summary.custom_minimum_size.x = 250
+	_players.custom_minimum_size.x = 250
+	var content: Control = card.get_node("Content")
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.reparent(scroll, false)
+	card.add_child(scroll)
 
 
 func _unhandled_input(event: InputEvent) -> void:

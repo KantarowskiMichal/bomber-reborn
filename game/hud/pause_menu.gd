@@ -25,6 +25,8 @@ var request_resume := false
 
 func _ready() -> void:
 	hide()
+	if Platform.is_mobile():
+		($Center/Card/Content/Hint as Control).hide()  # ("Esc / Start to resume": there's Resume)
 	_resume_button.pressed.connect(_on_resume)
 	_menu_button.pressed.connect(quit_requested.emit)
 	_editor_button.pressed.connect(editor_requested.emit)

@@ -317,8 +317,7 @@ func aim_speed() -> float:
 func steer(input: Vector2, delta: float) -> void:
 	var area := Rect2(Vector2.ZERO, Grid.grid_size_to_world(player.arena.width, player.arena.height))
 	if is_aiming():
-		aim = (aim + input.limit_length(1.0) * aim_speed() * Grid.TILE_SIZE * delta) \
-			.clamp(area.position, area.end - Vector2.ONE)
+		steer_aim(input, delta)
 	elif is_lasering() and _laser_warmup <= 0.0:
 		var wanted := input.limit_length(1.0) * GameSettings.item_laser_speed * Grid.TILE_SIZE
 		_laser_velocity = _laser_velocity.lerp(wanted, 1.0 - exp(-GameSettings.item_laser_grip * delta))
@@ -328,6 +327,18 @@ func steer(input: Vector2, delta: float) -> void:
 			_laser_velocity = Vector2.ZERO  # (against the edge: it stops)
 		laser_pos = inside
 		_beam.position = laser_pos
+
+
+## Moves the crosshair (while aiming): `input` the way, for `delta` seconds
+## - on the host as the player steers, and on their own machine at once
+## (see Player.predict).
+func steer_aim(input: Vector2, delta: float) -> void:
+	if not is_aiming():
+		return
+	var area := Rect2(Vector2.ZERO, Grid.grid_size_to_world(player.arena.width, player.arena.height))
+	aim = (aim + input.limit_length(1.0) * aim_speed() * Grid.TILE_SIZE * delta) \
+		.clamp(area.position, area.end - Vector2.ONE)
+	queue_redraw()
 
 
 ## Host: the player is out - the laser and aiming stop; a remote bomb out

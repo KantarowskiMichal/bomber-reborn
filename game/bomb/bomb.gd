@@ -88,10 +88,45 @@ var void_bomb := false
 var big := false
 var mega := false
 ## Online, on a client, false: the host decides when it goes off and where
-## it moves - this one only shows it (gliding to replica_target).
+## it moves - this one only shows it: where the host had it a moment ago
+## (replica_target, and how high, whether it's flying or sliding - each
+## played back on the arena's clock: see ReplicaMotion).
 var authority := true
 var replica_target := Vector2.ZERO
 var _motion := ReplicaMotion.new()
+## Client: the host's height for it (x), and whether it's flying (x) and
+## sliding (y) - 0 or 1 - as last said.
+var _replica_height := Vector2.ZERO
+var _replica_flags := Vector2.ZERO
+var _height_motion := ReplicaMotion.new()
+var _flags_motion := ReplicaMotion.new(true)
+
+## Client: shown ahead of the host - kicked or thrown by our own player,
+## who the host hasn't heard from yet (see lead_slide, lead_throw). It goes
+## the way the host's will (LEAD), then, once the host's catches up, as the
+## host has it again: if they part (the host saw it otherwise), it goes over
+## to where the host has it (SETTLE).
+enum Lead { NONE, LEAD, SETTLE }
+## Seconds the host may take to start it too: past that, it hasn't.
+const LEAD_CONFIRM_TIME := 0.5
+## How far (px) the host's may be off the way ours goes, and still be it.
+const LEAD_SLACK := 6.0
+## Settling: how quickly it goes over to the host's (per second), and the
+## longest it takes.
+const SETTLE_RATE := 14.0
+const SETTLE_TIME := 1.0
+var lead := Lead.NONE
+## LEAD: where it goes (world points, a step of _lead_step seconds apart -
+## the first where it was), a throw's arc ([peak, seconds] - empty for a
+## slide), the seconds since it started, and the host's place then.
+var _lead_points := PackedVector2Array()
+var _lead_step := 0.0
+var _lead_arc: Array = []
+var _lead_time := 0.0
+var _lead_from := Vector2.ZERO
+var _lead_confirmed := false
+## LEAD: it ends against something (a sound when it stops: bomb_stop).
+var _lead_blocked := false
 
 ## True while sliding after a kick.
 var is_moving := false
@@ -140,6 +175,7 @@ var _pulse_phase := 0.0
 ## How high above the ground the bomb is drawn (throw arc / bounce).
 var _height := 0.0
 var _arc_tween: Tween = null
+var _landing_tween: Tween = null
 ## Extra squash and stretch, animated on landing.
 var _squash := Vector2.ONE
 
@@ -153,6 +189,9 @@ var _squash := Vector2.ONE
 
 
 func _ready() -> void:
+	_motion.leap = Grid.TILE_SIZE * 2.5
+	if not authority and not _arena:
+		_arena = Arena.of(self)  # (shown on its clock - see ReplicaMotion)
 	_glow.modulate = _color
 	_ring.draw.connect(_draw_ring)
 	if not remote:
@@ -185,7 +224,22 @@ func _process(delta: float) -> void:
 	_move_time_left = maxf(0.0, _move_time_left - delta)
 	_update_cell_marker()
 	if not authority:
-		position = _motion.step(_arena, position, replica_target, delta)
+		var played := _motion.step(_arena, position, replica_target, delta)
+		var height := _replica_height
+		var flags := _replica_flags
+		if _arena and _arena.replica_clock:
+			height = _height_motion.step(_arena, _replica_height, _replica_height, delta)
+			flags = _flags_motion.step(_arena, _replica_flags, _replica_flags, delta)
+		match lead:
+			Lead.LEAD:
+				_follow_lead(delta)
+			Lead.SETTLE:
+				_settle_lead(delta)
+			_:
+				position = played
+				if _arena and _arena.replica_clock:
+					_show_replica_state(height.x, flags.x > 0.5, flags.y > 0.5)
+		grid_pos = Grid.world_to_grid(position)
 	_animate(delta)
 
 
@@ -276,15 +330,26 @@ func get_height() -> float:
 	return _height
 
 
-## Client: the host's snapshot of it in the air (see Arena.apply_bomb_snapshot)
-## - how high it is, and whether it's flying. Coming down, it lands as the
-## host's does (_play_landing): spun round in the air, it's turned upright.
-func apply_replica_flight(height: float, flying: bool) -> void:
+## Client: the host's snapshot of it (see Arena.apply_bomb_snapshot) - how
+## high it is, whether it's flying, whether it's sliding (a kicked bomb:
+## players behind it follow it, they don't bump into it). Shown as the
+## clock comes to it (see _process) - with no clock, at once.
+func apply_replica_state(height: float, flying: bool, sliding := false) -> void:
+	_replica_height = Vector2(height, 0.0)
+	_replica_flags = Vector2(1.0 if flying else 0.0, 1.0 if sliding else 0.0)
+	if (not _arena or not _arena.replica_clock) and lead == Lead.NONE:
+		_show_replica_state(height, flying, sliding)
+
+
+## Client: shows it as the host had it. Coming down, it lands as the host's
+## does (_play_landing): spun round in the air, it's turned upright.
+func _show_replica_state(height: float, flying: bool, sliding: bool) -> void:
+	is_moving = sliding
 	var landed := is_flying and not flying
 	is_flying = flying
 	if landed:
 		_play_landing()
-	else:
+	elif flying or not _is_landing():
 		_height = height
 
 
@@ -832,11 +897,168 @@ func _is_arc_playing() -> bool:
 	return _arc_tween != null and _arc_tween.is_running()
 
 
+func _is_landing() -> bool:
+	return _landing_tween != null and _landing_tween.is_running()
+
+
+# =============================================================================
+# CLIENT - AHEAD OF THE HOST (see Lead)
+# =============================================================================
+
+## Client: our own player kicked it (see Player.predict) - it slides now,
+## `direction`, as the host's will once it hears (see start_moving): a step
+## a tile, up to `max_tiles` (0: no limit), till something's in the way.
+## Only over plain floor: before anything the host might do otherwise with
+## it (an arrow, goo, a belt, a warp field, a pad, a launcher, a hole) it
+## stops - and goes on as the host has it. False if it can't go at all.
+func lead_slide(direction: Vector2i, max_tiles: int, arena: Arena) -> bool:
+	var cells: Array[Vector2i] = []
+	var cell := grid_pos
+	var blocked := false
+	if not arena.is_plain_for_bombs(cell):
+		return false
+	while max_tiles <= 0 or cells.size() < max_tiles:
+		var next := cell + direction
+		if not arena.can_bomb_move_to(next):
+			blocked = true
+			break
+		if not arena.is_plain_for_bombs(next):
+			break
+		cells.append(next)
+		cell = next
+	if cells.is_empty():
+		return false
+	_start_lead(cells, GameSettings.bomb_move_delay, [])
+	_lead_blocked = blocked
+	is_moving = true
+	return true
+
+
+## Client: our own player threw it (see Player.predict) - up it goes now,
+## `direction`, as the host's will (see start_flying): bomb_throw_distance
+## tiles, a step each bomb_fly_delay, on its arc. Only where nothing could
+## change its way - every tile on it, and where it lands, plain floor with
+## nothing there (no wall, bomb, warp field or edge to fly round). False if
+## not: the host throws it, and it's shown as that happens.
+func lead_throw(direction: Vector2i, arena: Arena) -> bool:
+	var tiles := GameSettings.bomb_throw_distance
+	var cells: Array[Vector2i] = []
+	var cell := grid_pos
+	for i in tiles:
+		cell += direction
+		if not arena.is_in_bounds(cell) or arena.get_cell_type(cell) == Arena.CellType.HARD_BLOCK \
+				or arena.has_replica_bomb_at(cell) or arena.is_warp(cell):
+			return false
+		cells.append(cell)
+	if not arena.can_place_bomb(cell) or not arena.is_plain_for_bombs(cell):
+		return false
+	_start_lead(cells, GameSettings.bomb_fly_delay, [THROW_ARC_HEIGHT, tiles * GameSettings.bomb_fly_delay])
+	is_flying = true
+	z_index = LOB_Z
+	return true
+
+
+## Whether it's shown ahead of the host (see Lead).
+func is_led() -> bool:
+	return lead != Lead.NONE
+
+
+func _start_lead(cells: Array[Vector2i], step: float, arc: Array) -> void:
+	_lead_points = PackedVector2Array([position])
+	for cell in cells:
+		_lead_points.append(Grid.grid_to_world(cell))
+	_lead_step = step
+	_lead_arc = arc
+	_lead_time = 0.0
+	_lead_from = _motion.latest_place() if _motion.latest_place().is_finite() else position
+	_lead_confirmed = false
+	_lead_blocked = false
+	lead = Lead.LEAD
+
+
+## LEAD: along its way, as the time's come - while the host's follows it
+## (or hasn't started yet: not for long).
+func _follow_lead(delta: float) -> void:
+	_lead_time += delta
+	var steps := _lead_time / _lead_step
+	var last := _lead_points.size() - 1
+	var done := steps >= last
+	var i := mini(floori(steps), last - 1)
+	position = _lead_points[last] if done else _lead_points[i].lerp(_lead_points[i + 1], steps - i)
+	if not _lead_arc.is_empty():
+		var t := clampf(_lead_time / _lead_arc[1], 0.0, 1.0)
+		_height = _lead_arc[0] * sin(PI * t)
+	var host := _motion.latest_place()
+	var host_going := _replica_flags.y > 0.5 or _replica_flags.x > 0.5
+	if not _lead_confirmed:
+		_lead_confirmed = host.is_finite() and (host.distance_to(_lead_from) > 0.5 or host_going)
+		if not _lead_confirmed and _lead_time > LEAD_CONFIRM_TIME:
+			_start_settling()  # (the host didn't kick or throw it)
+		return
+	if _off_the_way(host):
+		_start_settling()
+		return
+	if not done:
+		return
+	if _lead_blocked and is_moving:
+		_lead_blocked = false
+		_arena.play_ahead(&"bomb_stop")
+	if _lead_arc.is_empty():
+		is_moving = false
+	elif is_flying:
+		is_flying = false
+		z_index = NORMAL_Z
+		_play_landing()
+	if not host_going and host.distance_to(_lead_points[last]) <= 0.5:
+		_end_lead()  # (the host's is there too)
+	elif not host_going or _lead_time > last * _lead_step + LEAD_CONFIRM_TIME:
+		_start_settling()
+
+
+## Whether the host's place `host` is off the way ours goes.
+func _off_the_way(host: Vector2) -> bool:
+	var start := _lead_points[0]
+	var end := _lead_points[_lead_points.size() - 1]
+	var closest := Geometry2D.get_closest_point_to_segment(host, start, end)
+	return closest.distance_to(host) > LEAD_SLACK
+
+
+func _start_settling() -> void:
+	lead = Lead.SETTLE
+	_lead_time = 0.0
+
+
+## SETTLE: over to where the host has it - then shown as the host has it.
+func _settle_lead(delta: float) -> void:
+	_lead_time += delta
+	var host := _motion.latest_place()
+	if not host.is_finite():
+		host = position
+	position = position.lerp(host, 1.0 - exp(-SETTLE_RATE * delta))
+	_show_replica_state(_replica_height.x, _replica_flags.x > 0.5, _replica_flags.y > 0.5)
+	var host_going := _replica_flags.y > 0.5 or _replica_flags.x > 0.5
+	if (not host_going and position.distance_to(host) <= 0.5) or _lead_time > SETTLE_TIME:
+		_end_lead()
+
+
+## Shown as the host has it from now on (it's caught up: from here).
+func _end_lead() -> void:
+	lead = Lead.NONE
+	var host := _motion.latest_place()
+	if host.is_finite():
+		position = host
+		_motion.jump(host, _arena.replica_clock if _arena else null)
+	var clock: ReplicaClock = _arena.replica_clock if _arena else null
+	_height_motion.jump(_replica_height, clock)
+	_flags_motion.jump(_replica_flags, clock)
+
+
 ## Touch-down: drop whatever height is left, stop spinning, squash a little.
 func _play_landing() -> void:
 	if _arc_tween:
 		_arc_tween.kill()
 	var tween := GameClock.tween(self)
+	_landing_tween = tween
 	tween.tween_property(self, "_height", 0.0, 0.06)
 	tween.parallel().tween_property(_visual, "rotation", roundf(_visual.rotation / TAU) * TAU, 0.08)
 	tween.tween_property(self, "_squash", Vector2(1.25, 0.8), 0.05)

@@ -67,6 +67,9 @@ func _ready() -> void:
 	var request := SceneRouter.take_settings_request()
 	menu = request["menu"]
 	_return_to = request["return_to"]
+	if Platform.is_mobile():  # (the keys and buttons hints - tapped here)
+		for hint: String in ["Margin/Layout/TabRow/PreviousHint", "Margin/Layout/TabRow/NextHint", "Margin/Layout/ControlsHint"]:
+			(get_node(hint) as Control).hide()
 
 	_row_focus_style.bg_color = ROW_HIGHLIGHT
 	_row_focus_style.border_color = ROW_ACCENT

@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Hidden debug menu: the console key (` / ~, left of 1) opens and closes it,
-## anywhere (menus or a game) - except while typing in a text box.
+## anywhere (menus or a game) - except while typing in a text box. On a
+## touchscreen, a third finger down at once does (TOGGLE_TOUCHES).
 ## Autoloaded as "DebugMenu". Its options are GameSettings debug_* values,
 ## remembered like any setting:
 ## - debug_bomb_cells: each bomb tints the tile it counts as being on - the
@@ -18,6 +19,8 @@ extends CanvasLayer
 
 ## Matched by position on the keyboard, so it is the same key on any layout.
 const TOGGLE_KEY := KEY_QUOTELEFT
+## Fingers on a touchscreen at once that open and close it.
+const TOGGLE_TOUCHES := 3
 ## How often the fps counter changes (seconds): steady enough to read.
 const FPS_REFRESH := 0.5
 ## How often the network stats' text is put up again (each measurement
@@ -211,6 +214,20 @@ func _input(event: InputEvent) -> void:
 	if key and key.pressed and not key.echo and key.physical_keycode == TOGGLE_KEY and not _typing():
 		get_viewport().set_input_as_handled()
 		toggle()
+	var touch := event as InputEventScreenTouch
+	if touch:
+		if touch.pressed:
+			if touch.index == 0:
+				_touches.clear()  # (the first finger down: any we missed lifting are up)
+			_touches[touch.index] = true
+			if _touches.size() == TOGGLE_TOUCHES:
+				toggle()
+		else:
+			_touches.erase(touch.index)
+
+
+## The fingers on the touchscreen now (index -> true).
+var _touches := {}
 
 
 ## True while a text box has the keyboard (the key types a character there).

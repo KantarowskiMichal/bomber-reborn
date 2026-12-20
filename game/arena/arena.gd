@@ -95,10 +95,9 @@ var authority := true
 ## decides and tells, on a fixed tick (GameClock), but shows and plays
 ## nothing here.
 var is_server := false
-## Online, on a client whose host runs on this machine (the host's own - see
-## GameServer): snapshots come every server tick, and copies of players,
-## bombs and decoys are shown on this clock, between one and the next (see
-## ReplicaMotion) - null elsewhere.
+## Online, on a client: copies of players, bombs and decoys are shown on
+## this clock, between one snapshot and the next (see ReplicaMotion) - null
+## elsewhere.
 var replica_clock: ReplicaClock = null
 ## Online, on a client: how far into the next tick of our own players'
 ## commands this frame is (0 to 1 - see GameSync, Player.predict).
@@ -213,6 +212,18 @@ var _next_bomb_id := 1
 ## put bombs we hadn't been told about yet (see EarlyRecords).
 var _replica_bombs: Dictionary = {}  # int -> Bomb
 var _early_bombs := EarlyRecords.new()
+## Client: bombs our own players placed that the host hasn't said it has yet
+## (see predict_bomb) - [bomb, seconds shown, its key in _replica_bombs
+## (below 0: no net_id yet)]; pickups our players took that it hasn't said
+## are gone (see take_powerup_ahead) - [pickup, seconds hidden]; and sounds
+## played ahead of it (see play_ahead) - {sound: [how many, seconds left]}.
+var _bombs_ahead: Array = []
+var _bomb_ahead_keys := 0
+var _pickups_ahead: Array = []
+var _sounds_ahead: Dictionary = {}
+## Client: how long the host may take to say so (s) - past that, it didn't:
+## a bomb shown ahead goes, a pickup comes back.
+const AHEAD_TIME := 1.0
 ## Every bomb in the arena - lying, sliding or flying - in the order they
 ## came (see all_bombs): kept as they come and go, so finding them doesn't
 ## mean looking through every tile's node.
@@ -234,6 +245,7 @@ func _process(delta: float) -> void:
 		return
 	_update_time_stop()
 	if not authority:
+		_check_ahead(delta)
 		return
 	_process_conveyors()
 	_process_special_floors()
@@ -626,7 +638,28 @@ func _is_open_pad(cell: Vector2i) -> bool:
 
 
 func _has_room(cell: Vector2i, for_bomb: bool) -> bool:
-	return can_bomb_move_to(cell) if for_bomb else is_tile_walkable(cell) and not has_bomb_at(cell)
+	return can_bomb_move_to(cell) if for_bomb else is_tile_walkable(cell) and not _bomb_lies_at(cell)
+
+
+## A bomb lies at `cell` - on a client, as shown here (the host's bombs
+## aren't on our books: see replica_bomb_at).
+func _bomb_lies_at(cell: Vector2i) -> bool:
+	return has_bomb_at(cell) or (not authority and has_replica_bomb_at(cell))
+
+
+## Client: where a player who just came into `cell` from `came_from`
+## (moving `direction`) surely comes out (see passage_exit): through a warp
+## field, or off a teleporter pad with just the one pad they can come out
+## on - NO_EXIT if nowhere, or if it's up to the host (a pick of pads: the
+## round's rng picks).
+func sure_passage_exit(cell: Vector2i, came_from: Vector2i, direction: Vector2i) -> Vector2i:
+	if is_warp(cell) and not is_warp(came_from) and direction != Vector2i.ZERO:
+		return passage_exit(cell, came_from, direction, false)
+	if get_teleporter_id(cell) >= 0 and not wiring.is_switched_off(cell):
+		var exits := teleporter_exits(cell).filter(func(pad: Vector2i) -> bool: return _has_room(pad, false))
+		if exits.size() == 1:
+			return exits[0]
+	return NO_EXIT
 
 
 ## Through a warp field: this many bounces off its blocked edges are clean
@@ -698,7 +731,7 @@ func warp_path(start: Vector2, direction: Vector2, clearance: float) -> PackedVe
 
 ## A warp ray can't leave the field onto this cell (it bounces off it).
 func _warp_blocked(cell: Vector2i) -> bool:
-	return not is_in_bounds(cell) or not is_tile_walkable(cell) or has_bomb_at(cell)
+	return not is_in_bounds(cell) or not is_tile_walkable(cell) or _bomb_lies_at(cell)
 
 
 ## The normal of the edge a warp ray in `from` hits going into the blocked
@@ -765,7 +798,7 @@ func has_bomb_at(pos: Vector2i) -> bool:
 ## True if pos is empty, ice or conveyor - or has a pickup lying on it
 ## (the bomb lies on top) - and has no bomb.
 func can_place_bomb(pos: Vector2i) -> bool:
-	if not is_in_bounds(pos) or bombs.has(pos):
+	if not is_in_bounds(pos) or bombs.has(pos) or (not authority and has_replica_bomb_at(pos)):
 		return false
 	var cell: int = grid[pos.x][pos.y]
 	return cell == CellType.EMPTY or cell == CellType.POWERUP or cell == CellType.ICE or _is_conveyor(cell)
@@ -783,6 +816,8 @@ func can_bomb_move_to(pos: Vector2i) -> bool:
 			and cell != CellType.ICE and cell != CellType.HOLE \
 			and not _is_conveyor(cell):
 		return false
+	if not authority and has_replica_bomb_at(pos):
+		return false  # (a client: the host's bombs aren't on our grid)
 
 	return GameSettings.kick_through_players or not _has_player_at(pos)
 
@@ -2637,6 +2672,16 @@ func is_burning(pos: Vector2i) -> bool:
 	return _burning_cells.has(pos)
 
 
+## Whether standing on `cell` does nothing but hold them up: floor with no
+## hole, warp field, pad, launcher, fire, pickup, mist, bridge or button on
+## it - where a guessed step may go (see Player._guess_step).
+func is_quiet_floor(cell: Vector2i) -> bool:
+	return is_tile_walkable(cell) and not is_hole(cell) and not is_warp(cell) and get_teleporter_id(cell) < 0 \
+		and not is_player_launcher(cell) and not is_launcher(cell) and not is_burning(cell) \
+		and powerup_at(cell) == null and get_mist(cell) == LevelData.Tile.EMPTY and not bridges.has(cell) \
+		and not wiring.is_button(cell)
+
+
 # =============================================================================
 # PRIVATE - PLAYERS & CONVEYORS
 # =============================================================================
@@ -3108,9 +3153,154 @@ func play_sound_everywhere(sound: StringName, extra_db := 0.0, pitch := 1.0) -> 
 	return _play_here(sound, extra_db, pitch)
 
 
-## Client: a sound of the round the host played (see play_sound).
+## Client: a sound of the round the host played (see play_sound) - not
+## one we've played already (see play_ahead).
 func play_from_host(sound: StringName, extra_db := 0.0, pitch := 1.0) -> void:
+	var ahead: Array = _sounds_ahead.get(sound, [])
+	if not ahead.is_empty():
+		ahead[0] -= 1
+		if ahead[0] <= 0:
+			_sounds_ahead.erase(sound)
+		return
 	_play_here(sound, extra_db, pitch)
+
+
+## Client: a sound of the round played now, ahead of the host - for what our
+## own player did (see Player.predict): the host's, when it comes (within
+## AHEAD_TIME), isn't played again.
+func play_ahead(sound: StringName) -> void:
+	_play_here(sound, 0.0, 1.0)
+	var ahead: Array = _sounds_ahead.get_or_add(sound, [0, 0.0])
+	ahead[0] += 1
+	ahead[1] = AHEAD_TIME
+
+
+# =============================================================================
+# CLIENT - AHEAD OF THE HOST (what our own players do - see Player.predict)
+# =============================================================================
+
+## Client: a bomb on the ground at `cell`, as shown here - the host's (not
+## flying), or one shown ahead of it.
+func has_replica_bomb_at(cell: Vector2i) -> bool:
+	return replica_bomb_at(cell) != null
+
+
+func replica_bomb_at(cell: Vector2i) -> Bomb:
+	for item: Variant in _replica_bombs.values():
+		if is_instance_valid(item) and not item.is_queued_for_deletion() and not (item as Bomb).is_flying \
+				and (item as Bomb).grid_pos == cell:
+			return item
+	return null
+
+
+## Client: a bomb in the air over `cell`, as shown here.
+func has_replica_bomb_over(cell: Vector2i) -> bool:
+	for item: Variant in _replica_bombs.values():
+		if is_instance_valid(item) and (item as Bomb).is_flying and (item as Bomb).grid_pos == cell:
+			return true
+	return false
+
+
+## Whether a bomb on `cell` does nothing but lie or slide there: no arrow,
+## goo, belt, warp field, teleporter pad, launcher or hole - where one shown
+## ahead of the host may go (see Bomb.lead_slide).
+func is_plain_for_bombs(cell: Vector2i) -> bool:
+	return is_in_bounds(cell) and not is_hole(cell) and not is_warp(cell) and bomb_teleporter_id(cell) < 0 \
+		and not is_launcher(cell) and not is_sticky(cell) and get_arrow_direction(cell) == Vector2i.ZERO \
+		and get_conveyor_direction(cell) == Vector2i.ZERO
+
+
+## Client: our own `player` places a bomb where they are - shown now, as the
+## host's will be (see place_player_bomb), its fuse burning from now. When
+## the host's comes (apply_event "bomb": theirs, there), it's that one; if it
+## doesn't in AHEAD_TIME, it goes.
+func predict_bomb(player: Player) -> Bomb:
+	var bomb: Bomb = BombScene.instantiate()
+	bomb.authority = false
+	bomb.setup(player.grid_pos, player.get_bomb_range())
+	bomb.set_color(player.player_color)
+	bomb.owner_id = player.get_player_id()
+	bomb.super_bomb = player.fire_is_super()
+	bomb.pierce = player.fire_pierces()
+	bomb.big = player.has_blessing(Player.BlessingType.MAX_FIRE) or player.has_max_fire_power()
+	bomb.replica_target = bomb.position
+	add_child(bomb)
+	_bomb_ahead_keys -= 1
+	_replica_bombs[_bomb_ahead_keys] = bomb
+	_bombs_ahead.append([bomb, 0.0, _bomb_ahead_keys])
+	play_sound_everywhere(&"bomb_place")
+	return bomb
+
+
+## Client: the host placed bomb `data` (its "bomb" event): one of ours shown
+## ahead of it (the same player's, there), or null.
+func _take_bomb_ahead(data: Dictionary) -> Bomb:
+	for i in _bombs_ahead.size():
+		var bomb: Bomb = _bombs_ahead[i][0]
+		if is_instance_valid(bomb) and bomb.owner_id == data.get("owner", 0) and bomb.grid_pos == data["cell"] \
+				and not bomb.is_led():
+			_replica_bombs.erase(_bombs_ahead[i][2])
+			_bombs_ahead.remove_at(i)
+			return bomb
+	return null
+
+
+## Client: our own player kicked `bomb` (see Player._collide_with_bombs) - it
+## slides now (see Bomb.lead_slide).
+func predict_kick(bomb: Bomb, direction: Vector2i) -> void:
+	if bomb.lead_slide(direction, GameSettings.kick_distance, self):
+		play_ahead(&"bomb_kick")
+
+
+## Client: our own player threw `bomb` - it flies now, if it surely goes the
+## way it's shown (see Bomb.lead_throw). False if not: the host throws it.
+func predict_throw(bomb: Bomb, direction: Vector2i) -> bool:
+	if not bomb.lead_throw(direction, self):
+		return false
+	play_ahead(&"bomb_throw")
+	return true
+
+
+## Client: our own player took `powerup` (see Player predict) - it's gone
+## from here now, and its sound played. If the host doesn't say it's gone in
+## AHEAD_TIME, it's back (the host saw otherwise).
+func take_powerup_ahead(powerup: Powerup) -> void:
+	powerup.visible = false
+	_pickups_ahead.append([powerup, 0.0])
+	play_ahead(Powerup.pickup_sound(powerup.type))
+
+
+## Client: a pickup lying at `cell` as shown here (not one taken ahead).
+func shown_powerup_at(cell: Vector2i) -> Powerup:
+	var powerup := powerup_at(cell)
+	if powerup == null or not powerup.visible or powerup.is_flying():
+		return null
+	return powerup
+
+
+## Client: what was done ahead of the host that it hasn't said so of in
+## time is undone (see AHEAD_TIME).
+func _check_ahead(delta: float) -> void:
+	for i in range(_bombs_ahead.size() - 1, -1, -1):
+		var entry: Array = _bombs_ahead[i]
+		entry[1] += delta
+		if not is_instance_valid(entry[0]) or entry[1] > AHEAD_TIME:
+			_bombs_ahead.remove_at(i)
+			_replica_bombs.erase(entry[2])
+			if is_instance_valid(entry[0]):
+				(entry[0] as Bomb).queue_free()
+	for i in range(_pickups_ahead.size() - 1, -1, -1):
+		var entry: Array = _pickups_ahead[i]
+		entry[1] += delta
+		if not is_instance_valid(entry[0]) or (entry[0] as Powerup).is_queued_for_deletion():
+			_pickups_ahead.remove_at(i)
+		elif entry[1] > AHEAD_TIME:
+			(entry[0] as Powerup).visible = true
+			_pickups_ahead.remove_at(i)
+	for sound: StringName in _sounds_ahead.keys():
+		_sounds_ahead[sound][1] -= delta
+		if _sounds_ahead[sound][1] <= 0.0:
+			_sounds_ahead.erase(sound)
 
 
 func _play_here(sound: StringName, extra_db: float, pitch: float) -> bool:
@@ -3153,6 +3343,10 @@ func get_player_by_id(player_id: int) -> Player:
 func apply_event(kind: String, data: Dictionary) -> void:
 	match kind:
 		"bomb":
+			var ahead := _take_bomb_ahead(data)
+			if ahead:
+				_adopt_bomb(ahead, data)
+				return
 			var bomb: Bomb = BombScene.instantiate()
 			bomb.authority = false
 			bomb.fuse_time = data["fuse"]
@@ -3224,6 +3418,8 @@ func apply_event(kind: String, data: Dictionary) -> void:
 			show_launch(data["cell"])
 		"teleport":
 			var traveller: Node2D = get_player_by_id(data["player"]) if data["player"] else _replica_bombs.get(data["bomb"])
+			if traveller is Player and (traveller as Player).took_teleport_ahead():
+				return  # (shown already - see Player._pass_ahead)
 			show_teleport(data["from"], data["to"], traveller, data.get("bounces", PackedVector2Array()))
 		"powerup_gone":
 			var gone := _take_shown_powerup(data["cell"])
@@ -3266,13 +3462,30 @@ func apply_event(kind: String, data: Dictionary) -> void:
 				gadgets.apply_event(kind, data)  # (an item's doing)
 
 
-## Host: where every bomb is ({id: [position, height above ground, flying]}).
+## Host: where every bomb is ({id: [position, height above ground, flying,
+## sliding]}).
 func bomb_snapshot() -> Dictionary:
 	var result := {}
 	for bomb in all_bombs():
 		if bomb.net_id > 0:
-			result[bomb.net_id] = [bomb.position, bomb.get_height(), bomb.is_flying]
+			result[bomb.net_id] = [bomb.position, bomb.get_height(), bomb.is_flying, bomb.is_moving]
 	return result
+
+
+## Client: the host's bomb `data` (its "bomb" event) is the one our player
+## placed ahead of it (see predict_bomb): it becomes that one - already
+## there, its fuse burning since it was shown (heard already, too).
+func _adopt_bomb(bomb: Bomb, data: Dictionary) -> void:
+	bomb.explosion_range = data["range"]
+	bomb.set_color(data["color"])
+	bomb.super_bomb = data.get("super", false)
+	bomb.remote = data.get("remote", false)
+	bomb.void_bomb = data.get("void", false)
+	bomb.net_id = data["id"]
+	_replica_bombs[bomb.net_id] = bomb
+	var early: Variant = _early_bombs.take(bomb.net_id)
+	if early != null:
+		apply_bomb_snapshot({ bomb.net_id: early })
 
 
 ## Client: moves the bombs to where the host says (one we haven't been told
@@ -3283,10 +3496,8 @@ func apply_bomb_snapshot(data: Dictionary) -> void:
 		if not _replica_bombs.has(id):
 			_early_bombs.keep(id, data[id])
 		elif is_instance_valid(bomb):
-			if bomb.position.distance_to(data[id][0]) > Grid.TILE_SIZE * 1.5:
-				bomb.position = data[id][0]  # teleported: don't glide across the arena
-			bomb.replica_target = data[id][0]
-			bomb.apply_replica_flight(data[id][1], data[id][2])
+			bomb.replica_target = data[id][0]  # (a leap - a teleport - is shown as one: see ReplicaMotion.leap)
+			bomb.apply_replica_state(data[id][1], data[id][2], data[id].size() > 3 and data[id][3])
 
 
 func _remove_replica_bomb(id: int) -> void:
