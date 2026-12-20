@@ -27,7 +27,7 @@ func _ready() -> void:
 		printerr("Could not open a server on port %d (error %d) - is something else using it?" % [port, err])
 		get_tree().quit(1)
 		return
-	print("BomberReborn %s - server on port %d (UDP)" % [server.session.game_version(), port])
+	print("Shapes Go Boom %s - server on port %d (UDP)" % [server.session.game_version(), port])
 	server.session.party_changed.connect(_say_who_is_here)
 
 

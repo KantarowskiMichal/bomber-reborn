@@ -42,7 +42,7 @@ theme_override_constants/separation = 0
 [node name="Title" type="Label" parent="Center/Layout/TitleBlock"]
 layout_mode = 2
 theme_type_variation = &"TitleLabel"
-text = "BOMBER REBORN"
+text = "SHAPES GO BOOM"
 horizontal_alignment = 1
 
 [node name="Card" type="PanelContainer" parent="Center/Layout"]
@@ -81,6 +81,11 @@ text = "Levels"
 unique_name_in_owner = true
 layout_mode = 2
 text = "Settings"
+
+[node name="AboutButton" type="Button" parent="Center/Layout/Card/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "About"
 
 [node name="TestArenaButton" type="Button" parent="Center/Layout/Card/Buttons"]
 unique_name_in_owner = true

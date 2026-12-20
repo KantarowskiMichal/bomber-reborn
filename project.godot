@@ -14,7 +14,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="BomberReborn"
+config/name="Shapes Go Boom"
 config/description="Local two-player arena bomber."
 config/version="0.1.0"
 run/main_scene="res://ui/main_menu/main_menu.tscn"

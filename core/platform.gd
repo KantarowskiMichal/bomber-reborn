@@ -85,7 +85,7 @@ static func _new_wifi_lock() -> Object:
 	if wifi == null:
 		return null
 	var mode := WIFI_MODE_FULL_LOW_LATENCY if OS.get_version().to_int() >= 10 else WIFI_MODE_FULL_HIGH_PERF
-	var lock: Object = wifi.call("createWifiLock", mode, "bomber-reborn")
+	var lock: Object = wifi.call("createWifiLock", mode, "shapes-go-boom")
 	if lock:
 		lock.call("setReferenceCounted", false)
 	return lock

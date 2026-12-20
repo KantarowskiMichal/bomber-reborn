@@ -289,8 +289,8 @@ msgstr "Samobieg: nie można się zatrzymać, tylko skręcać"
 msgid "Axis %d %s"
 msgstr "Oś %d %s"
 
-msgid "BOMBER REBORN"
-msgstr "BOMBER REBORN"
+msgid "SHAPES GO BOOM"
+msgstr "SHAPES GO BOOM"
 
 msgid "Back"
 msgstr "Wstecz"
@@ -4017,3 +4017,36 @@ msgid_plural "Start Match  (%d levels)"
 msgstr[0] "Rozpocznij mecz  (%d poziom)"
 msgstr[1] "Rozpocznij mecz  (%d poziomy)"
 msgstr[2] "Rozpocznij mecz  (%d poziomów)"
+
+msgid "About"
+msgstr "O grze"
+
+msgid "Up / Down: scroll    B / Esc: back"
+msgstr "Góra / dół: przewijanie    B / Esc: wstecz"
+
+msgid "Version %s"
+msgstr "Wersja %s"
+
+msgid "All the art, sound effects, music and levels were made for this game."
+msgstr "Cała grafika, efekty dźwiękowe, muzyka i poziomy powstały dla tej gry."
+
+msgid "Made with Godot Engine (godotengine.org)."
+msgstr "Stworzono w Godot Engine (godotengine.org)."
+
+msgid "Privacy policy"
+msgstr "Polityka prywatności"
+
+msgid "Godot Engine license"
+msgstr "Licencja Godot Engine"
+
+msgid "Third-party notices"
+msgstr "Informacje o licencjach stron trzecich"
+
+msgid "Godot Engine includes the following third-party parts, each under its own license (the full texts follow)."
+msgstr "Godot Engine zawiera poniższe składniki stron trzecich, każdy na własnej licencji (pełne teksty poniżej)."
+
+msgid "License: %s"
+msgstr "Licencja: %s"
+
+msgid "License texts"
+msgstr "Teksty licencji"

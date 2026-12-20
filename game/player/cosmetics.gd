@@ -60,7 +60,7 @@ const ITEMS := {
 
 ## The items each blessing puts on (see wearing).
 const BLESSING_ITEMS := {
-	# A chomper is nothing but a chomping ball: everything else comes off.
+	# A chomper is nothing but a horned, toothy beast: everything else comes off.
 	Player.BlessingType.CHOMP: { "shape": "chomper", "hat": NONE, "eyes": NONE, "body": NONE, "hand": NONE },
 	Player.BlessingType.GHOST: { "shape": "ghost", "eyes": "ghost_face" },
 	Player.BlessingType.PIERCE: { "hand": "drill" },
@@ -69,9 +69,17 @@ const BLESSING_ITEMS := {
 	Player.BlessingType.SUPERBOMB: { "hat": "superbomb" },
 }
 
-## Chomper: mouth snaps per second, and how wide it opens (radians, each side).
+## Chomper: jaw snaps per second; its mouth's width and height wide open,
+## and how far it shuts (all of the body's radius); its horns' length past
+## the body and their width (radians); its mouth and teeth.
 const CHOMP_RATE := 3.5
-const CHOMP_OPEN := 0.75
+const CHOMP_MOUTH_WIDTH := 1.15
+const CHOMP_MOUTH_HEIGHT := 0.6
+const CHOMP_SHUT := 0.2
+const CHOMP_HORN := 0.45
+const CHOMP_HORN_WIDTH := 0.32
+const CHOMP_MOUTH_COLOR := Color(0.14, 0.03, 0.06)
+const CHOMP_TOOTH_COLOR := Color(1.0, 0.98, 0.92)
 const DARK := Color(0.08, 0.08, 0.12)
 const GOLD := Color(1.0, 0.8, 0.2)
 const MAGNET_RED := Color(0.9, 0.15, 0.2)
@@ -134,16 +142,19 @@ static func wearing(outfit: Dictionary, blessings: Array) -> Dictionary:
 # =============================================================================
 
 ## The body's outline for a shape item, radius `r`: one of the player
-## shapes (PlayerShapes) - or a chomper's ball with its mouth snapping open
-## and shut the way it looks, or a ghost with its hem rippling.
+## shapes (PlayerShapes) - or a chomper's round body with two stubby horns
+## (its face: draw_chomper_face), or a ghost with its hem rippling.
 static func shape_points(shape: String, r: float, look: Vector2, time: float) -> PackedVector2Array:
 	match shape:
 		"chomper":
-			var open := 0.06 + CHOMP_OPEN * absf(sin(time * PI * CHOMP_RATE))
-			var points := PackedVector2Array([Vector2.ZERO])
-			var steps := 28
-			for i in steps + 1:
-				points.append(Vector2.RIGHT.rotated(look.angle() + open + (TAU - 2.0 * open) * i / steps) * r)
+			var points := PackedVector2Array()
+			var steps := 72
+			for i in steps:
+				var angle := TAU * i / steps - PI
+				var reach := 1.0
+				for horn: float in [-PI * 0.7, -PI * 0.3]:  # (up and to each side)
+					reach += CHOMP_HORN * maxf(1.0 - absf(angle - horn) / CHOMP_HORN_WIDTH, 0.0)
+				points.append(Vector2.RIGHT.rotated(angle) * r * reach)
 			return points
 		"ghost":
 			# A rounded dome on top, straight sides, a soft wave rolling along the hem.
@@ -166,11 +177,62 @@ static func is_plain_shape(shape: String) -> bool:
 
 
 ## Where the eyes sit on a shape (the point between them), looking `look`:
-## a chomper's up and away from its mouth (below it, when it faces up).
+## a chomper's high up, over its mouth.
 static func eyes_center(shape: String, r: float, look: Vector2) -> Vector2:
 	if shape == "chomper":
-		return Vector2(-look.x * r * 0.2, r * (0.4 if look.y < -0.5 else -0.42))
+		return Vector2(look.x * r * 0.18, -r * 0.32 + look.y * r * 0.06)
 	return Vector2(0, r * 0.05)
+
+
+## A chomper's face on `canvas` (ctx: see draw_item): a wide mouth under its
+## eyes, turned a little the way it looks, its jaw snapping open and shut
+## (CHOMP_RATE) over a row of teeth above and below - and angry brows.
+static func draw_chomper_face(canvas: CanvasItem, ctx: Dictionary) -> void:
+	var r: float = ctx["r"]
+	var look: Vector2 = ctx["look"]
+	var time: float = ctx["time"]
+	var outline: Color = (ctx["color"] as Color).darkened(0.6)
+	var center := Vector2(look.x * r * 0.22, r * 0.3 + look.y * r * 0.08)
+	var width := r * CHOMP_MOUTH_WIDTH
+	var open := lerpf(CHOMP_SHUT, 1.0, absf(sin(time * PI * CHOMP_RATE)))
+	var height := r * CHOMP_MOUTH_HEIGHT * open
+	# Its edges: a flatter top lip, a deeper jaw.
+	var top := func(x: float) -> float: return center.y - height * 0.3 * _arch(x - center.x, width)
+	var bottom := func(x: float) -> float: return center.y + height * 0.7 * _arch(x - center.x, width)
+	var mouth := PackedVector2Array()
+	var steps := 16
+	for i in steps + 1:
+		var x := center.x - width * 0.5 + width * i / steps
+		mouth.append(Vector2(x, top.call(x)))
+	for i in range(steps, -1, -1):
+		var x := center.x - width * 0.5 + width * i / steps
+		mouth.append(Vector2(x, bottom.call(x)))
+	canvas.draw_colored_polygon(mouth, CHOMP_MOUTH_COLOR)
+	var tooth := minf(r * 0.17, height * 0.42)
+	var half := width / 14.0
+	for i in 5:  # (above, pointing down)
+		var x := center.x + width * (i - 2) * 0.17
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(x - half, top.call(x - half)),
+			Vector2(x + half, top.call(x + half)), Vector2(x, top.call(x) + tooth)]), CHOMP_TOOTH_COLOR)
+	for i in 4:  # (below, between them, pointing up)
+		var x := center.x + width * (i - 1.5) * 0.17
+		canvas.draw_colored_polygon(PackedVector2Array([Vector2(x - half, bottom.call(x - half)),
+			Vector2(x + half, bottom.call(x + half)), Vector2(x, bottom.call(x) - tooth)]), CHOMP_TOOTH_COLOR)
+	mouth.append(mouth[0])
+	canvas.draw_polyline(mouth, outline, maxf(1.0, r * 0.07), true)
+	var eyes: Vector2 = ctx["eyes"]
+	var spacing: float = ctx["eye_spacing"]
+	var eye := r * 0.17
+	for side: float in [-1.0, 1.0]:
+		var at := eyes + Vector2(side * spacing, 0)
+		canvas.draw_line(at + Vector2(-side * eye * 0.7, -eye * 1.05), at + Vector2(side * eye * 1.1, -eye * 1.75),
+			outline, maxf(1.5, r * 0.11), true)
+
+
+## How far a mouth `width` across opens at `x` from its middle: 1 there,
+## 0 at its corners.
+static func _arch(x: float, width: float) -> float:
+	return sqrt(maxf(1.0 - pow(2.0 * x / width, 2.0), 0.0))
 
 
 ## True if the item draws instead of the eyes (a ghost's face).

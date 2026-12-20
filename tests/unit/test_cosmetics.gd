@@ -148,3 +148,20 @@ func test_the_characters_screen_makes_and_dresses_characters() -> void:
 	assert_eq(Characters.find(id)["outfit"]["hat"], Cosmetics.choices("hat")[1])
 	(screen.find_child("shape_prev", true, false) as Button).pressed.emit()
 	assert_eq(Characters.find(id)["outfit"]["shape"], Cosmetics.choices("shape")[Cosmetics.choices("shape").find("circle") - 1])
+
+
+func test_a_chomper_is_a_horned_beast_not_a_ball_with_a_wedge_cut_out() -> void:
+	for look in [Vector2.DOWN, Vector2.RIGHT, Vector2.LEFT, Vector2.UP]:
+		for time in [0.0, 0.07, 0.14]:
+			var lengths := Array(Cosmetics.shape_points("chomper", 18.0, look, time)).map(
+				func(point: Vector2) -> float: return point.length())
+			assert_true(lengths.min() >= 18.0 - 0.01, "no mouth cut into its outline")
+			assert_true(lengths.max() > 18.0 * 1.3, "horns")
+
+
+func test_players_a_chomper_can_eat_keep_their_color() -> void:
+	var sprite: PlayerSprite = add_temp(PlayerSprite.new())
+	sprite.setup(Cosmetics.default_outfit(), 20.0, Color.RED)
+	sprite.set_frightened(true)
+	sprite._process(0.1)
+	assert_eq(sprite._body.modulate, Color.WHITE, "they sweat and tremble instead")

@@ -6,6 +6,7 @@ extends Node
 
 const MAIN_MENU := "res://ui/main_menu/main_menu.tscn"
 const SETTINGS_MENU := "res://ui/settings_menu/settings_menu.tscn"
+const ABOUT := "res://ui/about/about_screen.tscn"
 const MATCH_SETUP := "res://ui/match_setup/match_setup.tscn"
 const LOBBY := "res://ui/lobby/lobby.tscn"
 const CHARACTERS := "res://ui/characters/character_screen.tscn"
@@ -82,6 +83,11 @@ func return_from_characters(return_to: String) -> void:
 ## The player's own settings (from the main menu).
 func goto_settings() -> void:
 	_open_settings(SettingsCatalog.USER, MAIN_MENU)
+
+
+## About: the version, the privacy policy and the licenses (from the main menu).
+func goto_about() -> void:
+	_change_scene(ABOUT)
 
 
 ## The match rules, from the match setup or Players screen (`return_to`).

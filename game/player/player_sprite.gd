@@ -29,9 +29,9 @@ extends Node2D
 ## (Cosmetics.BLESSING_ITEMS) - over the player's own, in the same slot,
 ## while they last. And each has its own look (effects over the body by
 ## _draw_props, round them by _draw):
-## - chomper: a round ball in the player's color (its shape item), its mouth
-##   chomping the way they face - everyone it can eat turns pale blue and
-##   trembles (set_frightened),
+## - chomper: a horned beast in the player's color (its shape item), a wide
+##   toothy mouth snapping open and shut - everyone it can eat trembles,
+##   sweat flying off them (set_frightened),
 ## - ghost (set_ghost): a pale, see-through ghost (its shape and face
 ##   items) with a hint of the player's color (like the ghost death
 ##   animation, GhostEffect), floating up off the ground, swaying and
@@ -130,7 +130,9 @@ const GHOST_HOVER := 6.0
 const GHOST_BOB := 2.5
 const GHOST_SWAY := 3.0
 const GHOST_SWAY_RATE := 3.0
-const FRIGHTENED_TINT := Color(0.45, 0.6, 1.0)
+## Hunted by a chomper: the drops of sweat flying off them, a second.
+const SWEAT_COLOR := Color(0.82, 0.94, 1.0)
+const SWEAT_RATE := 1.4
 const SLOWED_TINT := Color(0.7, 0.92, 1.1)
 ## Speed boost: the streaks trailing behind.
 const BOOST_COLOR := Color(0.75, 0.97, 1.0)
@@ -280,8 +282,6 @@ func _process(delta: float) -> void:
 	var pulse := 0.5 + 0.5 * sin(_time * TAU * AURA_PULSE_RATE)
 	var tint := Color.WHITE.lerp(CURSE_COLORS.get(_curse, Color.WHITE) * 1.4, 0.35 * pulse) \
 		if cursed else Color.WHITE
-	if _frightened:
-		tint *= Color.WHITE.lerp(FRIGHTENED_TINT, 0.6 + 0.15 * sin(_time * 9.0))
 	if _slowed:
 		tint *= SLOWED_TINT
 	_body.modulate = tint * Color.WHITE.lerp(POISON_TINT, _poison)
@@ -293,8 +293,8 @@ func _process(delta: float) -> void:
 	if panic or _poison >= POISON_SWAY_AT or _dazed > 0.0 \
 			or _blessing in [Player.BlessingType.CHOMP, Player.BlessingType.GHOST]:
 		_body.queue_redraw()  # darting, drooping or rolling eyes, a chomping mouth, a rippling hem
-	if blessed or daze_shows:
-		_props.queue_redraw()  # (and the daze spiral and stars over the head)
+	if blessed or daze_shows or _frightened:
+		_props.queue_redraw()  # (and the daze spiral and stars over the head, the sweat flying off)
 	_body.queue_redraw()  # (outfits move: a cape flutters, a balloon bobs)
 	_hand_layer.queue_redraw()
 	if _blessing == Player.BlessingType.MAX_FIRE:
@@ -682,6 +682,8 @@ func _draw_body() -> void:
 	var points := _outline_points(_radius)
 	_body.draw_colored_polygon(points, fill)
 	_body.draw_polyline(_closed(points), outline_color, OUTLINE_WIDTH * (0.6 if ghostly else 1.0), true)
+	if shape == "chomper":
+		Cosmetics.draw_chomper_face(_body, ctx)
 	if Cosmetics.is_plain_shape(shape):
 		var highlight := PlayerShapes.by_name(shape, _radius * 0.45)
 		var offset := Vector2(-_radius * 0.12, -_radius * 0.18)
@@ -753,6 +755,22 @@ func _draw_props() -> void:
 		Player.BlessingType.LUCKY:
 			_draw_clovers()
 	_draw_daze()
+	if _frightened:
+		_draw_sweat()
+
+
+## Hunted by a chomper: drops of sweat flying off the head, now one side,
+## now the other.
+func _draw_sweat() -> void:
+	for i in 3:
+		var t := fposmod(_time * SWEAT_RATE + i / 3.0, 1.0)
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var at := Vector2(side * _radius * (0.55 + 0.6 * t), -_radius * (0.75 + 0.35 * t) + _radius * 1.2 * t * t)
+		var size := _radius * 0.17
+		var color := Color(SWEAT_COLOR, 1.0 - t)
+		_props.draw_circle(at, size, color)
+		_props.draw_colored_polygon(PackedVector2Array([at + Vector2(-size * 0.9, -size * 0.35),
+			at + Vector2(size * 0.9, -size * 0.35), at + Vector2(-side * size * 0.4, -size * 2.3)]), color)
 
 
 ## Dazed: stars circling the head - or, while the mist builds up, a faint

@@ -12,6 +12,7 @@ extends Control
 @onready var _characters_button: Button = %CharactersButton
 @onready var _levels_button: Button = %LevelsButton
 @onready var _settings_button: Button = %SettingsButton
+@onready var _about_button: Button = %AboutButton
 @onready var _test_arena_button: Button = %TestArenaButton
 @onready var _large_test_arena_button: Button = %LargeTestArenaButton
 @onready var _quit_button: Button = %QuitButton
@@ -27,6 +28,7 @@ func _ready() -> void:
 	_characters_button.pressed.connect(SceneRouter.goto_characters.bind(SceneRouter.MAIN_MENU))
 	_levels_button.pressed.connect(SceneRouter.goto_level_browser)
 	_settings_button.pressed.connect(SceneRouter.goto_settings)
+	_about_button.pressed.connect(SceneRouter.goto_about)
 	_test_arena_button.pressed.connect(SceneRouter.start_test_arena)
 	_large_test_arena_button.pressed.connect(SceneRouter.start_large_test_arena)
 	_quit_button.pressed.connect(Audio.quit_game)

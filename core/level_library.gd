@@ -3,7 +3,7 @@ class_name LevelLibrary
 ##
 ## Preset levels ship with the game in res://levels (read-only once exported).
 ## Player-made levels live in user://levels. On Linux user:// is
-## ~/.local/share/godot/app_userdata/BomberReborn/.
+## ~/.local/share/godot/app_userdata/Shapes Go Boom/.
 
 const USER_LEVELS_DIR := "user://levels"
 
