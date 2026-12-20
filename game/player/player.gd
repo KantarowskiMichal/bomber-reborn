@@ -167,6 +167,11 @@ const MAX_HISTORY := 128
 var _reconciled := -1
 var _host_cell := Vector2i.ZERO
 
+## Where the player's controls come from instead of this machine's keyboard
+## or controller, if set: returns a PlayerInput each frame (a bot's - see
+## tools/net_play.gd).
+var controller := Callable()
+
 ## Input device id, e.g. "kb_wasd" or "joy0" (see Controls).
 var device := "kb_arrows":
 	set(value):
@@ -534,7 +539,7 @@ func stop_idling() -> void:
 ## client, left for GameSync to send the host. On a client our own presses
 ## stop a dance straight away, too.
 func _tick_emote_wheel() -> void:
-	if not is_local():
+	if not is_local() or controller.is_valid():
 		return
 	var sent := _emote_wheel.tick()
 	if replicated:
@@ -1561,6 +1566,8 @@ func _take_controls() -> Array[PlayerInput]:
 ## a client sends the host. While the keyboard's emote wheel is open the
 ## movement keys are the wheel's: no direction.
 func read_device_input() -> PlayerInput:
+	if controller.is_valid():
+		return controller.call()
 	var held := Vector2.ZERO
 	if not _emote_wheel.holds_still():
 		held = Input.get_vector(_action("left"), _action("right"), _action("up"), _action("down"))
