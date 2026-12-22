@@ -28,7 +28,7 @@ func before_each() -> void:
 
 func after_each() -> void:
 	assert_eq(EventCodec.unpacked_kinds, {}, "every event in the round packed small (see EventCodec.EVENTS)")
-	for action in ["kb_wasd_bomb", "kb_wasd_left"]:
+	for action in ["kb_wasd_bomb", "kb_wasd_left", "kb_wasd_right", "kb_wasd_up", "kb_wasd_down"]:
 		_key(action, false)
 	get_tree().paused = false
 	client.leave()
@@ -170,6 +170,22 @@ func test_the_client_moves_its_own_player_at_once_and_the_host_agrees() -> void:
 	assert_true(mine.position.distance_to(start) > 32.0, "walked a fair way: %s to %s" % [start, mine.position])
 	assert_almost_eq(mine.position.distance_to(hosted.position), 0.0, 0.25, "where the host has them")
 	assert_eq(mine._offset, Vector2.ZERO, "nothing left to fix")
+
+
+func test_once_the_round_is_decided_the_client_cant_move_its_player() -> void:
+	assert_true(await _start_round())
+	var mine := client_game.players[1]
+	_host_arena().kill_player(host_game.players[0], Vector2.ZERO)
+	assert_true(await _until(func() -> bool: return _client_arena().finishing), "frozen on the client too")
+	var start := mine.position
+	var sim := mine._sim
+	for action: StringName in [&"kb_wasd_right", &"kb_wasd_left", &"kb_wasd_down", &"kb_wasd_up"]:
+		_key(action, true)
+		await wait_seconds(0.3)
+		_key(action, false)
+	await get_tree().process_frame
+	assert_almost_eq(mine._sim.distance_to(sim), 0.0, 0.01, "not moved here")
+	assert_almost_eq(mine.position.distance_to(start), 0.0, 0.01, "nor shown moved")
 
 
 func test_client_bomb_goes_through_the_host() -> void:

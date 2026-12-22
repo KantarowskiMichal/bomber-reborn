@@ -414,8 +414,9 @@ func on_snapshot(data: PackedByteArray) -> void:
 ## used, right away (a frame that makes none sends none: the host uses one a
 ## tick - sent every other tick, two at a time, they'd come too unevenly to
 ## use as they come) - and with them the newest snapshot we've got, which
-## goes as soon as it can too. Paused, or with none of our players in the
-## round, that's all that goes.
+## goes as soon as it can too. Paused, the round decided (see
+## Arena.freeze_round), or with none of our players in the round, that's
+## all that goes.
 func _tick_commands(delta: float) -> void:
 	var players: Array[Player] = []
 	for player in game.players:
@@ -427,8 +428,8 @@ func _tick_commands(delta: float) -> void:
 		if not players.any(func(player: Player) -> bool: return player.get_player_id() == id):
 			_unused.erase(id)
 			_controls.erase(id)
-	if get_tree().paused:
-		players.clear()  # (no ticks: nothing moves, nothing's sent but the snapshot we've got)
+	if get_tree().paused or _arena.finishing:
+		players.clear()  # (no ticks - paused, or the round's decided and they're frozen: nothing moves, nothing's sent but the snapshot we've got)
 	for player in players:
 		_read_controls(player)
 	var tick := 1.0 / Engine.physics_ticks_per_second

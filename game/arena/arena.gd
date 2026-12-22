@@ -1997,7 +1997,7 @@ func blast_cells(bomb: Bomb) -> Array[Vector2i]:
 func bomb_warnings() -> Array:
 	var entries := []
 	var at := {}
-	for bomb in ground_bombs():
+	for bomb in bumpable_bombs():  # (on a client, the host's as shown here)
 		if bomb.has_exploded() or bomb.is_flying:
 			continue
 		var left := INF if bomb.remote else bomb.fuse_left()
@@ -2932,7 +2932,8 @@ func freeze_round() -> void:
 	finishing = true
 	for player in players:
 		if is_instance_valid(player):
-			player.process_mode = Node.PROCESS_MODE_DISABLED
+			for body in player.bodies():  # (clones too)
+				body.process_mode = Node.PROCESS_MODE_DISABLED
 	for bomb: Bomb in _all_bombs.keys():
 		bomb.freeze()
 

@@ -22,7 +22,9 @@ extends Node2D
 ##   tagged player touching the free one passes their tag on (and is free
 ##   now - they can't be tagged back for tag_back_delay). After tag_time
 ##   everyone tagged dies. If the free player dies first, someone tagged is
-##   picked to be free instead. (Killing everyone else first wins too.)
+##   picked to be free instead. (Killing everyone else first wins too.) If
+##   anyone's still about after that (back on a spare life, say), it starts
+##   over: the free player stays free, and the clock goes back to tag_time.
 ## - FOG: poison mist fills the arena a tile at a time (fog_interval),
 ##   roughly from the outside in - tiles nearer the edge, and next to the
 ##   fog, more likely next (fog_variability: how loosely). It takes over any
@@ -91,8 +93,6 @@ var _hop_time := 0.0
 var _snail: Snail
 var _snail_speed := 0.0
 var _tag: TagMarks
-## Tag is over (everyone tagged is out).
-var _tag_done := false
 var _fog_wait := 0.0
 var _lasers: Array[LaserBeam] = []
 var _laser_wait := 0.0
@@ -474,10 +474,9 @@ func _show_tag(free_id: int, left: float, safe: float) -> void:
 
 
 ## Host: tagged players touching the free one pass their tag on; the free
-## one dying frees someone else; time up, everyone tagged is out.
+## one dying frees someone else; time up, everyone tagged is out - and if
+## the round goes on (spare lives), so does tag, from the top.
 func _update_tag() -> void:
-	if _tag_done:
-		return
 	var free := arena.get_player_by_id(_tag.free_id)
 	if not free or not free.is_alive:
 		var next := _pick_free()
@@ -485,11 +484,11 @@ func _update_tag() -> void:
 			_tag_free(next, _tag.time_left, GameSettings.tag_back_delay)
 		return
 	if _tag.time_left <= 0.0:
-		_tag_done = true
 		Arena.play_sound_in(arena, &"tag_end")
 		for player in _alive_players():
 			if player != free:
 				_catch(player, free.position)
+		_tag_free(free.get_player_id(), GameSettings.tag_time, 0.0)
 		return
 	if _tag.safe_left > 0.0:
 		return

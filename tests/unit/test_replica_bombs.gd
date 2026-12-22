@@ -66,3 +66,12 @@ func test_where_a_snapshot_put_it_before_we_were_told_of_it_counts() -> void:
 	arena.apply_bomb_snapshot({ 1: [kicked_to, 0.0, false] })  # (snapshots don't wait for events)
 	var bomb := _host_bomb()
 	assert_eq(bomb.replica_target, kicked_to, "the host won't send it again: it's been got")
+
+
+func test_the_host_bombs_show_where_their_fire_will_reach() -> void:
+	GameSettings.bomb_blast_warning = GameSettings.BlastWarning.ALWAYS
+	_host_bomb()
+	var tints := arena.blast_warning.tints()
+	assert_true(tints.has(CELL), "its own tile")
+	assert_true(tints.has(CELL + Vector2i(2, 0)), "as far as its range")
+	assert_false(tints.has(CELL + Vector2i(3, 0)), "no further")

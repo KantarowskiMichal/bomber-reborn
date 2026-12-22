@@ -455,6 +455,27 @@ func test_tag_passes_on_and_everyone_tagged_dies_at_the_end() -> void:
 		assert_eq(player.is_alive, player == tagged, "Player %d" % player.get_player_id())
 
 
+func test_tag_starts_over_when_someone_comes_back_on_a_spare_life() -> void:
+	GameSettings.tag_time = 10.0
+	_build(["#######", "#.....#", "#######"])
+	var a := _player_at(Vector2i(1, 1))
+	var b := _player_at(Vector2i(5, 1))
+	a.player_id = 1
+	b.player_id = 2
+	b.lives = 2
+	var sudden := _started(SuddenDeath.Scenario.TAG)
+	sudden._tag_free(1, 0.0, 0.0)
+	sudden._update_tag()
+	assert_true(b.is_respawning, "tagged at the end: lost a life")
+	assert_eq(sudden._tag.free_id, 1, "the free one stays free")
+	assert_almost_eq(sudden._tag.time_left, 10.0, 0.001, "the clock starts over")
+	b.respawn_at(Vector2i(5, 1))
+	b.invulnerable_time = 0.0
+	sudden._tag.time_left = 0.0
+	sudden._update_tag()
+	assert_false(b.is_in_round(), "tagged again at the end: out")
+
+
 func test_no_tag_backs_straight_away() -> void:
 	GameSettings.tag_back_delay = 1.0
 	_build(["#######", "#.....#", "#######"])
